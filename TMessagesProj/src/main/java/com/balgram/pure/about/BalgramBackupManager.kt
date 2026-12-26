@@ -12,6 +12,7 @@ import com.balgram.pure.data.ayu.AyuDatabaseHelper
 import com.balgram.pure.data.filters.MessageFiltersManager
 import com.balgram.pure.data.pins.LocalPinsManager
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.premium.BalgramLocalPremium
 import org.json.JSONArray
 import org.json.JSONObject
 import org.telegram.messenger.BuildVars
@@ -69,15 +70,30 @@ object BalgramBackupManager {
             typedObj.put(k, typeTag)
         }
         val (verName, verCode) = BalgramAnalyticsManager.getAppVersionInfo(context)
+        val localPremiumProfile = if (BalgramLocalPremium.isEnabled()) {
+            JSONObject().apply {
+                put("enabled", true)
+                put("name_color_id", BalgramLocalPremium.getLocalNameColorId())
+                put("name_emoji_id", BalgramLocalPremium.getLocalNameEmojiId())
+                put("profile_color_id", BalgramLocalPremium.getLocalProfileColorId())
+                put("profile_emoji_id", BalgramLocalPremium.getLocalProfileEmojiId())
+                put("emoji_status_doc_id", BalgramLocalPremium.getLocalEmojiStatusDocId())
+            }
+        } else {
+            null
+        }
         return JSONObject().apply {
-            put("app", "balGram Pure")
+            put("app", BalgramBuildInfo.APP_NAME)
             put("schema_version", BACKUP_SCHEMA_VERSION)
-            put("balgram_version", BalgramSupportConfig.BALGRAM_VERSION_NAME)
+            put("balgram_version", BalgramBuildInfo.VERSION_NAME)
             put("base_version", verName)
             put("version_code", verCode)
             put("exported_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()))
             put("types", typedObj)
             put("settings", settingsObj)
+            if (localPremiumProfile != null) {
+                put("local_premium_profile", localPremiumProfile)
+            }
         }
     }
 
@@ -135,9 +151,13 @@ object BalgramBackupManager {
             val prefs = context.getSharedPreferences(BalgramConfig.PREFS_NAME, Context.MODE_PRIVATE)
             val editor = prefs.edit()
             var count = 0
+            var touchedLocalPremium = false
             val keys = settingsObj.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
+                if (key.startsWith("pure_local_premium_")) {
+                    touchedLocalPremium = true
+                }
                 val value = settingsObj.get(key)
                 val hint = typesObj?.optString(key, "").orEmpty()
                 when {
@@ -182,7 +202,32 @@ object BalgramBackupManager {
                     }
                 }
             }
+            val lpObj = root.optJSONObject("local_premium_profile")
+            if (lpObj != null) {
+                touchedLocalPremium = true
+                if (lpObj.has("enabled")) {
+                    editor.putBoolean(BalgramConfig.KEY_LOCAL_PREMIUM_ENABLED, lpObj.optBoolean("enabled"))
+                }
+                if (lpObj.has("name_color_id")) {
+                    editor.putInt(BalgramConfig.KEY_LOCAL_PREMIUM_NAME_COLOR_ID, lpObj.optInt("name_color_id", -1))
+                }
+                if (lpObj.has("name_emoji_id")) {
+                    editor.putLong(BalgramConfig.KEY_LOCAL_PREMIUM_NAME_EMOJI_ID, lpObj.optLong("name_emoji_id", 0L))
+                }
+                if (lpObj.has("profile_color_id")) {
+                    editor.putInt(BalgramConfig.KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID, lpObj.optInt("profile_color_id", -1))
+                }
+                if (lpObj.has("profile_emoji_id")) {
+                    editor.putLong(BalgramConfig.KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID, lpObj.optLong("profile_emoji_id", 0L))
+                }
+                if (lpObj.has("emoji_status_doc_id")) {
+                    editor.putLong(BalgramConfig.KEY_LOCAL_PREMIUM_STATUS_DOC_ID, lpObj.optLong("emoji_status_doc_id", 0L))
+                }
+            }
             editor.apply()
+            if (touchedLocalPremium) {
+                BalgramLocalPremium.notifyLocalUiChanged()
+            }
             count
         } catch (_: Throwable) {
             -1

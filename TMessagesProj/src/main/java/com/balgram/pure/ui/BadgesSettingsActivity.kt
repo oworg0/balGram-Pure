@@ -1,13 +1,11 @@
 package com.balgram.pure.ui
 
 import android.content.Context
-import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -28,9 +26,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
 import org.telegram.ui.ActionBar.ActionBar
-import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
-import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
@@ -156,10 +152,10 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
 
         if (previewBadge != null) {
             val badgeView = ImageView(context).apply {
-                setImageDrawable(BalgramBadgeDrawable.create(previewBadge, sizeDp = 17f, context = context))
+                setImageDrawable(BalgramBadgeDrawable.create(previewBadge, sizeDp = 20f, context = context))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
             }
-            nameLine.addView(badgeView, LinearLayout.LayoutParams(AndroidUtilities.dp(18f), AndroidUtilities.dp(18f)).apply {
+            nameLine.addView(badgeView, LinearLayout.LayoutParams(AndroidUtilities.dp(22f), AndroidUtilities.dp(22f)).apply {
                 leftMargin = AndroidUtilities.dp(6f)
             })
         }
@@ -248,44 +244,23 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             )
         )
 
-        // 3. Registry status & sync
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Реестр значков", "Badge registry")))
+        // 3. Registry sync status (no URLs, no JSON/hash details, no counts)
+        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Синхронизация значков", "Badge sync")))
         val registryCard = BalgramSettingsUi.createCard(context)
         val refreshing = BalgramBadgeManager.isRefreshing()
-        val remoteCount = BalgramBadgeManager.getRemoteBadgeCount()
-        val localCount = BalgramBadgeManager.getLocalBadgeCount()
-        val totalCount = BalgramBadgeManager.getTotalBadgeCount()
-        val url = BalgramBadgeManager.getEffectiveRegistryUrl()
-        val customUrl = BalgramConfig.getBadgesRegistryUrl()
+        val loaded = BalgramBadgeManager.hasLoadedRegistry()
 
         registryCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Статус", "Status"),
-                subtitle = BalgramBadgeManager.getLastStatus(),
-                value = if (refreshing) {
-                    BalgramLocale.tr("Загрузка…", "Loading…")
-                } else {
-                    BalgramLocale.trFmt("%d зап.", "%d entries", totalCount)
+                subtitle = BalgramBadgeManager.getSyncStatusSubtitle(),
+                value = BalgramBadgeManager.getSyncPercentLabel(),
+                valueColor = when {
+                    refreshing -> accent
+                    loaded -> BalgramSettingsUi.successColor()
+                    else -> textSecondary
                 },
-                valueColor = if (totalCount > 0) BalgramSettingsUi.successColor() else textSecondary,
-                showChevron = false,
-                showDivider = true
-            )
-        )
-        registryCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Источник", "Source"),
-                subtitle = if (customUrl.isNotEmpty()) {
-                    customUrl
-                } else if (url.isNotEmpty()) {
-                    BalgramLocale.tr("Встроенный JSON", "Built-in JSON")
-                } else {
-                    BalgramLocale.tr("Локальный список", "Local list")
-                },
-                value = BalgramLocale.trFmt("Лок. %d / Сетев. %d", "Local %d / Remote %d", localCount, remoteCount),
-                valueColor = textSecondary,
                 showChevron = false,
                 showDivider = true
             )
@@ -297,18 +272,8 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
                 value = BalgramBadgeManager.formatLastUpdated(),
                 valueColor = textSecondary,
                 showChevron = false,
-                showDivider = true
-            )
-        )
-        registryCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("URL JSON-реестра", "JSON registry URL"),
-                subtitle = url.ifEmpty {
-                    BalgramLocale.tr("Не задан (только локальный список)", "Not set (local list only)")
-                },
                 showDivider = false
-            ) { showRegistryUrlDialog(context, customUrl) }
+            )
         )
         BalgramSettingsUi.addCardWithEdges(container, registryCard)
 
@@ -316,20 +281,20 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
         val refreshBtn = BalgramSettingsUi.createPrimaryButton(
             context = context,
             label = if (refreshing) {
-                BalgramLocale.tr("Обновление…", "Refreshing…")
+                BalgramBadgeManager.getSyncPercentLabel()
             } else {
-                BalgramLocale.tr("Обновить реестр", "Refresh registry")
+                BalgramLocale.tr("Обновить значки", "Refresh badges")
             },
             bgColor = accent,
             fgColor = BalgramSettingsUi.onAccentColor(accent),
             loading = refreshing,
             enabled = !refreshing
         ) {
-            BalgramBadgeManager.refreshRemoteRegistryAsync { count ->
+            BalgramBadgeManager.refreshRemoteRegistryAsync { _ ->
                 parentActivity?.let {
                     Toast.makeText(
                         it,
-                        BalgramLocale.trFmt("Реестр проверен: %d записей", "Registry checked: %d entries", count),
+                        BalgramBadgeManager.getSyncPercentLabel(),
                         Toast.LENGTH_SHORT
                     ).show()
                     rebuildUi(it)
@@ -407,16 +372,13 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             minimumHeight = AndroidUtilities.dp(58f)
         }
         val iconCircle = FrameLayout(context).apply {
-            background = PureDrawableFactory.createCircle(
-                PureThemePalette.withAlpha(badge.colorArgb, if (isDark) 0x28 else 0x18)
-            )
             addView(ImageView(context).apply {
-                setImageDrawable(BalgramBadgeDrawable.create(badge, sizeDp = 20f, context = context))
+                setImageDrawable(BalgramBadgeDrawable.create(badge, sizeDp = 34f, context = context))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }, FrameLayout.LayoutParams(AndroidUtilities.dp(22f), AndroidUtilities.dp(22f), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(AndroidUtilities.dp(36f), AndroidUtilities.dp(36f), Gravity.CENTER))
         }
-        row.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(36f), AndroidUtilities.dp(36f)).apply {
-            rightMargin = AndroidUtilities.dp(14f)
+        row.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(38f), AndroidUtilities.dp(38f)).apply {
+            rightMargin = AndroidUtilities.dp(12f)
         })
 
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -461,41 +423,5 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             wrapper.addView(BalgramSettingsUi.createDivider(context, 66f))
         }
         return wrapper
-    }
-
-    private fun showRegistryUrlDialog(context: Context, currentCustomUrl: String) {
-        val wrap = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(10f), AndroidUtilities.dp(20f), AndroidUtilities.dp(4f))
-        }
-        val input = EditText(context).apply {
-            setText(currentCustomUrl)
-            hint = BalgramBadgeManager.DEFAULT_REGISTRY_URL
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-            setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
-            setSelection(text.length)
-        }
-        wrap.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
-        AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("URL JSON-реестра значков", "Badge registry JSON URL"))
-            .setMessage(
-                BalgramLocale.tr(
-                    "Формат: { \"<16-симв. хэш>\": \"supporter\", \"-100channelId\": \"official\" }.",
-                    "Format: { \"<16-char hash>\": \"supporter\", \"-100channelId\": \"official\" }."
-                )
-            )
-            .setView(wrap)
-            .setNeutralButton(BalgramLocale.tr("Сбросить", "Reset")) { _, _ ->
-                BalgramConfig.setBadgesRegistryUrl("")
-                rebuildUi(context)
-            }
-            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
-            .setPositiveButton(BalgramLocale.tr("Сохранить", "Save")) { _, _ ->
-                BalgramConfig.setBadgesRegistryUrl(input.text?.toString()?.trim().orEmpty())
-                rebuildUi(context)
-            }
-            .show()
     }
 }

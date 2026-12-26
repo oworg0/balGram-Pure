@@ -7,15 +7,15 @@ import com.balgram.pure.i18n.BalgramLocale
  */
 object BalgramSupportConfig {
 
-    const val APP_DISPLAY_NAME = "balGram Pure"
+    const val APP_DISPLAY_NAME = BalgramBuildInfo.APP_NAME
     @JvmStatic
     val APP_TAGLINE: String
         get() = BalgramLocale.tr(
             "Чистый Telegram под вашим контролем",
             "Clean Telegram under your control"
         )
-    const val BALGRAM_VERSION_NAME = "1.0.0"
-    const val BASE_CLIENT_LABEL = "Telegram FOSS 13.4.6"
+    const val BALGRAM_VERSION_NAME = BalgramBuildInfo.VERSION_NAME
+    const val BASE_CLIENT_LABEL = "Telegram FOSS ${BalgramBuildInfo.BASE_VERSION}"
 
     // GitHub repository & update checker endpoint (change here if migrating repo)
     const val GITHUB_REPO_URL = "https://github.com/oworg0/balgram-pure"

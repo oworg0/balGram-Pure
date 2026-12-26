@@ -185,6 +185,9 @@ object BalgramBadgeManager {
     @Volatile
     private var isRefreshingFlag: Boolean = false
 
+    @Volatile
+    private var syncPercent: Int = 0
+
     private val startupRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val listeners = CopyOnWriteArraySet<Listener>()
@@ -213,6 +216,41 @@ object BalgramBadgeManager {
 
     @JvmStatic
     fun isRefreshing(): Boolean = isRefreshingFlag
+
+    @JvmStatic
+    fun hasLoadedRegistry(): Boolean = remoteBadges.isNotEmpty() || remoteHashedBadges.isNotEmpty()
+
+    @JvmStatic
+    fun getSyncPercent(): Int {
+        if (isRefreshingFlag) return syncPercent.coerceIn(0, 99)
+        return if (hasLoadedRegistry()) 100 else syncPercent.coerceIn(0, 100)
+    }
+
+    @JvmStatic
+    fun getSyncPercentLabel(): String {
+        return if (isRefreshingFlag) {
+            BalgramLocale.trFmt("Загрузка: %d%%", "Loading: %d%%", syncPercent.coerceIn(0, 99))
+        } else {
+            val p = if (hasLoadedRegistry()) 100 else syncPercent.coerceIn(0, 100)
+            BalgramLocale.trFmt("Загружено: %d%%", "Loaded: %d%%", p)
+        }
+    }
+
+    @JvmStatic
+    fun getSyncStatusSubtitle(): String {
+        val saved = if (BalgramConfig.isInitialized()) BalgramConfig.getBadgesLastStatus() else ""
+        return when {
+            isRefreshingFlag -> BalgramLocale.tr("Синхронизация значков…", "Syncing badges…")
+            saved.startsWith(STATUS_UPDATED_PREFIX) -> BalgramLocale.tr("Синхронизировано", "Synced")
+            saved == STATUS_TOO_LARGE -> BalgramLocale.tr("Ошибка обновления", "Refresh error")
+            saved.startsWith(STATUS_HTTP_PREFIX) -> BalgramLocale.tr("Не удалось обновить", "Unable to refresh")
+            saved.startsWith(STATUS_CACHE_OFFLINE_PREFIX) -> BalgramLocale.tr("Кэш · нет сети", "Cached · offline")
+            saved == STATUS_OFFLINE -> BalgramLocale.tr("Нет сети", "Offline")
+            saved == STATUS_EMPTY -> BalgramLocale.tr("Ожидание обновления", "Waiting for update")
+            hasLoadedRegistry() -> BalgramLocale.tr("Готово к использованию", "Ready to use")
+            else -> BalgramLocale.tr("Кэш отсутствует", "No cache yet")
+        }
+    }
 
     @JvmStatic
     fun getLocalBadgeCount(): Int = localBadges.size
@@ -252,30 +290,7 @@ object BalgramBadgeManager {
     }
 
     @JvmStatic
-    fun getLastStatus(): String {
-        val saved = if (BalgramConfig.isInitialized()) BalgramConfig.getBadgesLastStatus() else ""
-        return when {
-            saved == STATUS_NO_URL -> BalgramLocale.tr("Локальный список (URL не задан)", "Local list (no URL set)")
-            saved.startsWith(STATUS_UPDATED_PREFIX) -> {
-                val count = saved.removePrefix(STATUS_UPDATED_PREFIX).toIntOrNull() ?: getRemoteBadgeCount()
-                BalgramLocale.trFmt("Обновлено (%d)", "Updated (%d)", count)
-            }
-            saved == STATUS_EMPTY -> BalgramLocale.tr("Реестр пуст · локальный резерв", "Registry empty · local fallback")
-            saved == STATUS_TOO_LARGE -> BalgramLocale.tr("Ошибка: файл слишком велик", "Error: file too large")
-            saved.startsWith(STATUS_HTTP_PREFIX) -> {
-                val code = saved.removePrefix(STATUS_HTTP_PREFIX).toIntOrNull() ?: 0
-                BalgramLocale.trFmt("Локальный резерв (HTTP %d)", "Local fallback (HTTP %d)", code)
-            }
-            saved.startsWith(STATUS_CACHE_OFFLINE_PREFIX) -> {
-                val count = saved.removePrefix(STATUS_CACHE_OFFLINE_PREFIX).toIntOrNull() ?: getRemoteBadgeCount()
-                BalgramLocale.trFmt("Кэш (%d) · нет сети", "Cached (%d) · offline", count)
-            }
-            saved == STATUS_OFFLINE -> BalgramLocale.tr("Локальный резерв · нет сети", "Local fallback · offline")
-            getRemoteBadgeCount() > 0 -> BalgramLocale.trFmt("Загружен из кэша (%d)", "Loaded from cache (%d)", getRemoteBadgeCount())
-            localBadges.isNotEmpty() -> BalgramLocale.trFmt("Локальный список (%d)", "Local list (%d)", localBadges.size)
-            else -> BalgramLocale.tr("Локальный резерв", "Local fallback")
-        }
-    }
+    fun getLastStatus(): String = getSyncPercentLabel()
 
     @JvmStatic
     fun init(context: Context) {
@@ -370,7 +385,10 @@ object BalgramBadgeManager {
                     if (parsed.isNotEmpty) {
                         remoteBadges = parsed.numeric
                         remoteHashedBadges = parsed.hashed
+                        syncPercent = 100
                         notifyListeners()
+                    } else {
+                        syncPercent = 0
                     }
                 } catch (_: Throwable) {
                 }
@@ -428,6 +446,7 @@ object BalgramBadgeManager {
             return
         }
         isRefreshingFlag = true
+        syncPercent = 10
         if (BalgramConfig.isInitialized()) {
             BalgramConfig.setBadgesLastCheck(System.currentTimeMillis())
         }
@@ -445,9 +464,38 @@ object BalgramBadgeManager {
                 }
                 val code = conn.responseCode
                 if (code in 200..299) {
-                    val bytes = conn.inputStream.use { it.readBytes() }
-                    if (bytes.size <= MAX_REGISTRY_BYTES) {
-                        val json = String(bytes, Charsets.UTF_8)
+                    val contentLength = conn.contentLength
+                    syncPercent = 25
+                    notifyListeners()
+                    val bytesOut = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(4096)
+                    var totalRead = 0
+                    var lastNotifiedPct = 25
+                    var tooLarge = false
+                    conn.inputStream.use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            totalRead += read
+                            if (totalRead > MAX_REGISTRY_BYTES) {
+                                tooLarge = true
+                                break
+                            }
+                            bytesOut.write(buffer, 0, read)
+                            val pct = if (contentLength > 0) {
+                                (25 + (totalRead * 65L / contentLength)).toInt().coerceIn(25, 90)
+                            } else {
+                                (lastNotifiedPct + 10).coerceAtMost(85)
+                            }
+                            if (pct - lastNotifiedPct >= 10) {
+                                lastNotifiedPct = pct
+                                syncPercent = pct
+                                notifyListeners()
+                            }
+                        }
+                    }
+                    if (!tooLarge) {
+                        val json = String(bytesOut.toByteArray(), Charsets.UTF_8)
                         val parsed = parseRegistryEntries(json)
                         remoteBadges = parsed.numeric
                         remoteHashedBadges = parsed.hashed
@@ -455,21 +503,26 @@ object BalgramBadgeManager {
                         if (BalgramConfig.isInitialized()) {
                             BalgramConfig.setBadgesLastUpdated(System.currentTimeMillis())
                         }
-                        statusMessage = if (parsed.isNotEmpty) {
-                            "$STATUS_UPDATED_PREFIX${parsed.totalSize}"
+                        if (parsed.isNotEmpty) {
+                            syncPercent = 100
+                            statusMessage = "${STATUS_UPDATED_PREFIX}ok"
                         } else {
-                            STATUS_EMPTY
+                            syncPercent = 0
+                            statusMessage = STATUS_EMPTY
                         }
                     } else {
+                        syncPercent = if (hasLoadedRegistry()) 100 else 0
                         statusMessage = STATUS_TOO_LARGE
                     }
                 } else {
+                    syncPercent = if (hasLoadedRegistry()) 100 else 0
                     statusMessage = "$STATUS_HTTP_PREFIX$code"
                 }
             } catch (_: Throwable) {
-                val cachedCount = getRemoteBadgeCount()
-                statusMessage = if (cachedCount > 0) {
-                    "$STATUS_CACHE_OFFLINE_PREFIX$cachedCount"
+                val hasCache = hasLoadedRegistry()
+                syncPercent = if (hasCache) 100 else 0
+                statusMessage = if (hasCache) {
+                    "${STATUS_CACHE_OFFLINE_PREFIX}ok"
                 } else {
                     STATUS_OFFLINE
                 }
@@ -571,14 +624,14 @@ object BalgramBadgeManager {
 
         val iconCircle = FrameLayout(context).apply {
             background = PureDrawableFactory.createCircle(
-                PureThemePalette.withAlpha(accent, if (BalgramSettingsUi.isDark()) 0x28 else 0x1A)
+                PureThemePalette.withAlpha(accent, if (BalgramSettingsUi.isDark()) 0x1E else 0x12)
             )
             addView(ImageView(context).apply {
-                setImageDrawable(BalgramBadgeDrawable.create(type, sizeDp = 30f, context = context))
+                setImageDrawable(BalgramBadgeDrawable.create(type, sizeDp = 42f, context = context))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }, FrameLayout.LayoutParams(AndroidUtilities.dp(32f), AndroidUtilities.dp(32f), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(AndroidUtilities.dp(46f), AndroidUtilities.dp(46f), Gravity.CENTER))
         }
-        root.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(60f), AndroidUtilities.dp(60f)))
+        root.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(64f), AndroidUtilities.dp(64f)))
 
         root.addView(TextView(context).apply {
             text = type.title
@@ -670,7 +723,7 @@ object BalgramBadgeManager {
             chat != null -> chat.title
             else -> null
         }
-        titleView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = 15.5f))
+        titleView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP))
         titleView.setRightDrawableOutside(true)
         titleView.setRightDrawableOnClick {
             showBadgeInfoSheet(fragment, badge, ownerName)
@@ -692,7 +745,7 @@ object BalgramBadgeManager {
         if (statusDrawable == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
         val badge = getBadgeForDialog(user, chat) ?: return false
-        statusDrawable.set(BalgramBadgeDrawable.create(badge, sizeDp = 15.5f), animated)
+        statusDrawable.set(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP), animated)
         statusDrawable.setColor(null)
         return true
     }
@@ -710,7 +763,7 @@ object BalgramBadgeManager {
         if (nameTextView == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
         val badge = getBadgeForDialog(user, chat) ?: return false
-        nameTextView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = 15f))
+        nameTextView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DIALOG_SIZE_DP))
         nameTextView.setRightDrawableOutside(true)
         return true
     }

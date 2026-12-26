@@ -20,7 +20,6 @@ import android.widget.Toast
 import com.balgram.pure.about.BalgramBackupManager
 import com.balgram.pure.about.BalgramSupportConfig
 import com.balgram.pure.about.BalgramUpdateChecker
-import com.balgram.pure.analytics.BalgramAnalyticsManager
 import com.balgram.pure.badges.BalgramBadgeManager
 import com.balgram.pure.i18n.BalgramLocale
 import com.balgram.pure.ui.common.BalgramSettingsUi
@@ -104,7 +103,6 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
         val accent = BalgramSettingsUi.accentColor()
         val textPrimary = BalgramSettingsUi.textPrimary()
         val textSecondary = BalgramSettingsUi.textSecondary()
-        val (_, versionCode) = BalgramAnalyticsManager.getAppVersionInfo(context)
 
         // 1. Original Hero Card
         val heroCard = BalgramSettingsUi.createCard(context).apply {
@@ -169,7 +167,7 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
             addView(
                 BalgramSettingsUi.createTag(
                     context,
-                    "v${BalgramSupportConfig.BALGRAM_VERSION_NAME} ($versionCode)",
+                    "v${BalgramSupportConfig.BALGRAM_VERSION_NAME}",
                     chipBg,
                     accent
                 )
@@ -177,7 +175,11 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
             addView(
                 BalgramSettingsUi.createTag(
                     context,
-                    BalgramSupportConfig.BASE_CLIENT_LABEL,
+                    BalgramLocale.trFmt(
+                        "база %s",
+                        "base %s",
+                        com.balgram.pure.about.BalgramBuildInfo.BASE_VERSION
+                    ),
                     mutedChipBg,
                     textSecondary
                 ),
@@ -319,31 +321,17 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
         communityCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Официальный канал", "Official channel"),
-                value = "@${BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME}",
-                valueColor = accent,
-                showDivider = true
-            ) { openTelegramUsername(BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME) }
-        )
-        communityCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
                 title = BalgramLocale.tr("Исходный код на GitHub", "Source code on GitHub"),
                 subtitle = "github.com/oworg0/balgram-pure",
                 showDivider = true
             ) { openExternalUrl(context, BalgramSupportConfig.GITHUB_REPO_URL) }
         )
-        val badgeCount = BalgramBadgeManager.getTotalBadgeCount()
         communityCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Значки balGram Pure", "balGram Pure Badges"),
-                subtitle = BalgramLocale.tr("Галерея и статус реестра", "Gallery and registry status"),
-                value = if (badgeCount > 0) {
-                    BalgramLocale.trFmt("%d зап.", "%d entries", badgeCount)
-                } else {
-                    BalgramLocale.tr("6 типов", "6 types")
-                },
+                subtitle = BalgramLocale.tr("Галерея и синхронизация", "Gallery and sync status"),
+                value = BalgramBadgeManager.getSyncPercentLabel(),
                 valueColor = accent,
                 showDivider = true
             ) { presentFragment(BadgesSettingsActivity()) }
@@ -352,19 +340,19 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Обновить значки", "Refresh badges"),
-                subtitle = BalgramBadgeManager.getLastStatus(),
+                subtitle = BalgramBadgeManager.getSyncPercentLabel(),
                 showDivider = false
             ) {
                 Toast.makeText(
                     context,
-                    BalgramLocale.tr("Обновление реестра значков…", "Refreshing badge registry…"),
+                    BalgramLocale.tr("Обновление значков…", "Refreshing badges…"),
                     Toast.LENGTH_SHORT
                 ).show()
-                BalgramBadgeManager.refreshRemoteRegistryAsync { total ->
+                BalgramBadgeManager.refreshRemoteRegistryAsync { _ ->
                     val ctx = parentActivity ?: return@refreshRemoteRegistryAsync
                     Toast.makeText(
                         ctx,
-                        BalgramLocale.trFmt("Реестр обновлён: %d зап.", "Registry updated: %d entries", total),
+                        BalgramBadgeManager.getSyncPercentLabel(),
                         Toast.LENGTH_SHORT
                     ).show()
                     rebuildUi(ctx)

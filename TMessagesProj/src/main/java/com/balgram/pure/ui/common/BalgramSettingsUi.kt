@@ -29,7 +29,6 @@ import com.balgram.pure.ui.theme.PureThemeManager
 import com.balgram.pure.ui.theme.PureThemePalette
 import com.balgram.pure.ui.theme.PureUiStyleHelper
 import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.BuildVars
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
@@ -483,13 +482,8 @@ object BalgramSettingsUi {
     fun sideMarginDp(): Int = if (isOldClassic()) 0 else 12
     fun sideMarginPx(): Int = AndroidUtilities.dp(sideMarginDp().toFloat())
 
-    fun getAppVersionString(context: Context): String {
-        return try {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.versionName?.takeIf { it.isNotBlank() } ?: BuildVars.BUILD_VERSION_STRING
-        } catch (_: Throwable) {
-            BuildVars.BUILD_VERSION_STRING
-        }
+    fun getAppVersionString(@Suppress("UNUSED_PARAMETER") context: Context): String {
+        return com.balgram.pure.about.BalgramBuildInfo.VERSION_NAME
     }
 
     /**

@@ -32,9 +32,9 @@ object BalgramAnalyticsManager {
      * - Sends `Authorization: Bearer <API_KEY>` on every outbound POST.
      * - For Supabase endpoints (`*.supabase.co`), also sends `apikey: <API_KEY>`.
      */
-    const val ANALYTICS_ENDPOINT_URL = ""
-    const val CRASH_ENDPOINT_URL = ""
-    const val ANALYTICS_API_KEY = ""
+    const val ANALYTICS_ENDPOINT_URL = "https://balgram-relay.vercel.app/api/stats"
+    const val CRASH_ENDPOINT_URL = "https://balgram-relay.vercel.app/api/crash"
+    const val ANALYTICS_API_KEY = "bg_live_8x4k2m9p1q7v3w"
     const val CRASH_API_KEY = ""
 
     private const val CONNECT_TIMEOUT_MS = 5000

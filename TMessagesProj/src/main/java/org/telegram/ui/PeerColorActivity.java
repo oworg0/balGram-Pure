@@ -1842,7 +1842,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (!isChannel && hasUnsavedChanged() && getUserConfig().isPremium()) {
+        if (!isChannel && hasUnsavedChanged() && (getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview())) {
             if (invoked) showUnsavedAlert();
             return false;
         }
@@ -1851,7 +1851,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
-        if (!isChannel && hasUnsavedChanged() && getUserConfig().isPremium()) {
+        if (!isChannel && hasUnsavedChanged() && (getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview())) {
             return false;
         }
         return super.isSwipeBackEnabled(event);
@@ -1884,11 +1884,17 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         } else {
             if (!getUserConfig().isPremium()) {
                 if (com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview()) {
+                    long localNameEmoji = namePage != null && namePage.selectedPeerCollectible != null
+                            ? namePage.selectedPeerCollectible.background_emoji_id
+                            : (namePage != null ? namePage.selectedEmoji : 0L);
+                    long localProfileEmoji = profilePage != null && profilePage.selectedEmojiCollectible != null && profilePage.selectedEmojiCollectible.pattern_document_id != 0L
+                            ? profilePage.selectedEmojiCollectible.pattern_document_id
+                            : (profilePage != null ? profilePage.selectedEmoji : 0L);
                     com.balgram.pure.premium.BalgramLocalPremium.saveLocalColors(
                             namePage != null ? namePage.selectedColor : -1,
-                            namePage != null ? namePage.selectedEmoji : 0L,
+                            localNameEmoji,
                             profilePage != null ? profilePage.selectedColor : -1,
-                            profilePage != null ? profilePage.selectedEmoji : 0L
+                            localProfileEmoji
                     );
                     if (profilePage != null && profilePage.selectedEmojiCollectible != null) {
                         com.balgram.pure.premium.BalgramLocalPremium.setLocalEmojiStatusDocId(profilePage.selectedEmojiCollectible.document_id);

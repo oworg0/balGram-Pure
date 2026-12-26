@@ -13205,7 +13205,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     otherItem.addSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
                 }
                 if (!isBot && !UserObject.isDeleted(user) && !MessagesController.isSupportUser(user) && getDialogId() != UserObject.VERIFY && !UserObject.isService(user.id)) {
-                    otherItem.addSubItem(import_appearance, R.drawable.menu_profile_colors, "Импортировать оформление");
+                    otherItem.addSubItem(import_appearance, R.drawable.menu_profile_colors, com.balgram.pure.i18n.BalgramLocale.tr("Импортировать стиль профиля", "Import profile style"));
                 }
             }
         } else if (chatId != 0) {
