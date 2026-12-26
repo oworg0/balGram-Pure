@@ -551,7 +551,8 @@ class InterfaceTweaksActivity : BaseFragment() {
             ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val mutedBg = if (isDark) 0xFF3F3F46.toInt() else 0xFFD1D5DB.toInt()
-        bot2.addView(createPreviewBadge(context, "3", mutedBg, Color.WHITE))
+        val mutedFg = if (isDark) Color.WHITE else BalgramSettingsUi.textPrimary()
+        bot2.addView(createPreviewBadge(context, "3", mutedBg, mutedFg))
         col2.addView(bot2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = AndroidUtilities.dp(2f)
         })
@@ -651,7 +652,7 @@ class InterfaceTweaksActivity : BaseFragment() {
                         context,
                         count,
                         if (selected) accent else BalgramSettingsUi.neutralDotColor(),
-                        if (selected) onAccent else Color.WHITE
+                        if (selected) onAccent else if (BalgramSettingsUi.isDark()) Color.WHITE else BalgramSettingsUi.textPrimary()
                     ).apply {
                         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f)
                         setPadding(AndroidUtilities.dp(5f), AndroidUtilities.dp(1.5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(1.5f))

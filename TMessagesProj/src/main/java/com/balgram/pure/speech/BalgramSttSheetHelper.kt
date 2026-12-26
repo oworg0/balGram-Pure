@@ -169,15 +169,10 @@ object BalgramSttSheetHelper {
         }
         resultScroll.addView(resultTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
 
-        val maxScrollHeight = (AndroidUtilities.displaySize.y * 0.50f).toInt().coerceAtLeast(AndroidUtilities.dp(180f))
         contentHost.addView(loadingView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER))
         contentHost.addView(resultScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
 
-        val boundedContent = object : FrameLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxScrollHeight, MeasureSpec.AT_MOST))
-            }
-        }
+        val boundedContent = BalgramSettingsUi.createBoundedHeightContainer(context, contentHost, fraction = 0.48f)
         boundedContent.addView(contentHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
         root.addView(boundedContent, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         root.addView(BalgramSettingsUi.createDivider(context, 0f))

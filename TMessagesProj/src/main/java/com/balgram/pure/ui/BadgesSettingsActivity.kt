@@ -372,8 +372,8 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             BalgramSettingsUi.createHintText(
                 context,
                 BalgramLocale.tr(
-                    "Предпросмотр выше меняет только отображение на этом экране и не выдаёт значок в чатах.",
-                    "The preview above only affects this screen and does not grant a badge in chats."
+                    "Предпросмотр действует только на этом экране.",
+                    "Preview applies to this screen only."
                 ),
                 topDp = 6f,
                 bottomDp = 8f
@@ -482,8 +482,8 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             .setTitle(BalgramLocale.tr("URL JSON-реестра значков", "Badge registry JSON URL"))
             .setMessage(
                 BalgramLocale.tr(
-                    "Формат: { \"userId\": \"developer\", \"-100channelId\": \"official\" }.",
-                    "Format: { \"userId\": \"developer\", \"-100channelId\": \"official\" }."
+                    "Формат: { \"<16-симв. хэш>\": \"supporter\", \"-100channelId\": \"official\" }.",
+                    "Format: { \"<16-char hash>\": \"supporter\", \"-100channelId\": \"official\" }."
                 )
             )
             .setView(wrap)

@@ -107,9 +107,9 @@ object AyuDialogs {
         }
         val hexError = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
-            setTextColor(0xFFFF5252.toInt())
+            setTextColor(com.balgram.pure.ui.common.BalgramSettingsUi.dangerColor())
             visibility = View.GONE
-            text = BalgramLocale.tr("Неверный HEX-формат (пример: #FF5252)", "Invalid HEX format (example: #FF5252)")
+            text = BalgramLocale.tr("Неверный HEX, напр. #FF5252", "Invalid HEX, e.g. #FF5252")
         }
 
         fun applyPreview(color: Int) {
@@ -135,7 +135,13 @@ object AyuDialogs {
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(colorVal)
-                        setStroke(AndroidUtilities.dp(1.5f), 0x33000000)
+                        setStroke(
+                            AndroidUtilities.dp(1.5f),
+                            com.balgram.pure.ui.theme.PureThemePalette.withAlpha(
+                                com.balgram.pure.ui.common.BalgramSettingsUi.textPrimary(),
+                                0x26
+                            )
+                        )
                     }
                     setOnClickListener {
                         applyPreview(colorVal)
@@ -154,7 +160,7 @@ object AyuDialogs {
         }
 
         val hexLabel = TextView(context).apply {
-            text = BalgramLocale.tr("HEX-код цвета:", "HEX color code:")
+            text = BalgramLocale.tr("HEX-код", "HEX code")
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
             setTextColor(Theme.getColor(Theme.key_dialogTextGray2))
         }
@@ -246,7 +252,7 @@ object AyuDialogs {
         container.addView(seekBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("Прозрачность удалённых", "Deleted message opacity"))
+            .setTitle(BalgramLocale.tr("Непрозрачность удалённых", "Deleted message opacity"))
             .setView(container)
             .setPositiveButton(BalgramLocale.tr("Сохранить", "Save")) { _, _ -> onSelected(value[0]) }
             .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
@@ -258,7 +264,7 @@ object AyuDialogs {
         val revisions = AyuMessageManager.getEditHistory(account, dialogId, msgId)
         if (revisions.isEmpty()) {
             AlertDialog.Builder(context)
-                .setTitle(BalgramLocale.tr("История изменений", "Edit history"))
+                .setTitle(BalgramLocale.tr("История правок", "Edit history"))
                 .setMessage(BalgramLocale.tr("Для этого сообщения нет сохранённых правок.", "No saved edits for this message."))
                 .setPositiveButton(BalgramLocale.tr("ОК", "OK"), null)
                 .show()
@@ -284,7 +290,7 @@ object AyuDialogs {
                     AndroidUtilities.addToClipboard(rev.text)
                     Toast.makeText(
                         context,
-                        BalgramLocale.trFmt("Ревизия #%d скопирована", "Revision #%d copied", idx + 1),
+                        BalgramLocale.trFmt("Версия %d скопирована", "Version %d copied", idx + 1),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -298,7 +304,7 @@ object AyuDialogs {
             val body = TextView(context).apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
                 setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-                text = rev.text.ifEmpty { BalgramLocale.tr("(пусто / только медиа)", "(empty / media only)") }
+                text = rev.text.ifEmpty { BalgramLocale.tr("Без текста", "No text") }
                 setPadding(0, AndroidUtilities.dp(4f), 0, 0)
             }
             card.addView(header)
@@ -310,7 +316,7 @@ object AyuDialogs {
         scroll.addView(list, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
 
         AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.trFmt("История изменений (%d)", "Edit history (%d)", revisions.size))
+            .setTitle(BalgramLocale.trFmt("История правок (%d)", "Edit history (%d)", revisions.size))
             .setView(scroll)
             .setPositiveButton(BalgramLocale.tr("Закрыть", "Close"), null)
             .show()
@@ -321,7 +327,7 @@ object AyuDialogs {
         val dateFmt = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", BalgramLocale.activeLocale())
         val sb = StringBuilder()
         sb.append(BalgramLocale.tr("ID сообщения: ", "Message ID: ")).append(msgObj.id).append("\n")
-        sb.append("Dialog ID: ").append(dialogId).append("\n")
+        sb.append(BalgramLocale.tr("ID чата: ", "Dialog ID: ")).append(dialogId).append("\n")
         if (msgObj.messageOwner != null && msgObj.messageOwner.date > 0) {
             sb.append(BalgramLocale.tr("Отправлено: ", "Sent: ")).append(dateFmt.format(Date(msgObj.messageOwner.date * 1000L))).append("\n")
         }
@@ -361,7 +367,7 @@ object AyuDialogs {
     fun showBotAccountPickerDialog(context: Context, currentSelection: Int, onSelected: (Int) -> Unit) {
         val labels = ArrayList<String>()
         val values = ArrayList<Int>()
-        labels.add(BalgramLocale.tr("Текущий активный аккаунт", "Current active account"))
+        labels.add(BalgramLocale.tr("Текущий аккаунт", "Active account"))
         values.add(-1)
         for (i in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
             val uc = UserConfig.getInstance(i)

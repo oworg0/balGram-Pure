@@ -153,7 +153,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             stats.deletedCount,
             stats.editedCount
         ) + BalgramLocale.trFmt(
-            "Визитов: %d  ·  Прочтений: %d\n",
+            "Дат визита: %d  ·  Прочтений: %d\n",
             "Last seen: %d  ·  Read dates: %d\n",
             stats.activityCount,
             stats.readDatesCount
@@ -457,7 +457,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Спрашивать перед историей", "Ask before opening story"),
+                    title = BalgramLocale.tr("Подтверждать просмотр историй", "Confirm before viewing stories"),
                     checked = BalgramConfig.isAyuGhostAskBeforeStory(),
                     showDivider = true
                 ) {
@@ -468,7 +468,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Читать при ответе", "Mark read on reply"),
+                    title = BalgramLocale.tr("Отмечать при ответе", "Mark read on reply"),
                     checked = BalgramConfig.isAyuGhostMarkReadOnInteract(),
                     showDivider = false
                 ) {
@@ -595,7 +595,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createNavRow(
                     context = context,
                     title = BalgramLocale.tr("Исключения", "Exceptions"),
-                    value = BalgramLocale.trFmt("%d шт.", "%d", BalgramConfig.getAyuDeletedExceptions().size),
+                    value = BalgramConfig.getAyuDeletedExceptions().size.toString(),
                     valueColor = accent,
                     showDivider = false
                 ) { presentFragment(AyuChatExceptionsActivity(isForEdited = false)) }
@@ -694,8 +694,8 @@ class AyuGramSettingsActivity : BaseFragment() {
             body.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("Исключения правок", "Edit exceptions"),
-                    value = BalgramLocale.trFmt("%d шт.", "%d", BalgramConfig.getAyuEditedExceptions().size),
+                    title = BalgramLocale.tr("Исключения", "Exceptions"),
+                    value = BalgramConfig.getAyuEditedExceptions().size.toString(),
                     valueColor = accent,
                     showDivider = false
                 ) { presentFragment(AyuChatExceptionsActivity(isForEdited = true)) }
@@ -838,7 +838,7 @@ class AyuGramSettingsActivity : BaseFragment() {
         appearCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Прозрачность удалённых", "Deleted opacity"),
+                title = BalgramLocale.tr("Непрозрачность удалённых", "Deleted opacity"),
                 value = "${BalgramConfig.getAyuDeletedAlphaPercent()}%",
                 valueColor = accent,
                 showDivider = true
@@ -855,7 +855,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Цвет метки", "Label color"),
                 value = AyuDialogs.formatHexColor(BalgramConfig.getAyuDeletedMarkColor()),
-                valueColor = BalgramConfig.getAyuDeletedMarkColor(),
+                valueColor = BalgramSettingsUi.textSecondary(),
                 showDivider = false
             ) {
                 AyuDialogs.showColorPickerDialog(context, BalgramConfig.getAyuDeletedMarkColor()) { color ->
@@ -912,7 +912,7 @@ class AyuGramSettingsActivity : BaseFragment() {
         privacyCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Скрыть ботов в ЧС", "Hide bots in blocked list"),
+                title = BalgramLocale.tr("Скрывать ботов в чёрном списке", "Hide bots in blocked list"),
                 checked = BalgramConfig.isHideBotsInBlocked(),
                 showDivider = true
             ) { BalgramConfig.setHideBotsInBlocked(it) }
@@ -958,7 +958,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                     .setTitle(BalgramLocale.tr("Очистить историю сообщений?", "Clear message history?"))
                     .setMessage(
                         BalgramLocale.tr(
-                            "Удалить сохранённые удалённые сообщения, правки и даты?",
+                            "Очистить историю удалённых, правок и дат?",
                             "Delete saved deleted messages, edits, and dates?"
                         )
                     )

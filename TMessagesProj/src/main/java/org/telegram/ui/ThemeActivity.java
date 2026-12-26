@@ -2570,7 +2570,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     view = new RadioButtonCell(mContext);
                     break;
                 case TYPE_APP_ICON:
-                    view = new AppIconsSelectorCell(mContext, ThemeActivity.this, currentAccount);
+                    view = com.balgram.pure.icons.BalgramIconPickerView.createHorizontalForThemeActivity(mContext);
                     break;
                 case TYPE_CHOOSE_COLOR:
                     view = new PeerColorActivity.ChangeNameColorCell(currentAccount, 0, mContext, getResourceProvider());
@@ -2915,7 +2915,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class, com.balgram.pure.icons.BalgramIconPickerView.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
@@ -2960,6 +2960,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof com.balgram.pure.icons.BalgramIconPickerView) {
+                    ((com.balgram.pure.icons.BalgramIconPickerView) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
@@ -2968,6 +2970,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getCachedChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof com.balgram.pure.icons.BalgramIconPickerView) {
+                    ((com.balgram.pure.icons.BalgramIconPickerView) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
@@ -2976,6 +2980,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getHiddenChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof com.balgram.pure.icons.BalgramIconPickerView) {
+                    ((com.balgram.pure.icons.BalgramIconPickerView) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }
@@ -2984,6 +2990,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 View ch = listView.getAttachedScrapChildAt(i);
                 if (ch instanceof AppIconsSelectorCell) {
                     ((AppIconsSelectorCell) ch).getAdapter().notifyDataSetChanged();
+                } else if (ch instanceof com.balgram.pure.icons.BalgramIconPickerView) {
+                    ((com.balgram.pure.icons.BalgramIconPickerView) ch).updateColors();
                 } else if (ch instanceof PeerColorActivity.ChangeNameColorCell) {
                     ((PeerColorActivity.ChangeNameColorCell) ch).updateColors();
                 }

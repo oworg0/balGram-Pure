@@ -24,6 +24,7 @@ import com.balgram.pure.analytics.BalgramAnalyticsManager
 import com.balgram.pure.badges.BalgramBadgeManager
 import com.balgram.pure.i18n.BalgramLocale
 import com.balgram.pure.ui.common.BalgramSettingsUi
+import com.balgram.pure.ui.community.BalgramCommunityHelper
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemeManager
 import com.balgram.pure.ui.theme.PureThemePalette
@@ -241,8 +242,8 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
                 context = context,
                 title = BalgramLocale.tr("Автопроверка обновлений", "Auto-check for updates"),
                 subtitle = BalgramLocale.tr(
-                    "Фоновая проверка GitHub Releases раз в 12 часов",
-                    "Check GitHub Releases in the background every 12 hours"
+                    "Проверка GitHub Releases раз в 12 ч",
+                    "Check GitHub Releases every 12h"
                 ),
                 checked = BalgramUpdateChecker.isAutoCheckEnabled(),
                 showDivider = true
@@ -310,6 +311,14 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
         communityCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
+                title = BalgramLocale.tr("Сообщество", "Community"),
+                subtitle = BalgramLocale.tr("Канал, чат, бот и GitHub", "Channel, chat, bot, and GitHub"),
+                showDivider = true
+            ) { BalgramCommunityHelper.openCommunity(this, currentAccount) }
+        )
+        communityCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
                 title = BalgramLocale.tr("Официальный канал", "Official channel"),
                 value = "@${BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME}",
                 valueColor = accent,
@@ -324,13 +333,26 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
                 showDivider = true
             ) { openExternalUrl(context, BalgramSupportConfig.GITHUB_REPO_URL) }
         )
+        val badgeCount = BalgramBadgeManager.getTotalBadgeCount()
+        communityCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Значки balGram Pure", "balGram Pure Badges"),
+                subtitle = BalgramLocale.tr("Галерея и статус реестра", "Gallery and registry status"),
+                value = if (badgeCount > 0) {
+                    BalgramLocale.trFmt("%d зап.", "%d entries", badgeCount)
+                } else {
+                    BalgramLocale.tr("6 типов", "6 types")
+                },
+                valueColor = accent,
+                showDivider = true
+            ) { presentFragment(BadgesSettingsActivity()) }
+        )
         communityCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Обновить значки", "Refresh badges"),
                 subtitle = BalgramBadgeManager.getLastStatus(),
-                value = BalgramLocale.trFmt("%d зап.", "%d entries", BalgramBadgeManager.getTotalBadgeCount()),
-                valueColor = accent,
                 showDivider = false
             ) {
                 Toast.makeText(
@@ -367,8 +389,8 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
                 context = context,
                 title = BalgramLocale.tr("СБП (Ozon Чаевые)", "SBP (Ozon Tips)"),
                 subtitle = BalgramLocale.tr(
-                    "Открыть перевод во внешнем браузере или приложении",
-                    "Open payment page in external browser or app"
+                    "Открыть во внешнем браузере",
+                    "Open in external browser"
                 ),
                 showDivider = true
             ) { openExternalUrl(context, BalgramSupportConfig.OZON_SBP_TIPS_URL) }
@@ -425,8 +447,8 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
             BalgramSettingsUi.createHintText(
                 context,
                 BalgramLocale.tr(
-                    "balGram Pure построен на чистой открытой базе Telegram FOSS. Все локальные данные хранятся только на вашем устройстве.",
-                    "balGram Pure is built on clean open-source Telegram FOSS. All local data stays exclusively on your device."
+                    "На базе открытого Telegram FOSS. Локальные данные хранятся только на устройстве.",
+                    "Built on open-source Telegram FOSS. Local data stays on your device."
                 ),
                 topDp = 12f,
                 bottomDp = 8f

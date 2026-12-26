@@ -95,6 +95,8 @@ object GidScamBaseManager {
     @Volatile
     private var isLoading = false
 
+    private val startupUpdatePending = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @JvmStatic
     fun init(context: Context) {
         if (appContext != null) return
@@ -113,27 +115,40 @@ object GidScamBaseManager {
     }
 
     private fun scheduleAutoUpdateIfNeeded() {
+        scheduleAutoUpdateOnLaunch()
+    }
+
+    /**
+     * Schedules a silent delayed scam-database refresh on launch/resume.
+     * Debounced so repeated resumes never stack network calls or delay first frame.
+     */
+    @JvmStatic
+    fun scheduleAutoUpdateOnLaunch() {
+        if (!startupUpdatePending.compareAndSet(false, true)) return
         AndroidUtilities.runOnUIThread({
+            startupUpdatePending.set(false)
             checkAutoUpdateOnLaunch()
         }, AUTO_UPDATE_STARTUP_DELAY_MS)
     }
 
     /**
      * Silently checks and updates the GiD ScamBase from the official built-in source
-     * on app launch/resume, respecting a 30-minute cooldown (unless cache is empty).
+     * on app launch/resume, respecting a 30-minute cooldown (unless first launch with empty cache).
      */
     @JvmStatic
     fun checkAutoUpdateOnLaunch() {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isGidEnabled() || !BalgramConfig.isGidAutoUpdateEnabled()) {
-            return
-        }
-        if (isLoading) return
+        if (!BalgramConfig.isInitialized() || isLoading) return
         val now = System.currentTimeMillis()
         val lastCheck = BalgramConfig.getGidLastCheck()
         val cacheMissing = entriesMap.isEmpty() && BalgramConfig.getGidCacheCount() == 0
-        if (!cacheMissing && lastCheck > 0L && now - lastCheck < AUTO_UPDATE_COOLDOWN_MS) {
+        val isFirstLaunch = cacheMissing && lastCheck == 0L
+        if (!isFirstLaunch && (!BalgramConfig.isGidEnabled() || !BalgramConfig.isGidAutoUpdateEnabled())) {
             return
         }
+        if (lastCheck > 0L && now - lastCheck < AUTO_UPDATE_COOLDOWN_MS) {
+            return
+        }
+        BalgramConfig.setGidLastCheck(now)
         downloadFromUrlInternal(BalgramConfig.DEFAULT_GID_URL, null)
     }
 
@@ -439,6 +454,7 @@ object GidScamBaseManager {
                 }
             } catch (e: Exception) {
                 isLoading = false
+                BalgramConfig.setGidLastCheck(System.currentTimeMillis())
                 BalgramConfig.setGidLastStatus(STATUS_NETWORK_ERROR)
                 notifyListeners()
                 if (callback != null) {

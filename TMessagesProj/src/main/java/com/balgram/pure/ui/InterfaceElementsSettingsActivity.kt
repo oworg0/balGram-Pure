@@ -62,13 +62,15 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         return scroll
     }
 
-    private fun countDockActive(): Int {
-        var c = 0
+    private fun countDockActiveTabs(): Int {
+        var c = 1 // Chats is always active
         if (BalgramConfig.isDockShowContacts()) c++
+        if (BalgramConfig.isDockShowMusic()) c++
+        if (BalgramConfig.isDockShowSaved()) c++
+        if (BalgramConfig.isDockShowCalls()) c++
         if (BalgramConfig.isDockShowSettings()) c++
+        if (BalgramConfig.isDockShowPure()) c++
         if (BalgramConfig.isDockShowProfile()) c++
-        if (BalgramConfig.isDockIconOnly()) c++
-        if (BalgramConfig.isDockCompact()) c++
         return c
     }
 
@@ -169,23 +171,25 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         val pillCard = BalgramSettingsUi.createCard(context)
         val pillCount = PillStackManager.getActiveWidgets().size
         val pillStatus = if (PillStackManager.isEnabled()) {
-            BalgramLocale.tr("Вкл. · $pillCount видж.", "On · $pillCount active")
+            BalgramLocale.trFmt("Вкл. (%d)", "On (%d)", pillCount)
         } else {
             BalgramLocale.tr("Выкл.", "Off")
         }
-        pillCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = "Pill Stack",
-                subtitle = BalgramLocale.tr(
-                    "Интерактивные виджеты в строке поиска",
-                    "Interactive widgets inside the search bar"
-                ),
-                value = pillStatus,
-                valueColor = accent,
-                showDivider = false
-            ) { presentFragment(PillStackSettingsActivity()) }
-        )
+        val pillRow = BalgramSettingsUi.createNavRow(
+            context = context,
+            title = "Pill Stack",
+            subtitle = BalgramLocale.tr(
+                "Виджеты в строке поиска",
+                "Widgets inside the search bar"
+            ),
+            value = pillStatus,
+            valueColor = accent,
+            showDivider = false
+        ) { presentFragment(PillStackSettingsActivity()) }
+        if (BalgramConfig.isHideSearchBar()) {
+            BalgramSettingsUi.setSectionEnabled(pillRow, false)
+        }
+        pillCard.addView(pillRow)
         BalgramSettingsUi.addCardWithEdges(container, pillCard, topDp = 10f)
 
         // 1. Navigation
@@ -196,15 +200,22 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         val (dockRow, dockCounterTv) = BalgramSettingsUi.createCollapsibleRow(
             context = context,
             title = BalgramLocale.tr("Нижняя док-панель", "Bottom dock bar"),
-            counterText = "${countDockActive()}/5",
-            subtitle = BalgramLocale.tr("Вкладка «Чаты» всегда активна", "Chats tab is always visible"),
+            counterText = "${countDockActiveTabs()}",
+            subtitle = BalgramLocale.tr(
+                "Чаты всегда видны · лучше до 5 вкладок",
+                "Chats is always shown · up to 5 tabs best"
+            ),
             expandedInitial = dockExpanded,
             showDivider = true,
             onToggle = { dockExpanded = it }
         ) { body ->
             val items = listOf(
                 Triple(BalgramLocale.tr("Контакты", "Contacts"), BalgramConfig.isDockShowContacts()) { v: Boolean -> BalgramConfig.setDockShowContacts(v) },
+                Triple(BalgramLocale.tr("Музыка", "Music"), BalgramConfig.isDockShowMusic()) { v: Boolean -> BalgramConfig.setDockShowMusic(v) },
+                Triple(BalgramLocale.tr("Избранное", "Saved Messages"), BalgramConfig.isDockShowSaved()) { v: Boolean -> BalgramConfig.setDockShowSaved(v) },
+                Triple(BalgramLocale.tr("Звонки", "Calls"), BalgramConfig.isDockShowCalls()) { v: Boolean -> BalgramConfig.setDockShowCalls(v) },
                 Triple(BalgramLocale.tr("Настройки", "Settings"), BalgramConfig.isDockShowSettings()) { v: Boolean -> BalgramConfig.setDockShowSettings(v) },
+                Triple("balGram Pure", BalgramConfig.isDockShowPure()) { v: Boolean -> BalgramConfig.setDockShowPure(v) },
                 Triple(BalgramLocale.tr("Профиль", "Profile"), BalgramConfig.isDockShowProfile()) { v: Boolean -> BalgramConfig.setDockShowProfile(v) },
                 Triple(BalgramLocale.tr("Только иконки (без подписей)", "Icons only (no labels)"), BalgramConfig.isDockIconOnly()) { v: Boolean -> BalgramConfig.setDockIconOnly(v) },
                 Triple(BalgramLocale.tr("Компактная док-панель", "Compact dock bar"), BalgramConfig.isDockCompact()) { v: Boolean -> BalgramConfig.setDockCompact(v) }
@@ -218,7 +229,18 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
                         showDivider = idx < items.lastIndex
                     ) { on ->
                         setter(on)
-                        dockCounterRef?.text = "${countDockActive()}/5"
+                        val activeTabs = countDockActiveTabs()
+                        dockCounterRef?.text = "$activeTabs"
+                        if (on && idx < 7 && activeTabs > 5) {
+                            android.widget.Toast.makeText(
+                                context,
+                                BalgramLocale.tr(
+                                    "Рекомендуется не более 5 вкладок, чтобы не сжимать док",
+                                    "Up to 5 tabs recommended to avoid crowding the dock"
+                                ),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
                         PureGraphicsHelper.notifyUiReload(false)
                     }
                 )
@@ -230,7 +252,8 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         var drawerCounterRef: TextView? = null
         val (drawerRow, drawerCounterTv) = BalgramSettingsUi.createCollapsibleRow(
             context = context,
-            title = BalgramLocale.tr("Боковое меню (Old Classic)", "Side drawer (Old Classic)"),
+            title = BalgramLocale.tr("Боковое меню", "Side drawer"),
+            subtitle = BalgramLocale.tr("Только для Old Classic", "Old Classic only"),
             counterText = "${countDrawerActive()}/11",
             expandedInitial = drawerExpanded,
             showDivider = true,
@@ -308,7 +331,7 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         listHideCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Скрыть истории (Stories)", "Hide Stories"),
+                title = BalgramLocale.tr("Скрыть истории", "Hide Stories"),
                 checked = BalgramConfig.isHideStoriesPanel(),
                 showDivider = true
             ) {
@@ -328,13 +351,14 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
                 showDivider = true
             ) {
                 BalgramConfig.setHideSearchBar(it)
+                BalgramSettingsUi.setSectionEnabled(pillRow, !it)
                 PureGraphicsHelper.notifyUiReload(false)
             }
         )
         listHideCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Скрыть кнопку нового чата (FAB)", "Hide new chat button (FAB)"),
+                title = BalgramLocale.tr("Скрыть кнопку нового чата", "Hide new chat button"),
                 checked = BalgramConfig.isHideFabButton(),
                 showDivider = true
             ) {
@@ -593,7 +617,7 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
                 Triple(BalgramLocale.tr("Анимированные аватары", "Animated avatars"), BalgramLocale.tr("Показывать статичный кадр", "Show static frame instead")) { v: Boolean -> BalgramConfig.setHideAnimatedAvatars(v) },
                 Triple(BalgramLocale.tr("Звёзды в реакциях", "Star reactions"), BalgramLocale.tr("Скрывать платные звёздные реакции", "Hide paid star reactions")) { v: Boolean -> BalgramConfig.setHideStarReactions(v) },
                 Triple(BalgramLocale.tr("Эффекты стикеров", "Sticker effects"), BalgramLocale.tr("Без полноэкранных эффектов", "Disable fullscreen effects")) { v: Boolean -> BalgramConfig.setHideStickerEffects(v) },
-                Triple(BalgramLocale.tr("Счётчик голосов (бустов)", "Boost counter"), null) { v: Boolean -> BalgramConfig.setHideBoostCounter(v) }
+                Triple(BalgramLocale.tr("Счётчик бустов", "Boost counter"), null) { v: Boolean -> BalgramConfig.setHideBoostCounter(v) }
             )
             val states = currentPremiumMask()
             items.forEachIndexed { idx, (label, sub, setter) ->
@@ -625,7 +649,7 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         var setRowRef: BalgramSettingsUi.ExpandableSwitchRow? = null
         val setRow = BalgramSettingsUi.createExpandableSwitchRow(
             context = context,
-            title = BalgramLocale.tr("Скрыть пункты настроек", "Hide settings items"),
+            title = BalgramLocale.tr("Скрываемые пункты", "Hidden rows"),
             counterText = "${setMask.count { it }}/9",
             checked = setMask.any { it },
             expandedInitial = settingsExpanded,
@@ -688,10 +712,10 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         subCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Настройки чатов: баннеры и подсказки", "Chat Settings: banners & hints"),
+                title = BalgramLocale.tr("Баннеры и подсказки", "Banners & hints"),
                 subtitle = BalgramLocale.tr(
-                    "Скрывает промо-подсказки и информационные строки",
-                    "Hides promo hints and info blocks"
+                    "В настройках чатов",
+                    "In Chat Settings"
                 ),
                 checked = BalgramConfig.isHideSubThemeBanners(),
                 showDivider = true
@@ -702,10 +726,10 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         subCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Настройки чатов: дублирующие секции", "Chat Settings: duplicate sections"),
+                title = BalgramLocale.tr("Дублирующие разделы", "Duplicate sections"),
                 subtitle = BalgramLocale.tr(
-                    "Скрывает дубли тем, вида списка чатов, иконок и ночной темы",
-                    "Hides duplicate themes, chat list view, icons & night mode"
+                    "В настройках чатов: темы, вид списка, иконки и ночная тема",
+                    "In Chat Settings: themes, list view, icons & night mode"
                 ),
                 checked = BalgramConfig.isHideSubThemeDuplicates(),
                 showDivider = true
@@ -716,10 +740,10 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         subCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Язык: блок перевода Telegram", "Language: Telegram translate block"),
+                title = BalgramLocale.tr("Перевод в разделе «Язык»", "Translate block in Language"),
                 subtitle = BalgramLocale.tr(
-                    "Если перевод настраивается в balGram Pure",
-                    "When translation is configured in balGram Pure"
+                    "Если перевод настраивается здесь",
+                    "When configured in balGram Pure"
                 ),
                 checked = BalgramConfig.isHideSubLangTranslate(),
                 showDivider = true
@@ -730,10 +754,10 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         subCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Конфиденциальность: промо и бизнес-пункты", "Privacy: promo & business rows"),
+                title = BalgramLocale.tr("Промо и бизнес-пункты", "Promo & business rows"),
                 subtitle = BalgramLocale.tr(
-                    "Скрывает подарки, музыку, новые чаты и пункты с Premium-замком",
-                    "Hides gifts, music, new chats & Premium-locked rows"
+                    "В «Конфиденциальности»: подарки, музыка и Premium-строки",
+                    "In Privacy: gifts, music & Premium-locked rows"
                 ),
                 checked = BalgramConfig.isHideSubPrivacyPromo(),
                 showDivider = true
@@ -744,10 +768,10 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         subCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Данные и память: стоковый «Прокси»", "Data & Storage: stock “Proxy”"),
+                title = BalgramLocale.tr("Обычный «Прокси»", "Default “Proxy”"),
                 subtitle = BalgramLocale.tr(
-                    "При использовании встроенного обхода блокировок balGram Pure",
-                    "When using balGram Pure's built-in proxy bypass"
+                    "В «Данных и памяти», если включён встроенный обход",
+                    "In Data & Storage when built-in bypass is used"
                 ),
                 checked = BalgramConfig.isHideSubDataProxy(),
                 showDivider = false

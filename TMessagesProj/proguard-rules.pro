@@ -94,6 +94,43 @@
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
 
+# balGram Pure: config, JSON models (backup, badges, analytics, player, wallet, pillstack),
+# background proxy service, font metadata, NoOp providers, and reflection-invoked hooks.
+-keepnames class com.balgram.pure.**
+-keep class com.balgram.pure.NoOp* { *; }
+-keep class com.balgram.pure.config.** { *; }
+-keep class com.balgram.pure.about.** { *; }
+-keep class com.balgram.pure.badges.** { *; }
+-keep class com.balgram.pure.analytics.** { *; }
+-keep class com.balgram.pure.crash.** { *; }
+-keep class com.balgram.pure.player.** { *; }
+-keep class com.balgram.pure.wallet.** { *; }
+-keep class com.balgram.pure.pillstack.** { *; }
+-keep class com.balgram.pure.data.** { *; }
+-keep class com.balgram.pure.network.** { *; }
+-keep class com.balgram.pure.ui.fonts.** { *; }
+-keep class com.balgram.pure.premium.** { *; }
+-keep class com.balgram.pure.ai.** { *; }
+-keep class com.balgram.pure.speech.** { *; }
+-keep class com.balgram.pure.deeplink.** { *; }
+-keep class com.balgram.pure.i18n.** { *; }
+-keep class com.balgram.pure.icons.** { *; }
+-keep class com.balgram.pure.utils.** { *; }
+-keep class com.balgram.pure.ui.** { *; }
+-keepclassmembers class com.balgram.pure.** {
+    public static <methods>;
+    public static <fields>;
+    <init>(...);
+    *** fromJson(...);
+    *** toJson(...);
+    *** fromCacheJson(...);
+    *** toCacheJson(...);
+}
+-keepclassmembers enum com.balgram.pure.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate

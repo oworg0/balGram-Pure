@@ -34,6 +34,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
     protected FrameLayout contentView;
     protected ViewPagerActivityPagerLayout viewPager;
+    private ViewPagerFixed.Adapter viewPagerAdapter;
     private int initialFragmentPosition = -1;
 
     abstract protected int getStartPosition();
@@ -67,7 +68,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
             initialFragmentPosition = getStartPosition();
         }
         viewPager.setPosition(initialFragmentPosition);
-        viewPager.setAdapter(new ViewPagerFixed.Adapter() {
+        viewPager.setAdapter(viewPagerAdapter = new ViewPagerFixed.Adapter() {
             @Override
             public int getItemCount() {
                 return getFragmentsCount();
@@ -133,6 +134,30 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
     protected void putFragmentAtPosition(int position, BaseFragment fragment) {
         fragmentsArr.put(position, new FragmentState(fragment));
+    }
+
+    /**
+     * Safely refreshes the pager when the active tab list changes (e.g. hiding or showing dock tabs).
+     * Rebinds viewPages[0] in place when the numeric index stays equal but points to a different tab.
+     */
+    protected void syncPagerAfterTabsChanged(int newCurrentPos, boolean forceRebindCurrent) {
+        if (viewPager == null) {
+            initialFragmentPosition = newCurrentPos;
+            return;
+        }
+        final int oldPos = viewPager.getCurrentPosition();
+        if (oldPos != newCurrentPos) {
+            viewPager.setPosition(newCurrentPos);
+        } else if (forceRebindCurrent) {
+            View[] pages = viewPager.getViewPages();
+            if (pages != null && pages[0] != null && viewPagerAdapter != null) {
+                viewPagerAdapter.bindView(pages[0], newCurrentPos, viewPagerAdapter.getItemViewType(newCurrentPos));
+                pages[0].setTranslationX(0);
+                pages[0].setVisibility(View.VISIBLE);
+            }
+        }
+        checkSystemBarColors();
+        checkFragmentsVisibility();
     }
 
     /**

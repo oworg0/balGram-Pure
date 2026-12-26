@@ -14,7 +14,6 @@ import android.widget.TextView
 import android.widget.Toast
 import com.balgram.pure.about.BalgramSupportConfig
 import com.balgram.pure.about.BalgramUpdateChecker
-import com.balgram.pure.badges.BalgramBadgeManager
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.data.gid.GidScamBaseManager
 import com.balgram.pure.i18n.BalgramLocale
@@ -208,8 +207,13 @@ class BalgramPureSettingsActivity : BaseFragment(),
                             iconTint = accent,
                             showDivider = idx < results.lastIndex
                         ) {
-                            BalgramSettingsSearchIndex.setPendingHighlight(entry.targetQuery)
-                            presentFragment(entry.fragmentFactory())
+                            val customAction = entry.action
+                            if (customAction != null) {
+                                customAction(this)
+                            } else {
+                                BalgramSettingsSearchIndex.setPendingHighlight(entry.targetQuery)
+                                presentFragment(entry.fragmentFactory())
+                            }
                         }
                     )
                 }
@@ -253,7 +257,7 @@ class BalgramPureSettingsActivity : BaseFragment(),
             btnRow.addView(
                 BalgramSettingsUi.createPrimaryButton(
                     context = context,
-                    label = BalgramLocale.tr("Обновить / Скачать", "Update / Download"),
+                    label = BalgramLocale.tr("Скачать", "Download"),
                     bgColor = accent,
                     fgColor = onAccent
                 ) { Browser.openUrl(context, pendingUpdate.apkDownloadUrl) },
@@ -603,23 +607,6 @@ class BalgramPureSettingsActivity : BaseFragment(),
                 showDivider = true
             ) { presentFragment(GeneralSettingsActivity()) }
         )
-        val badgeCount = BalgramBadgeManager.getTotalBadgeCount()
-        generalCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Значки balGram Pure", "balGram Pure Badges"),
-                subtitle = BalgramLocale.tr("Галерея и статус реестра", "Gallery and registry status"),
-                value = if (badgeCount > 0) {
-                    BalgramLocale.trFmt("%d зап.", "%d entries", badgeCount)
-                } else {
-                    BalgramLocale.tr("6 типов", "6 types")
-                },
-                valueColor = accent,
-                iconRes = R.drawable.ic_badge_gold,
-                iconTint = 0xFFE5B84B.toInt(),
-                showDivider = true
-            ) { presentFragment(BadgesSettingsActivity()) }
-        )
         val aiEnabled = BalgramConfig.isAiEnabled()
         generalCard.addView(
             BalgramSettingsUi.createNavRow(
@@ -650,8 +637,8 @@ class BalgramPureSettingsActivity : BaseFragment(),
                 context = context,
                 title = BalgramLocale.tr("Локальный Premium", "Local Premium"),
                 subtitle = BalgramLocale.tr(
-                    "Без рекламы, иконки, статусы и UI без ограничений",
-                    "Ad-free, icons, statuses, and unlocked UI"
+                    "Без рекламы, иконки и статусы",
+                    "Ad-free, icons, and statuses"
                 ),
                 value = com.balgram.pure.premium.BalgramLocalPremium.getStatusSummary(),
                 valueColor = if (BalgramConfig.isLocalPremiumEnabled()) accent else textSecondary,

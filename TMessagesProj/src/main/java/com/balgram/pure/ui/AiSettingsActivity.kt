@@ -89,7 +89,6 @@ class AiSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Включить AI-ассистент", "Enable AI Assistant"),
-                subtitle = BalgramLocale.tr("Меню сообщений, пересказ и .ai", "Message menu, summaries, and .ai"),
                 checked = aiEnabled,
                 showDivider = false
             ) { enabled ->
@@ -110,8 +109,8 @@ class AiSettingsActivity : BaseFragment() {
                     context = context,
                     title = item.title,
                     subtitle = when (item) {
-                        AiProvider.OPENAI_COMPAT -> "OpenAI, Groq, OpenRouter, DeepSeek, Ollama"
-                        AiProvider.GEMINI -> "generativelanguage.googleapis.com"
+                        AiProvider.OPENAI_COMPAT -> BalgramLocale.tr("OpenAI, Groq, OpenRouter и др.", "OpenAI, Groq, OpenRouter, etc.")
+                        AiProvider.GEMINI -> BalgramLocale.tr("Напрямую через Google API", "Direct Google API")
                     },
                     selected = item == provider,
                     accent = accent,
@@ -194,13 +193,13 @@ class AiSettingsActivity : BaseFragment() {
         connCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = "Base URL",
+                title = BalgramLocale.tr("Адрес API", "Base URL"),
                 subtitle = baseUrl.ifBlank { BalgramLocale.tr("Не задан", "Not set") },
                 showDivider = true
             ) {
                 showTextEditDialog(
                     context = context,
-                    title = "Base URL",
+                    title = BalgramLocale.tr("Адрес API", "Base URL"),
                     initialValue = baseUrl,
                     hint = if (provider == AiProvider.GEMINI) "https://generativelanguage.googleapis.com/v1beta" else "https://api.openai.com/v1",
                     multiline = false
@@ -266,7 +265,7 @@ class AiSettingsActivity : BaseFragment() {
         var tempValView: TextView? = null
         val (tempRow, createdTempValView) = BalgramSettingsUi.createSliderRow(
             context = context,
-            title = "Temperature",
+            title = BalgramLocale.tr("Температура", "Temperature"),
             valueText = formatTemp(tempPct),
             min = 0,
             max = 150,
@@ -322,6 +321,7 @@ class AiSettingsActivity : BaseFragment() {
                 )
             }
             container.addView(statusTv)
+            dependentViews.add(statusTv)
             BalgramSettingsUi.setSectionEnabled(statusTv, aiEnabled)
         }
 
@@ -329,8 +329,8 @@ class AiSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createHintText(
                 context,
                 BalgramLocale.tr(
-                    "Меню сообщения, ⋮ «Пересказать» или префикс .ai.",
-                    "Message menu, ⋮ Summarize, or .ai prefix."
+                    "Вызов: меню сообщения, ⋮ → «Пересказать» или .ai.",
+                    "Use via message menu, ⋮ → Summarize, or .ai."
                 ),
                 topDp = 12f,
                 bottomDp = 8f
@@ -352,7 +352,7 @@ class AiSettingsActivity : BaseFragment() {
     private fun runConnectionTest(context: Context) {
         activeTestHandle?.cancel()
         isTesting = true
-        testStatusText = BalgramLocale.tr("Отправляю тестовый запрос…", "Sending test request…")
+        testStatusText = BalgramLocale.tr("Проверка…", "Testing…")
         testStatusOk = null
         rebuildUi(context)
 
@@ -393,6 +393,10 @@ class AiSettingsActivity : BaseFragment() {
             text = BalgramLocale.tr("Показать ключ", "Show key")
             setTextColor(BalgramSettingsUi.textSecondary())
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f)
+            androidx.core.widget.CompoundButtonCompat.setButtonTintList(
+                this,
+                android.content.res.ColorStateList.valueOf(BalgramSettingsUi.accentColor())
+            )
             setOnCheckedChangeListener { _, isChecked ->
                 val sel = input.selectionEnd
                 input.inputType = if (isChecked) {

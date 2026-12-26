@@ -152,7 +152,7 @@ class AyuChatExceptionsActivity(private val isForEdited: Boolean) : BaseFragment
             addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
         }
         AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("Добавить dialog_id", "Add dialog ID"))
+            .setTitle(BalgramLocale.tr("Добавить ID чата", "Add chat ID"))
             .setView(wrap)
             .setPositiveButton(BalgramLocale.tr("Добавить", "Add")) { _, _ ->
                 val id = input.text.toString().trim().toLongOrNull()

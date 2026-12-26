@@ -4,8 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import com.balgram.pure.config.BalgramConfig
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.R
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Central manager for all 13 balGram Pure launcher icons (1 default emerald + 12 themed).
@@ -15,6 +17,28 @@ import org.telegram.messenger.R
 object BalgramIconManager {
 
     const val KEY_LAUNCHER_ICON = "pure_launcher_icon"
+
+    fun interface Listener {
+        fun onActiveIconChanged(icon: AppIcon)
+    }
+
+    private val listeners = CopyOnWriteArraySet<Listener>()
+
+    @JvmStatic
+    fun addListener(listener: Listener) {
+        listeners.add(listener)
+    }
+
+    @JvmStatic
+    fun removeListener(listener: Listener) {
+        listeners.remove(listener)
+    }
+
+    private fun notifyIconChanged(icon: AppIcon) {
+        AndroidUtilities.runOnUIThread {
+            for (l in listeners) l.onActiveIconChanged(icon)
+        }
+    }
 
     enum class AppIcon(
         val id: String,
@@ -171,6 +195,7 @@ object BalgramIconManager {
             if (BalgramConfig.isInitialized()) {
                 BalgramConfig.setString(KEY_LAUNCHER_ICON, icon.id)
             }
+            notifyIconChanged(icon)
             true
         } catch (_: Throwable) {
             false

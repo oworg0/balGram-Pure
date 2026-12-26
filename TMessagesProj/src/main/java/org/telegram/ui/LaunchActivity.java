@@ -7258,7 +7258,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             Theme.checkAutoNightThemeConditions();
         }
         LocationController.onAppResumed();
-        com.balgram.pure.data.gid.GidScamBaseManager.checkAutoUpdateOnLaunch();
+        com.balgram.pure.data.gid.GidScamBaseManager.scheduleAutoUpdateOnLaunch();
+        com.balgram.pure.badges.BalgramBadgeManager.scheduleAutoRefreshOnLaunch();
         com.balgram.pure.about.BalgramUpdateChecker.checkOnLaunchIfNeeded(getApplicationContext());
         checkWasMutedByAdmin(true);
         //FileLog.d("UI resume time = " + (SystemClock.elapsedRealtime() - ApplicationLoader.startTime));

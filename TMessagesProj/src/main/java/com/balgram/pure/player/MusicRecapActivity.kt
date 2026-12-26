@@ -141,6 +141,7 @@ class MusicRecapActivity : BaseFragment() {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
                 setTextColor(textSecondary)
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = AndroidUtilities.dp(2f)
             })
@@ -243,8 +244,8 @@ class MusicRecapActivity : BaseFragment() {
                     .setTitle(BalgramLocale.tr("Сбросить статистику Рекапа?", "Reset Recap statistics?"))
                     .setMessage(
                         BalgramLocale.tr(
-                            "Вся локальная история прослушиваний будет безвозвратно удалена.",
-                            "All local listening history will be permanently deleted."
+                            "История прослушиваний на этом устройстве будет удалена.",
+                            "Listening history on this device will be deleted."
                         )
                     )
                     .setPositiveButton(BalgramLocale.tr("Сбросить", "Reset")) { _, _ ->
@@ -275,8 +276,8 @@ class MusicRecapActivity : BaseFragment() {
         if (items.isEmpty()) {
             card.addView(TextView(context).apply {
                 text = BalgramLocale.tr(
-                    "Пока недостаточно данных. Прослушайте трек ≥30 сек или ≥50%.",
-                    "Not enough data yet. Listen to a track for ≥30s or ≥50%."
+                    "Пока нет данных. Послушайте пару треков.",
+                    "No data yet. Listen to a few tracks first."
                 )
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f)
                 setTextColor(textSecondary)

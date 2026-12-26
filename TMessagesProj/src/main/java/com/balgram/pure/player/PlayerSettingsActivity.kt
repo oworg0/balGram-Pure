@@ -185,18 +185,6 @@ class PlayerSettingsActivity : BaseFragment() {
                 BalgramAudioPlayerHelper.showFineSpeedDialog(context) { rebuildUi(context) }
             }
         )
-        settingsCard.addView(
-            BalgramSettingsUi.createSwitchRow(
-                context = context,
-                title = BalgramLocale.tr("Запоминать позицию длинных аудио", "Remember long audio position"),
-                subtitle = BalgramLocale.tr(
-                    "Сохраняет прогресс для подкастов и миксов",
-                    "Saves playback progress for podcasts and long mixes"
-                ),
-                checked = BalgramConfig.isPlayerSaveLongPos(),
-                showDivider = true
-            ) { BalgramConfig.setPlayerSaveLongPos(it) }
-        )
         var thresholdTvRef: TextView? = null
         val (thresholdSlider, thresholdTv) = BalgramSettingsUi.createSliderRow(
             context = context,
@@ -211,6 +199,23 @@ class PlayerSettingsActivity : BaseFragment() {
             BalgramConfig.setPlayerLongPosThresholdMin(mins)
         }
         thresholdTvRef = thresholdTv
+        val saveLongOn = BalgramConfig.isPlayerSaveLongPos()
+        settingsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Запоминать позицию длинных аудио", "Remember long audio position"),
+                subtitle = BalgramLocale.tr(
+                    "Сохраняет прогресс для подкастов и миксов",
+                    "Saves playback progress for podcasts and long mixes"
+                ),
+                checked = saveLongOn,
+                showDivider = true
+            ) { on ->
+                BalgramConfig.setPlayerSaveLongPos(on)
+                BalgramSettingsUi.setSectionEnabled(thresholdSlider, on)
+            }
+        )
+        BalgramSettingsUi.setSectionEnabled(thresholdSlider, saveLongOn)
         settingsCard.addView(thresholdSlider)
         settingsCard.addView(BalgramSettingsUi.createDivider(context))
         settingsCard.addView(

@@ -32,7 +32,8 @@ enum class PillTapAction(val key: String) {
     REFRESH("refresh"),
     OPEN_URL("open_url"),
     COPY("copy"),
-    EDIT("edit");
+    EDIT("edit"),
+    TOGGLE_PURE("toggle_pure");
 
     companion object {
         @JvmStatic
@@ -85,7 +86,12 @@ enum class PillPresetKind(val key: String) {
     WALLET_BALANCE("wallet_balance"),
     MEMORY("memory"),
     PROXY("proxy"),
-    COUNTDOWN("countdown");
+    COUNTDOWN("countdown"),
+    PURE_GHOST("pure_ghost"),
+    PURE_PROXY("pure_proxy"),
+    PURE_UPDATE("pure_update"),
+    PURE_THEME("pure_theme"),
+    PURE_SLEEP("pure_sleep");
 
     companion object {
         @JvmStatic

@@ -46,6 +46,11 @@ object PureFontManager {
     @Volatile
     private var cachedFamilyId: String = ""
 
+    @Volatile
+    private var cachedScalePercent: Int = 0 // 0 = Auto, 80..115 = manual %
+
+    private val bakedScaleByCacheKey = ConcurrentHashMap<String, Float>()
+
     private val lock = Any()
 
     @JvmStatic
@@ -56,10 +61,15 @@ object PureFontManager {
             if (!BalgramConfig.isInitialized()) return
             cachedMode = BalgramConfig.getFontMode()
             cachedFamilyId = BalgramConfig.getCustomFontFamily()
+            cachedScalePercent = BalgramConfig.getCustomFontScalePercent()
             BalgramConfig.addListener { key ->
-                if (key == BalgramConfig.KEY_FONT_MODE || key == BalgramConfig.KEY_CUSTOM_FONT_FAMILY) {
+                if (key == BalgramConfig.KEY_FONT_MODE ||
+                    key == BalgramConfig.KEY_CUSTOM_FONT_FAMILY ||
+                    key == BalgramConfig.KEY_CUSTOM_FONT_SCALE_PERCENT
+                ) {
                     cachedMode = BalgramConfig.getFontMode()
                     cachedFamilyId = BalgramConfig.getCustomFontFamily()
+                    cachedScalePercent = BalgramConfig.getCustomFontScalePercent()
                     clearTypefaceCache()
                 }
             }
@@ -78,9 +88,63 @@ object PureFontManager {
     @JvmStatic
     fun clearTypefaceCache() {
         typefaceCache.clear()
+        bakedScaleByCacheKey.clear()
         try {
             AndroidUtilities.clearBalgramTypefaceCache()
         } catch (_: Throwable) {
+        }
+    }
+
+    @JvmStatic
+    fun getAutoScalePercent(familyId: String, context: Context? = null): Int {
+        val family = getFamily(familyId, context) ?: return 100
+        val factor = PureFontNormalizer.getAutoScaleFactor(family, getBuiltinTypeface(FontWeight.REGULAR))
+        return kotlin.math.round(factor * 100f).toInt().coerceIn(80, 115)
+    }
+
+    @JvmStatic
+    fun getEffectiveCustomFontScale(family: InstalledFontFamily): Float {
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        val manual = cachedScalePercent
+        if (manual in 80..115) return manual / 100f
+        return PureFontNormalizer.getAutoScaleFactor(family, getBuiltinTypeface(FontWeight.REGULAR))
+    }
+
+    @JvmStatic
+    fun getEffectiveCustomFontScalePercent(familyId: String, context: Context? = null): Int {
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        val manual = cachedScalePercent
+        if (manual in 80..115) return manual
+        return getAutoScalePercent(familyId, context)
+    }
+
+    /**
+     * Returns the scale already baked into the normalized Typeface for [familyId]
+     * (used by live preview to scale smoothly during SeekBar dragging without disk I/O).
+     */
+    @JvmStatic
+    fun getBakedScaleForFamily(familyId: String, context: Context? = null): Float {
+        if (familyId.isEmpty()) return 1.0f
+        val family = getFamily(familyId, context) ?: return 1.0f
+        val cacheKey = "custom:${family.id}:${FontWeight.REGULAR.key}"
+        return bakedScaleByCacheKey[cacheKey] ?: 1.0f
+    }
+
+    @JvmStatic
+    fun applyCustomFontScalePercent(percent: Int, context: Context?, reloadUi: Boolean = true) {
+        val ctx = context ?: ApplicationLoader.applicationContext
+        val sanitized = if (percent <= 0) 0 else percent.coerceIn(80, 115)
+        if (ctx != null && !BalgramConfig.isInitialized()) {
+            BalgramConfig.init(ctx)
+        }
+        cachedScalePercent = sanitized
+        clearTypefaceCache()
+        if (BalgramConfig.isInitialized()) {
+            BalgramConfig.setCustomFontScalePercent(sanitized)
+        }
+        clearTypefaceCache()
+        if (reloadUi) {
+            notifyFontChanged(ctx)
         }
     }
 
@@ -210,11 +274,24 @@ object PureFontManager {
         typefaceCache[cacheKey]?.let { return it }
 
         val exactFile = family.variants[weight]
-        val file = exactFile ?: family.bestFileFor(weight) ?: return null
-        if (!file.exists() || !file.isFile) return null
+        val rawFile = exactFile ?: family.bestFileFor(weight) ?: return null
+        if (!rawFile.exists() || !rawFile.isFile) return null
 
-        val isVar = family.isVariable || file.name.contains("_var") || file.name.contains("[")
-        val loaded = loadTypefaceSafely(file, weight, isVar) ?: return null
+        val effectiveScale = getEffectiveCustomFontScale(family)
+        val normalized = PureFontNormalizer.normalizeFontFile(
+            srcFile = rawFile,
+            fontsRootDir = getFontsRootDir(),
+            familyId = family.id,
+            weight = weight,
+            scaleFactor = effectiveScale
+        )
+        val file = normalized.file
+        bakedScaleByCacheKey[cacheKey] = if (normalized.appliedScaleInFont) effectiveScale else 1.0f
+
+        val isVar = family.isVariable || rawFile.name.contains("_var") || rawFile.name.contains("[")
+        val loaded = loadTypefaceSafely(file, weight, isVar)
+            ?: loadTypefaceSafely(rawFile, weight, isVar)
+            ?: return null
 
         val result = if (exactFile == null && !isVar) {
             val wantBold = weight == FontWeight.BOLD || weight == FontWeight.MEDIUM || weight == FontWeight.MEDIUM_ITALIC
@@ -226,7 +303,7 @@ object PureFontManager {
                 else -> Typeface.NORMAL
             }
             if (style != Typeface.NORMAL) Typeface.create(loaded, style) else loaded
-        } else if (weight.isItalic && !file.name.contains("italic") && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        } else if (weight.isItalic && !rawFile.name.contains("italic") && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             Typeface.create(loaded, if (weight.cssWeight >= 500) Typeface.BOLD_ITALIC else Typeface.ITALIC)
         } else {
             loaded
@@ -642,6 +719,7 @@ object PureFontManager {
     fun deleteFamily(context: Context, familyId: String): Boolean {
         val family = getFamily(familyId, context) ?: return false
         val deleted = family.directory.deleteRecursively()
+        PureFontNormalizer.clearFamilyCache(getFontsRootDir(context), familyId)
         invalidateInstalledCache()
         if (cachedMode == BalgramConfig.FONT_MODE_CUSTOM && cachedFamilyId == familyId) {
             applyFontSelection(BalgramConfig.FONT_MODE_BUILTIN, "", context)

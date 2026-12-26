@@ -263,7 +263,7 @@ class ChatsSettingsActivity : BaseFragment() {
                     label = if (isSavingInputBg) {
                         BalgramLocale.tr("Сохранение…", "Saving…")
                     } else {
-                        BalgramLocale.tr("Выбрать фото / видео", "Choose photo / video")
+                        BalgramLocale.tr("Выбрать медиа", "Choose media")
                     },
                     loading = isSavingInputBg,
                     enabled = !isSavingInputBg
@@ -287,8 +287,7 @@ class ChatsSettingsActivity : BaseFragment() {
                     rebuildUi(context)
                 }
             }
-            resetBtn.isEnabled = hasMedia
-            resetBtn.alpha = if (hasMedia) 1f else 0.45f
+            BalgramSettingsUi.setSectionEnabled(resetBtn, hasMedia)
             mediaBtns.addView(
                 resetBtn,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -399,7 +398,7 @@ class ChatsSettingsActivity : BaseFragment() {
         val currentShape = BalgramConfig.getStickerShape()
         listOf(
             BalgramConfig.STICKER_SHAPE_DEFAULT to BalgramLocale.tr("Обычная", "Default"),
-            BalgramConfig.STICKER_SHAPE_ROUNDED to BalgramLocale.tr("Скругл.", "Rounded"),
+            BalgramConfig.STICKER_SHAPE_ROUNDED to BalgramLocale.tr("Круглая", "Rounded"),
             BalgramConfig.STICKER_SHAPE_MESSAGE to BalgramLocale.tr("Пузырь", "Bubble")
         ).forEachIndexed { idx, (shapeId, title) ->
             shapeRow.addView(
@@ -898,7 +897,7 @@ class ChatsSettingsActivity : BaseFragment() {
             setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(3.5f), AndroidUtilities.dp(8f), AndroidUtilities.dp(3.5f))
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_balgram_heart)
-                setColorFilter(0xFFEF4444.toInt())
+                setColorFilter(BalgramSettingsUi.dangerColor())
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
             }, LinearLayout.LayoutParams(AndroidUtilities.dp(13f), AndroidUtilities.dp(13f)).apply {
                 rightMargin = AndroidUtilities.dp(4f)

@@ -110,7 +110,7 @@ class FontsSettingsActivity : BaseFragment() {
 
     private fun refreshAll() {
         reloadRows()
-        actionBar?.setTitle(BalgramLocale.tr("Google Fonts и импорт TTF/OTF", "Google Fonts & TTF/OTF Import"))
+        actionBar?.setTitle(BalgramLocale.tr("Шрифты", "Fonts"))
         previewCard?.updateColorsAndFont(BalgramConfig.getFontMode(), BalgramConfig.getCustomFontFamily())
         listAdapter?.notifyDataSetChanged()
         rootLayout?.setBackgroundColor(PureUiStyleHelper.getScreenBackgroundColor())
@@ -120,7 +120,7 @@ class FontsSettingsActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Google Fonts и импорт TTF/OTF", "Google Fonts & TTF/OTF Import"))
+        actionBar.setTitle(BalgramLocale.tr("Шрифты", "Fonts"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -574,7 +574,7 @@ class FontsSettingsActivity : BaseFragment() {
             addView(iconView, LayoutHelper.createFrame(24, 24f, Gravity.START or Gravity.CENTER_VERTICAL, 9f, 0f, 0f, 0f))
 
             textView = TextView(context).apply {
-                text = BalgramLocale.tr("+ Добавить шрифт", "+ Add Font")
+                text = BalgramLocale.tr("Добавить шрифт", "Add font")
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
                 typeface = AndroidUtilities.bold()
             }
@@ -585,7 +585,7 @@ class FontsSettingsActivity : BaseFragment() {
             val accent = PureThemeManager.getEffectiveAccentColor()
             background = PureUiStyleHelper.createSectionCardBackground(16f, isTop, isBottom)
             iconView.setColorFilter(accent)
-            textView.text = BalgramLocale.tr("+ Добавить шрифт", "+ Add Font")
+            textView.text = BalgramLocale.tr("Добавить шрифт", "Add font")
             textView.setTextColor(accent)
         }
     }

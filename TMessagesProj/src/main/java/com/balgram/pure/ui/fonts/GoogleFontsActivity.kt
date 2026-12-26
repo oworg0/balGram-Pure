@@ -358,8 +358,8 @@ class GoogleFontsActivity : BaseFragment() {
             val accent = PureThemeManager.getEffectiveAccentColor()
             val textPrimary = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
             val textSecondary = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2)
-            val blueBadge = if (PureThemeManager.isOverrideActive()) accent else 0xFF2481CC.toInt()
-            val blueBadgeText = if (PureThemeManager.isOverrideActive()) PureThemeManager.getOnAccentColor(accent) else 0xFFFFFFFF.toInt()
+            val blueBadge = if (PureThemeManager.isOverrideActive()) accent else Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4)
+            val blueBadgeText = if (PureThemeManager.isOverrideActive()) PureThemeManager.getOnAccentColor(accent) else PureThemePalette.contrastOnColor(blueBadge)
 
             background = PureUiStyleHelper.createSectionCardBackground(14f, isTop, isBottom)
             val cardTf = if (installed != null) {

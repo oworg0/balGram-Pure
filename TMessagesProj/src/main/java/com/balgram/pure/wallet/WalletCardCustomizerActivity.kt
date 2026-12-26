@@ -236,8 +236,11 @@ class WalletCardCustomizerActivity : BaseFragment() {
                     cornerRadius = AndroidUtilities.dp(10f).toFloat()
                     if (selected) {
                         setStroke(AndroidUtilities.dp(2.5f), accent)
-                    } else if (preset.id == "minimal_white") {
-                        setStroke(AndroidUtilities.dp(1f), 0x44000000)
+                    } else {
+                        setStroke(
+                            AndroidUtilities.dp(1f),
+                            PureThemePalette.withAlpha(BalgramSettingsUi.textPrimary(), 0x26)
+                        )
                     }
                 }
                 if (selected) {
@@ -245,7 +248,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
                         text = "✓"
                         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
                         typeface = AndroidUtilities.bold()
-                        setTextColor(if (preset.id == "minimal_white") 0xFF0F172A.toInt() else Color.WHITE)
+                        setTextColor(PureThemePalette.contrastOnColor(preset.startColor))
                         gravity = Gravity.CENTER
                     }, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
                 }
@@ -301,10 +304,10 @@ class WalletCardCustomizerActivity : BaseFragment() {
         presetsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Стеклянный / металлический блик", "Glass / metallic sheen"),
+                title = BalgramLocale.tr("Блик поверхности", "Surface sheen"),
                 subtitle = BalgramLocale.tr(
-                    "Мягкий радиальный свет, перелив и искорки",
-                    "Soft radial glow, specular sweep, and subtle sparkles"
+                    "Мягкое свечение на карте",
+                    "Soft radial glow on the card"
                 ),
                 checked = draftSheen,
                 showDivider = false
@@ -319,7 +322,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
         container.addView(
             BalgramSettingsUi.createSectionHeader(
                 context,
-                BalgramLocale.tr("Стикеры и декали", "Stickers & Decals")
+                BalgramLocale.tr("Стикеры и символы", "Stickers & symbols")
             )
         )
         val stickersCard = BalgramSettingsUi.createCard(context).apply {
@@ -385,7 +388,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
         container.addView(
             BalgramSettingsUi.createPrimaryButton(
                 context = context,
-                label = BalgramLocale.tr("Сохранить и применить", "Save & Apply"),
+                label = BalgramLocale.tr("Сохранить", "Save"),
                 bgColor = accent,
                 fgColor = onAccent
             ) {
@@ -409,8 +412,8 @@ class WalletCardCustomizerActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Сбросить всё", "Reset all"),
                 subtitle = BalgramLocale.tr(
-                    "Вернуть стандартную синюю карту и убрать все стикеры",
-                    "Restore default blue card and remove all stickers"
+                    "Стандартный вид без стикеров",
+                    "Default look without stickers"
                 ),
                 titleColor = BalgramSettingsUi.dangerColor(),
                 showDivider = false
@@ -471,7 +474,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
         header.addView(
             BalgramSettingsUi.createSecondaryButton(
                 context,
-                BalgramLocale.tr("Удалить стикер", "Remove"),
+                BalgramLocale.tr("Удалить", "Remove"),
                 BalgramSettingsUi.dangerColor()
             ) {
                 draftStickers.removeAll { it.id == selected.id }
@@ -523,7 +526,11 @@ class WalletCardCustomizerActivity : BaseFragment() {
             setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(10f), AndroidUtilities.dp(20f), AndroidUtilities.dp(4f))
         }
         val preview = View(context).apply {
-            background = PureDrawableFactory.createCircleWithStroke(initial, 0x33000000, 1f)
+            background = PureDrawableFactory.createCircleWithStroke(
+                initial,
+                PureThemePalette.withAlpha(BalgramSettingsUi.textPrimary(), 0x2A),
+                1f
+            )
         }
         val input = EditText(context).apply {
             setText(PureThemePalette.formatHexColor(initial))
@@ -539,7 +546,11 @@ class WalletCardCustomizerActivity : BaseFragment() {
             override fun afterTextChanged(s: Editable?) {
                 val c = PureThemePalette.parseHexColor(s?.toString() ?: "")
                 if (c != null) {
-                    preview.background = PureDrawableFactory.createCircleWithStroke(c, 0x33000000, 1f)
+                    preview.background = PureDrawableFactory.createCircleWithStroke(
+                        c,
+                        PureThemePalette.withAlpha(BalgramSettingsUi.textPrimary(), 0x2A),
+                        1f
+                    )
                 }
             }
         })

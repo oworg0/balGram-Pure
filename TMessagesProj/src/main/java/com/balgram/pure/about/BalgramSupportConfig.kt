@@ -25,6 +25,8 @@ object BalgramSupportConfig {
     // Community links
     const val OFFICIAL_CHANNEL_USERNAME = "balgramoff"
     const val OFFICIAL_CHANNEL_URL = "https://t.me/balgramoff"
+    const val OFFICIAL_COMMUNITY_CHAT_USERNAME = "balgramchat"
+    const val OFFICIAL_COMMUNITY_CHAT_URL = "https://t.me/balgramchat"
     const val BADGE_BOT_USERNAME = "balgrambot"
     const val BADGE_BOT_URL = "https://t.me/balgrambot"
 

@@ -38,7 +38,11 @@ object PillStackIcons {
         IconOption("star", "Звезда", "Star"),
         IconOption("wallet", "Кошелёк", "Wallet"),
         IconOption("server", "Сервер", "Server"),
-        IconOption("globe", "Сеть", "Web")
+        IconOption("globe", "Сеть", "Web"),
+        IconOption("ghost", "Призрак", "Ghost"),
+        IconOption("theme", "Тема", "Theme"),
+        IconOption("update", "Обновление", "Update"),
+        IconOption("sleep", "Таймер сна", "Sleep timer")
     )
 
     val SWATCH_COLORS: IntArray = intArrayOf(
@@ -76,6 +80,10 @@ object PillStackIcons {
             "wallet" -> safeResDrawable(context, R.drawable.settings_wallet, tintColor)
             "server" -> BarsGlyphDrawable(tintColor)
             "globe" -> safeResDrawable(context, R.drawable.msg_info, tintColor)
+            "ghost" -> safeResDrawable(context, R.drawable.msg_stories_stealth2, tintColor)
+            "theme" -> safeResDrawable(context, R.drawable.ic_balgram_moon, tintColor)
+            "update" -> safeResDrawable(context, R.drawable.msg_retry, tintColor)
+            "sleep" -> safeResDrawable(context, R.drawable.msg_stories_timer, tintColor)
             else -> BarsGlyphDrawable(tintColor)
         }
     }

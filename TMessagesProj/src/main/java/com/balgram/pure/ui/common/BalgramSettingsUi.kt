@@ -1206,6 +1206,48 @@ object BalgramSettingsUi {
     }
 
     /**
+     * Computes a safe maximum height for BottomSheet scrollable bodies in both full-screen
+     * and compact Split-Screen / Multi-Window layouts.
+     */
+    fun computeSheetMaxHeight(context: Context, fraction: Float = 0.72f): Int {
+        val dmH = context.resources.displayMetrics.heightPixels
+        val dispH = AndroidUtilities.displaySize.y
+        val baseH = when {
+            dmH > 0 && dispH > 0 -> minOf(dmH, dispH)
+            dmH > 0 -> dmH
+            dispH > 0 -> dispH
+            else -> AndroidUtilities.dp(480f)
+        }
+        return (baseH * fraction).toInt().coerceAtLeast(AndroidUtilities.dp(140f))
+    }
+
+    /**
+     * Wraps a BottomSheet content view (usually a ScrollView) so its measured height dynamically
+     * caps at [fraction] of the current window height, keeping headers and action buttons visible.
+     */
+    fun createBoundedHeightContainer(
+        context: Context,
+        child: View,
+        fraction: Float = 0.72f
+    ): FrameLayout {
+        return object : FrameLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cap = computeSheetMaxHeight(context, fraction)
+                val parentSize = MeasureSpec.getSize(heightMeasureSpec)
+                val parentMode = MeasureSpec.getMode(heightMeasureSpec)
+                val effectiveCap = if (parentMode != MeasureSpec.UNSPECIFIED && parentSize > 0) {
+                    minOf(cap, parentSize)
+                } else {
+                    cap
+                }
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(effectiveCap, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            addView(child, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+        }
+    }
+
+    /**
      * Secondary tonal button.
      */
     fun createSecondaryButton(

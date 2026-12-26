@@ -88,10 +88,10 @@ class DiagnosticsSettingsActivity : BaseFragment() {
         analyticsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Анонимная статистика", "Anonymous statistics"),
+                title = BalgramLocale.tr("Отправлять статистику", "Share statistics"),
                 subtitle = BalgramLocale.tr(
-                    "Обезличенные параметры устройства и режимов не чаще 1 раза в сутки",
-                    "Anonymized device & mode metrics at most once per day"
+                    "Устройство и режимы, раз в сутки",
+                    "Device & modes, once a day"
                 ),
                 checked = analyticsOn,
                 showDivider = true
@@ -109,8 +109,8 @@ class DiagnosticsSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Отправлять крашлоги", "Upload crash logs"),
                 subtitle = BalgramLocale.tr(
-                    "Тихая фоновая отправка последнего отчёта о сбое при следующем запуске",
-                    "Silent background upload of the latest crash report on next launch"
+                    "Автоотправка последнего сбоя при запуске",
+                    "Auto-send latest crash on launch"
                 ),
                 checked = BalgramConfig.isCrashUploadEnabled(),
                 showDivider = true
@@ -119,89 +119,96 @@ class DiagnosticsSettingsActivity : BaseFragment() {
             }
         )
 
-        analyticsCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Посмотреть отправляемые данные", "Inspect outbound payload"),
-                subtitle = BalgramLocale.tr(
-                    "Реальный JSON без номеров, ников, userId и чатов",
-                    "Real JSON with no phones, usernames, userIds, or chats"
-                ),
-                showDivider = true
-            ) { showPayloadDialog(context) }
-        )
+        val inspectRow = BalgramSettingsUi.createNavRow(
+            context = context,
+            title = BalgramLocale.tr("Просмотр данных (JSON)", "View JSON payload"),
+            subtitle = BalgramLocale.tr(
+                "Без номеров, ников и чатов",
+                "No phone, username, or chats"
+            ),
+            showDivider = true
+        ) { showPayloadDialog(context) }
+        analyticsCard.addView(inspectRow)
+        dependentAnalyticsViews.add(inspectRow)
 
-        analyticsCard.addView(
-            BalgramSettingsUi.createActionRow(
-                context = context,
-                title = if (testingReport) {
-                    BalgramLocale.tr("Отправка тестового отчёта…", "Sending test report…")
+        val testRow = BalgramSettingsUi.createActionRow(
+            context = context,
+            title = if (testingReport) {
+                BalgramLocale.tr("Отправка тестового отчёта…", "Sending test report…")
+            } else {
+                BalgramLocale.tr("Отправить тестовый отчёт", "Send test report")
+            },
+            subtitle = testStatusText ?: BalgramLocale.tr(
+                "Проверка адреса и ответа сервера",
+                "Check endpoint and server response"
+            ),
+            titleColor = accent,
+            showDivider = true
+        ) {
+            if (testingReport) return@createActionRow
+            testingReport = true
+            testStatusText = BalgramLocale.tr("Выполняется запрос…", "Sending request…")
+            rebuildUi(context)
+            BalgramAnalyticsManager.sendTestReportAsync(context) { res ->
+                testingReport = false
+                testStatusText = if (res.success) {
+                    BalgramLocale.trFmt(
+                        "HTTP %d · %d мс (попыток: %d)",
+                        "HTTP %d · %d ms (attempts: %d)",
+                        res.httpCode,
+                        res.latencyMs,
+                        res.attempts
+                    )
                 } else {
-                    BalgramLocale.tr("Отправить тестовый отчёт", "Send test report")
-                },
-                subtitle = testStatusText ?: BalgramLocale.tr(
-                    "Проверить URL, ключ авторизации и ответ HTTP 2xx",
-                    "Verify endpoint URL, auth header, and HTTP 2xx response"
-                ),
-                titleColor = accent,
-                showDivider = true
-            ) {
-                if (testingReport) return@createActionRow
-                testingReport = true
-                testStatusText = BalgramLocale.tr("Выполняется запрос…", "Sending request…")
-                rebuildUi(context)
-                BalgramAnalyticsManager.sendTestReportAsync(context) { res ->
-                    testingReport = false
-                    testStatusText = if (res.success) {
-                        BalgramLocale.tr(
-                            "Успешно: HTTP ${res.httpCode} · ${res.latencyMs}мс (попыток: ${res.attempts})",
-                            "Success: HTTP ${res.httpCode} · ${res.latencyMs}ms (attempts: ${res.attempts})"
-                        )
-                    } else {
-                        res.errorMessage
-                    }
-                    Toast.makeText(context, testStatusText, Toast.LENGTH_LONG).show()
-                    rebuildUi(context)
+                    res.errorMessage
                 }
+                Toast.makeText(context, testStatusText, Toast.LENGTH_LONG).show()
+                rebuildUi(context)
             }
-        )
+        }
+        analyticsCard.addView(testRow)
+        dependentAnalyticsViews.add(testRow)
 
         val installIdRow = BalgramSettingsUi.createNavRow(
             context = context,
-            title = BalgramLocale.tr("Сбросить install_id", "Reset install_id"),
+            title = BalgramLocale.tr("Сбросить ID установки", "Reset install ID"),
             subtitle = BalgramLocale.tr(
-                "Случайный локальный UUID установки",
-                "Random local installation UUID"
+                "Случайный идентификатор устройства",
+                "Random device identifier"
             ),
             value = BalgramAnalyticsManager.getShortInstallId(),
             valueColor = accent,
             showDivider = false
         ) { confirmResetInstallId(context) }
         analyticsCard.addView(installIdRow)
+        dependentAnalyticsViews.add(installIdRow)
         BalgramSettingsUi.addCardWithEdges(container, analyticsCard)
 
         val statusHint = if (BalgramAnalyticsManager.ANALYTICS_ENDPOINT_URL.isBlank()) {
-            BalgramLocale.tr(
-                "Сервер отправки пока не настроен — укажите ANALYTICS_ENDPOINT_URL (и ANALYTICS_API_KEY) в BalgramAnalyticsManager.kt. Последняя отправка: ${BalgramAnalyticsManager.getLastSentFormatted()}.",
-                "Endpoint not configured yet — set ANALYTICS_ENDPOINT_URL (and ANALYTICS_API_KEY) in BalgramAnalyticsManager.kt. Last sent: ${BalgramAnalyticsManager.getLastSentFormatted()}."
+            BalgramLocale.trFmt(
+                "Сервер статистики не подключён. Последняя отправка: %s.",
+                "Analytics server isn't configured. Last sent: %s.",
+                BalgramAnalyticsManager.getLastSentFormatted()
             )
         } else {
-            BalgramLocale.tr(
-                "Статус: ${BalgramAnalyticsManager.getStatusSummary()} · Последняя отправка: ${BalgramAnalyticsManager.getLastSentFormatted()}.",
-                "Status: ${BalgramAnalyticsManager.getStatusSummary()} · Last sent: ${BalgramAnalyticsManager.getLastSentFormatted()}."
+            BalgramLocale.trFmt(
+                "Статус: %s · Последняя отправка: %s.",
+                "Status: %s · Last sent: %s.",
+                BalgramAnalyticsManager.getStatusSummary(),
+                BalgramAnalyticsManager.getLastSentFormatted()
             )
         }
         val hintView = BalgramSettingsUi.createHintText(context, statusHint, topDp = 6f, bottomDp = 2f)
         container.addView(hintView)
         dependentAnalyticsViews.add(hintView)
-        BalgramSettingsUi.setSectionEnabled(hintView, analyticsOn)
+        dependentAnalyticsViews.forEach { BalgramSettingsUi.setSectionEnabled(it, analyticsOn) }
 
         // 2. Crash logs
         val logs = BalgramCrashHandler.listLogs(context)
         container.addView(
             BalgramSettingsUi.createSectionHeader(
                 context,
-                "${BalgramLocale.tr("Журнал сбоев (Крашлоги)", "Crash logs")} · ${logs.size}/${BalgramCrashHandler.MAX_CRASH_LOGS}"
+                BalgramLocale.trFmt("Журнал сбоев · %d/%d", "Crash logs · %d/%d", logs.size, BalgramCrashHandler.MAX_CRASH_LOGS)
             )
         )
 
@@ -224,8 +231,8 @@ class DiagnosticsSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createBodyText(
                     context,
                     BalgramLocale.tr(
-                        "При критической ошибке полный отчёт сохранится в filesDir/balgram_crashes.",
-                        "On a fatal error, the full report is saved to filesDir/balgram_crashes."
+                        "Отчёты о сбоях сохраняются локально на устройстве.",
+                        "Crash reports are saved locally on this device."
                     ),
                     sizeSp = 13f,
                     color = textSecondary
@@ -261,8 +268,8 @@ class DiagnosticsSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Экспортировать все", "Export all"),
                 subtitle = BalgramLocale.tr(
-                    "Объединить все сохранённые отчёты в один файл",
-                    "Combine all saved reports into one file"
+                    "Все отчёты одним файлом",
+                    "All reports in one file"
                 ),
                 titleColor = accent,
                 showDivider = true
@@ -284,8 +291,8 @@ class DiagnosticsSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Очистить журнал", "Clear logs"),
                 subtitle = BalgramLocale.tr(
-                    "Удалить все сохранённые отчёты с устройства",
-                    "Delete all saved reports from this device"
+                    "Удалить отчёты с устройства",
+                    "Delete saved reports"
                 ),
                 titleColor = BalgramSettingsUi.dangerColor(),
                 showDivider = false
@@ -327,18 +334,18 @@ class DiagnosticsSettingsActivity : BaseFragment() {
 
     private fun confirmResetInstallId(context: Context) {
         AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("Сбросить install_id?", "Reset install_id?"))
+            .setTitle(BalgramLocale.tr("Сбросить ID установки?", "Reset install ID?"))
             .setMessage(
                 BalgramLocale.tr(
-                    "Будет создан новый случайный идентификатор установки. Старый UUID удалится.",
-                    "A new random installation ID will be generated and the old UUID removed."
+                    "Создать новый ID установки? Старый удалится.",
+                    "Create a new install ID? The old one will be removed."
                 )
             )
             .setPositiveButton(BalgramLocale.tr("Сбросить", "Reset")) { _, _ ->
                 BalgramAnalyticsManager.resetInstallId()
                 Toast.makeText(
                     context,
-                    BalgramLocale.tr("Новый install_id создан", "New install_id generated"),
+                    BalgramLocale.tr("ID установки обновлён", "Install ID regenerated"),
                     Toast.LENGTH_SHORT
                 ).show()
                 rebuildUi(context)
@@ -402,9 +409,10 @@ class DiagnosticsSettingsActivity : BaseFragment() {
         AlertDialog.Builder(context)
             .setTitle(BalgramLocale.tr("Очистить журнал сбоев?", "Clear crash logs?"))
             .setMessage(
-                BalgramLocale.tr(
-                    "Будут удалены все сохранённые крашлоги ($count).",
-                    "All saved crash logs ($count) will be deleted."
+                BalgramLocale.trFmt(
+                    "Удалить все отчёты о сбоях (%d)?",
+                    "Delete all crash logs (%d)?",
+                    count
                 )
             )
             .setPositiveButton(BalgramLocale.tr("Очистить", "Clear")) { _, _ ->

@@ -981,5 +981,6 @@ class PillWidgetEditorActivity(
         PillTapAction.OPEN_URL -> BalgramLocale.tr("Открыть ссылку", "Open URL")
         PillTapAction.COPY -> BalgramLocale.tr("Копировать", "Copy")
         PillTapAction.EDIT -> BalgramLocale.tr("Изменить", "Edit")
+        PillTapAction.TOGGLE_PURE -> BalgramLocale.tr("Действие balGram Pure", "balGram Pure action")
     }
 }

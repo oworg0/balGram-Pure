@@ -465,8 +465,8 @@ class FiltersSettingsActivity : BaseFragment() {
         wrap.addView(errorView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
 
         val title = when {
-            existing != null && type == MessageFilterRule.RuleType.REGEX -> BalgramLocale.tr("Редактировать Regex", "Edit regex")
-            existing != null -> BalgramLocale.tr("Редактировать слово", "Edit keyword")
+            existing != null && type == MessageFilterRule.RuleType.REGEX -> BalgramLocale.tr("Изменить Regex", "Edit regex")
+            existing != null -> BalgramLocale.tr("Изменить слово", "Edit keyword")
             type == MessageFilterRule.RuleType.REGEX -> BalgramLocale.tr("Добавить Regex", "Add regex")
             else -> BalgramLocale.tr("Добавить слово", "Add keyword")
         }
@@ -513,8 +513,8 @@ class FiltersSettingsActivity : BaseFragment() {
             .setTitle(BalgramLocale.tr("Удалить все правила?", "Delete all rules?"))
             .setMessage(
                 BalgramLocale.trFmt(
-                    "Будут удалены все ключевые слова и Regex (%d).",
-                    "All keywords and regex rules (%d) will be deleted.",
+                    "Удалить все правила (%d)?",
+                    "Delete all rules (%d)?",
                     count
                 )
             )

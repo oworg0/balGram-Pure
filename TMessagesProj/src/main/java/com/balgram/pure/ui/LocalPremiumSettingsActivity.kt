@@ -63,8 +63,8 @@ class LocalPremiumSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Включить локальный Premium", "Enable Local Premium"),
                 subtitle = BalgramLocale.tr(
-                    "Только клиентские функции без подмены статуса на сервере",
-                    "Client-side features only — never spoofs server status"
+                    "Работает только на этом устройстве",
+                    "Works locally on this device"
                 ),
                 checked = enabled,
                 showDivider = false
@@ -90,8 +90,8 @@ class LocalPremiumSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Отключить рекламу в каналах", "Hide channel ads"),
                 subtitle = BalgramLocale.tr(
-                    "Скрытие рекламных сообщений SponsoredMessage в каналах и видео",
-                    "Hide SponsoredMessage ads in channels and videos"
+                    "Скрывает рекламные посты в каналах и видео",
+                    "Hides sponsored posts in channels and videos"
                 ),
                 checked = BalgramConfig.isLocalPremiumHideAds(),
                 showDivider = true
@@ -118,10 +118,10 @@ class LocalPremiumSettingsActivity : BaseFragment() {
         optionsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Локальные эмодзи-статусы и превью оформления", "Local emoji statuses & style previews"),
+                title = BalgramLocale.tr("Эмодзи-статусы и превью", "Emoji statuses & previews"),
                 subtitle = BalgramLocale.tr(
-                    "Снятие UI-блокировки выбора статуса и предпросмотра на клиенте",
-                    "Unlock status picker and appearance previews locally on device"
+                    "Открывает выбор статуса и предпросмотр оформления",
+                    "Unlocks status picker and appearance previews"
                 ),
                 checked = BalgramConfig.isLocalPremiumEmojiStatus(),
                 showDivider = true
@@ -135,7 +135,7 @@ class LocalPremiumSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Скрыть промо-баннеры Telegram Premium", "Hide Telegram Premium promos"),
                 subtitle = BalgramLocale.tr(
-                    "В настройках, стикерах, реакциях и при лимитах",
+                    "В настройках, стикерах, реакциях и окнах лимитов",
                     "In settings, stickers, reactions, and limit sheets"
                 ),
                 checked = BalgramConfig.isLocalPremiumHidePromo(),
@@ -148,10 +148,10 @@ class LocalPremiumSettingsActivity : BaseFragment() {
         optionsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Убрать локальные UI-ограничения", "Remove local UI limits"),
+                title = BalgramLocale.tr("Снять локальные ограничения", "Remove local limits"),
                 subtitle = BalgramLocale.tr(
-                    "Совместимость с ускорением загрузки, локальными закрепами и STT без окна покупки",
-                    "Works with faster downloads, local pins, and STT without paywall prompts"
+                    "Ускорение загрузки, закрепы и расшифровка без баннеров",
+                    "Faster downloads, pins, and transcription without paywalls"
                 ),
                 checked = BalgramConfig.isLocalPremiumRemoveUiLimits(),
                 showDivider = true
@@ -178,36 +178,62 @@ class LocalPremiumSettingsActivity : BaseFragment() {
         BalgramSettingsUi.addCardWithEdges(container, optionsCard)
         dependentViews.add(optionsCard)
 
-        // Optional local emoji status reset row when user picked a custom local status
+        // Optional local appearance reset rows when user set custom local status or colors
         val localDocId = BalgramLocalPremium.getLocalEmojiStatusDocId()
-        if (localDocId != 0L) {
+        val hasLocalColors = BalgramLocalPremium.hasAnyLocalColor()
+        if (localDocId != 0L || hasLocalColors) {
             val statusHeader = BalgramSettingsUi.createSectionHeader(
                 context,
-                BalgramLocale.tr("Локальный статус", "Local status")
+                BalgramLocale.tr("Локальное оформление", "Local appearance")
             )
             container.addView(statusHeader)
             dependentViews.add(statusHeader)
 
             val statusCard = BalgramSettingsUi.createCard(context)
-            statusCard.addView(
-                BalgramSettingsUi.createActionRow(
-                    context = context,
-                    title = BalgramLocale.tr("Сбросить локальный эмодзи-статус", "Reset local emoji status"),
-                    subtitle = BalgramLocale.tr(
-                        "Установлен на устройстве без отправки на сервер",
-                        "Set locally on this device without syncing to server"
-                    ),
-                    titleColor = BalgramSettingsUi.dangerColor()
-                ) {
-                    BalgramLocalPremium.clearLocalEmojiStatus()
-                    Toast.makeText(
-                        context,
-                        BalgramLocale.tr("Локальный статус сброшен", "Local status reset"),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    rebuildUi(context)
-                }
-            )
+            if (localDocId != 0L) {
+                statusCard.addView(
+                    BalgramSettingsUi.createActionRow(
+                        context = context,
+                        title = BalgramLocale.tr("Сбросить локальный эмодзи-статус", "Reset local emoji status"),
+                        subtitle = BalgramLocale.tr(
+                            "Установлен на устройстве без отправки на сервер",
+                            "Set locally on this device without syncing to server"
+                        ),
+                        titleColor = BalgramSettingsUi.dangerColor(),
+                        showDivider = hasLocalColors
+                    ) {
+                        BalgramLocalPremium.clearLocalEmojiStatus()
+                        Toast.makeText(
+                            context,
+                            BalgramLocale.tr("Локальный статус сброшен", "Local status reset"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        rebuildUi(context)
+                    }
+                )
+            }
+            if (hasLocalColors) {
+                statusCard.addView(
+                    BalgramSettingsUi.createActionRow(
+                        context = context,
+                        title = BalgramLocale.tr("Сбросить локальный цвет профиля и имени", "Reset local profile & name colors"),
+                        subtitle = BalgramLocale.tr(
+                            "Вернуть стандартный цвет и фон на этом устройстве",
+                            "Restore default colors and background on this device"
+                        ),
+                        titleColor = BalgramSettingsUi.dangerColor(),
+                        showDivider = false
+                    ) {
+                        BalgramLocalPremium.clearLocalColors()
+                        Toast.makeText(
+                            context,
+                            BalgramLocale.tr("Локальные цвета сброшены", "Local colors reset"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        rebuildUi(context)
+                    }
+                )
+            }
             BalgramSettingsUi.addCardWithEdges(container, statusCard)
             dependentViews.add(statusCard)
         }
@@ -218,8 +244,8 @@ class LocalPremiumSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createHintText(
                 context,
                 BalgramLocale.tr(
-                    "Глобальный статус аккаунта UserConfig.isPremium() не подменяется — серверные запросы Telegram API работают без сбоев. Функции вроде увеличения облачного лимита файлов или серверного статуса требуют настоящей подписки.",
-                    "UserConfig.isPremium() is never spoofed, so Telegram API requests continue working reliably. Server-side features like larger cloud uploads or synced emoji statuses require an actual subscription."
+                    "Статус подписки на сервере не меняется, поэтому запросы Telegram работают стабильно. Облачные лимиты и серверный статус требуют настоящей подписки.",
+                    "Your account status isn't spoofed, so Telegram works reliably. Cloud upload limits and synced statuses require an actual subscription."
                 ),
                 topDp = 12f,
                 bottomDp = 8f

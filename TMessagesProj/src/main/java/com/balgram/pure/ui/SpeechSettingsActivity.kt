@@ -180,7 +180,7 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
         sttMainCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Распознавание речи (STT)", "Speech-to-Text (STT)"),
+                title = BalgramLocale.tr("Включить расшифровку", "Enable transcription"),
                 subtitle = BalgramLocale.tr(
                     "Пункт «Расшифровать (STT)» для голосовых и кружков",
                     "\"Transcribe (STT)\" action for voice and video messages"
@@ -227,11 +227,11 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
                     title = BalgramLocale.tr("API-ключ Groq", "Groq API key"),
                     subtitle = if (reusingAi) {
                         BalgramLocale.tr(
-                            "Переиспользуется ключ из раздела «AI-ассистент»",
-                            "Reusing key from AI Assistant"
+                            "Используется ключ из «AI-ассистента»",
+                            "Using key from AI Assistant"
                         )
                     } else {
-                        "api.groq.com/openai/v1/audio/transcriptions"
+                        BalgramLocale.tr("Облачный ключ Groq", "Groq cloud API key")
                     },
                     value = keyValue,
                     valueColor = if (ownKey.isNotEmpty() || reusingAi) accent else textSecondary,
@@ -332,7 +332,7 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
             sttSettingsCard.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("Системный SpeechRecognizer", "System SpeechRecognizer"),
+                    title = BalgramLocale.tr("Системное распознавание", "System speech service"),
                     subtitle = BalgramLocale.tr(
                         "Встроенная служба распознавания речи Android",
                         "Built-in Android speech recognition service"
@@ -398,8 +398,8 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
                 context,
                 if (sttEngine == SttEngine.LOCAL) {
                     BalgramLocale.tr(
-                        "Локальные веса не вшиваются в APK: файл .bin хранится во внутреннем хранилище приложения. Для мгновенной расшифровки файлов используйте Groq Whisper API.",
-                        "Local weights are not bundled in the APK: the .bin file is stored in internal app storage. Use Groq Whisper API for instant file transcription."
+                        "Файл модели .bin хранится только на устройстве. Для быстрой расшифровки используйте Groq Whisper API.",
+                        "The .bin model file is stored on your device. Use Groq Whisper API for faster transcription."
                     )
                 } else {
                     BalgramLocale.tr(
@@ -427,10 +427,10 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
         ttsMainCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Локальная озвучка (TTS)", "Local Text-to-Speech (TTS)"),
+                title = BalgramLocale.tr("Включить озвучку", "Enable speech output"),
                 subtitle = BalgramLocale.tr(
-                    "Пункт «Озвучить» в меню текстовых сообщений",
-                    "\"Speak\" action in text message menu"
+                    "Пункт «Озвучить» в меню сообщений",
+                    "“Read aloud” action in message menu"
                 ),
                 checked = ttsEnabled,
                 showDivider = false
@@ -455,7 +455,8 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Голос и язык", "Voice & language"),
-                subtitle = voiceLabel,
+                value = voiceLabel,
+                valueColor = accent,
                 showDivider = true
             ) { showVoicePickerDialog(context) }
         )

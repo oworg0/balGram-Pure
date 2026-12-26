@@ -46,14 +46,14 @@ class AnimationsPerformanceActivity : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        actionBar?.setTitle(BalgramLocale.tr("Анимации и производительность", "Animations & Performance"))
+        actionBar?.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & Performance"))
         parentActivity?.let { rebuildUi(it) }
     }
 
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Анимации и производительность", "Animations & Performance"))
+        actionBar.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & Performance"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -85,13 +85,13 @@ class AnimationsPerformanceActivity : BaseFragment() {
         } catch (_: Throwable) {
             null
         }
-        return listOfNotNull(BalgramLocale.tr("$cores ядер", "$cores cores"), ramGb, "Android ${Build.VERSION.RELEASE}").joinToString(" · ")
+        return listOfNotNull(BalgramLocale.trFmt("Ядра: %d", "%d cores", cores), ramGb, "Android ${Build.VERSION.RELEASE}").joinToString(" · ")
     }
 
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar?.setTitle(BalgramLocale.tr("Анимации и производительность", "Animations & Performance"))
+        actionBar?.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & Performance"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -124,9 +124,11 @@ class AnimationsPerformanceActivity : BaseFragment() {
         )
         heroCard.addView(titleRow)
         heroCard.addView(TextView(context).apply {
-            text = BalgramLocale.tr(
-                "Авто: ${PureGraphicsHelper.perfClassTitle(autoClass)} · ${readHardwareSummary(context)}",
-                "Auto: ${PureGraphicsHelper.perfClassTitle(autoClass)} · ${readHardwareSummary(context)}"
+            text = BalgramLocale.trFmt(
+                "Авто: %s · %s",
+                "Auto: %s · %s",
+                PureGraphicsHelper.perfClassShortCode(autoClass),
+                readHardwareSummary(context)
             )
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, BalgramSettingsUi.ROW_SUBTITLE_SP)
             setTextColor(BalgramSettingsUi.textSecondary())
@@ -147,7 +149,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
         animCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Анимации", "Animations"),
+                title = BalgramLocale.tr("Включить анимации", "Enable animations"),
                 subtitle = BalgramLocale.tr(
                     "Скорость, физика и переходы экранов",
                     "Speed, physics, and screen transitions"
@@ -214,8 +216,8 @@ class AnimationsPerformanceActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Пружинная физика", "Spring physics"),
                 subtitle = BalgramLocale.tr(
-                    "SpringForce / Overshoot для панелей, переходов и прокрутки",
-                    "SpringForce / Overshoot for panels, transitions, and scrolling"
+                    "Плавный отскок панелей и прокрутки",
+                    "Bouncy panels, transitions, and scroll"
                 ),
                 checked = BalgramConfig.isAnimSpringPhysics(),
                 showDivider = true
@@ -266,7 +268,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
         gfxCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Отключение размытия (Blur)", "Disable blur"),
+                title = BalgramLocale.tr("Убрать размытие", "Disable blur"),
                 subtitle = BalgramLocale.tr(
                     "Отключает эффект стекла и блюр на Android 12+",
                     "Disables glass effects and blur on Android 12+"
@@ -301,8 +303,8 @@ class AnimationsPerformanceActivity : BaseFragment() {
             BalgramSettingsUi.createHintText(
                 context,
                 BalgramLocale.tr(
-                    "Анимация стикеров, эмодзи, частиц и автозапуск видео/GIF настраиваются в системном разделе «Энергосбережение».",
-                    "Sticker, emoji, particle animations and video/GIF autoplay are configured in system Power Saving."
+                    "Стикеры, эмодзи и автозапуск — в разделе «Энергосбережение».",
+                    "Stickers, emoji, and autoplay are in Power Saving."
                 ),
                 topDp = 6f,
                 bottomDp = 2f
@@ -321,9 +323,9 @@ class AnimationsPerformanceActivity : BaseFragment() {
                     "Current: ${PureGraphicsHelper.perfClassShortCode(autoClass)}"
                 )
             ),
-            Triple(SharedConfig.PERFORMANCE_CLASS_LOW, BalgramLocale.tr("Низкий", "Low"), "LOW"),
-            Triple(SharedConfig.PERFORMANCE_CLASS_AVERAGE, BalgramLocale.tr("Средний", "Average"), "AVERAGE"),
-            Triple(SharedConfig.PERFORMANCE_CLASS_HIGH, BalgramLocale.tr("Высокий", "High"), "HIGH")
+            Triple(SharedConfig.PERFORMANCE_CLASS_LOW, BalgramLocale.tr("Низкий", "Low"), null),
+            Triple(SharedConfig.PERFORMANCE_CLASS_AVERAGE, BalgramLocale.tr("Средний", "Average"), null),
+            Triple(SharedConfig.PERFORMANCE_CLASS_HIGH, BalgramLocale.tr("Высокий", "High"), null)
         )
         perfOptions.forEachIndexed { idx, (value, title, subtitle) ->
             perfCard.addView(
@@ -338,7 +340,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
                     if (BalgramConfig.getPerfClassOverride() != value) {
                         BalgramConfig.setPerfClassOverride(value)
                         PureGraphicsHelper.applyPerformanceAndGraphicsSettings(context, syncLiteMode = true)
-                        Toast.makeText(context, BalgramLocale.tr("Класс: $title", "Class: $title"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, BalgramLocale.trFmt("Класс: %s", "Class: %s", title), Toast.LENGTH_SHORT).show()
                         rebuildUi(context)
                     }
                 }
@@ -350,7 +352,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
         val m = BalgramSettingsUi.sideMarginPx()
         val syncBtn = BalgramSettingsUi.createPrimaryButton(
             context = context,
-            label = BalgramLocale.tr("Применить графику", "Apply graphics"),
+            label = BalgramLocale.tr("Применить", "Apply"),
             bgColor = accent,
             fgColor = BalgramSettingsUi.onAccentColor(accent)
         ) {

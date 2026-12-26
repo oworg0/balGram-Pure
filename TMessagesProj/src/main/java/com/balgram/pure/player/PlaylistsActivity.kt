@@ -172,7 +172,7 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
                 background = PureDrawableFactory.createRoundedRect(pl.color, 12f)
                 addView(ImageView(context).apply {
                     setImageResource(R.drawable.msg_filled_data_music)
-                    setColorFilter(Color.WHITE)
+                    setColorFilter(BalgramSettingsUi.onAccentColor(pl.color))
                     scaleType = ImageView.ScaleType.CENTER_INSIDE
                 }, LayoutHelper.createFrame(20, 20, Gravity.CENTER))
             }
@@ -190,7 +190,7 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
                 ellipsize = TextUtils.TruncateAt.END
             })
             val subText = buildString {
-                append(BalgramLocale.trFmt("%d трек(ов)", "%d track(s)", pl.tracks.size))
+                append(BalgramLocale.trFmt("Треков: %d", "Tracks: %d", pl.tracks.size))
                 if (pl.description.isNotBlank()) {
                     append(" · ").append(pl.description)
                 }
@@ -258,12 +258,13 @@ class PlaylistDetailActivity(private val playlistId: String) : BaseFragment(), B
         playAllWrap?.let { wrap ->
             val ctx = wrap.context
             wrap.removeAllViews()
+            val btnBg = pl?.color ?: BalgramSettingsUi.accentColor()
             wrap.addView(
                 BalgramSettingsUi.createPrimaryButton(
                     context = ctx,
                     label = BalgramLocale.tr("Воспроизвести", "Play all"),
-                    bgColor = pl?.color ?: BalgramSettingsUi.accentColor(),
-                    fgColor = Color.WHITE
+                    bgColor = btnBg,
+                    fgColor = BalgramSettingsUi.onAccentColor(btnBg)
                 ) {
                     BalgramPlaylistManager.getPlaylistById(playlistId)?.let {
                         BalgramPlaylistManager.playPlaylist(ctx, it, shuffle = false, fragment = this)
@@ -306,7 +307,7 @@ class PlaylistDetailActivity(private val playlistId: String) : BaseFragment(), B
         val totalSec = pl.tracks.sumOf { it.durationSec }
         val durText = BalgramMusicRecapManager.formatDuration(totalSec * 1000L)
         return buildString {
-            append(BalgramLocale.trFmt("%d трек(ов) · %s", "%d track(s) · %s", pl.tracks.size, durText))
+            append(BalgramLocale.trFmt("Треков: %d · %s", "Tracks: %d · %s", pl.tracks.size, durText))
             if (pl.description.isNotBlank()) {
                 append("\n").append(pl.description)
             }
@@ -393,7 +394,7 @@ class PlaylistDetailActivity(private val playlistId: String) : BaseFragment(), B
                     context = context,
                     label = BalgramLocale.tr("Воспроизвести", "Play all"),
                     bgColor = accent,
-                    fgColor = Color.WHITE
+                    fgColor = BalgramSettingsUi.onAccentColor(accent)
                 ) {
                     BalgramPlaylistManager.getPlaylistById(playlistId)?.let {
                         BalgramPlaylistManager.playPlaylist(context, it, shuffle = false, fragment = this@PlaylistDetailActivity)

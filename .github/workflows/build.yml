@@ -1,0 +1,119 @@
+name: Build balGram Pure APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'APK build type'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools, NDK, and CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Set up Gradle with cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure optional release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BALGRAM_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BALGRAM_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BALGRAM_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BALGRAM_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/balgram-release.keystore"
+            {
+              echo "BALGRAM_STORE_FILE=$RUNNER_TEMP/balgram-release.keystore"
+              echo "BALGRAM_STORE_PASSWORD=$STORE_PASSWORD"
+              echo "BALGRAM_KEY_ALIAS=$KEY_ALIAS"
+              echo "BALGRAM_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> local.properties
+          fi
+
+      - name: Determine build type and Gradle task
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            BUILD_TYPE="release"
+          else
+            BUILD_TYPE="${{ inputs.build_type }}"
+          fi
+          if [[ "$BUILD_TYPE" == "release" ]]; then
+            echo "task=:TMessagesProj_App:assembleAfatRelease" >> "$GITHUB_OUTPUT"
+            echo "dir=TMessagesProj_App/build/outputs/apk/afat/release" >> "$GITHUB_OUTPUT"
+          else
+            echo "task=:TMessagesProj_App:assembleAfatDebug" >> "$GITHUB_OUTPUT"
+            echo "dir=TMessagesProj_App/build/outputs/apk/afat/debug" >> "$GITHUB_OUTPUT"
+          fi
+          echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+
+      - name: Build arm64-v8a APK
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: |
+          chmod +x gradlew
+          ./gradlew "${{ steps.meta.outputs.task }}" \
+            --no-daemon \
+            --console=plain \
+            --max-workers=2 \
+            -Dorg.gradle.parallel=false \
+            -Dorg.gradle.jvmargs="-Xmx4096M -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Pkotlin.daemon.jvmargs="-Xmx2048M"
+
+      - name: Stage APK artifact
+        run: |
+          APK_FILE=$(find "${{ steps.meta.outputs.dir }}" -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "No APK found in ${{ steps.meta.outputs.dir }}"
+            exit 1
+          fi
+          cp "$APK_FILE" balGram-Pure-arm64.apk
+          ls -lh balGram-Pure-arm64.apk
+
+      - name: Upload balGram-Pure-arm64.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: balGram-Pure-arm64.apk
+          path: balGram-Pure-arm64.apk
+          if-no-files-found: error

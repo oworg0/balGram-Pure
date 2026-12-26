@@ -78,12 +78,14 @@ class ChatManagementSettingsActivity : BaseFragment() {
         val filtersEnabled = MessageFiltersManager.isEnabled()
         val activeRules = MessageFiltersManager.getRules().count { it.enabled }
         val filtersSubtitle = if (filtersEnabled) {
-            BalgramLocale.tr(
-                "Правил: $activeRules · ${MessageFiltersManager.getScopeLabel(MessageFiltersManager.getScope())}",
-                "Rules: $activeRules · ${MessageFiltersManager.getScopeLabel(MessageFiltersManager.getScope())}"
+            BalgramLocale.trFmt(
+                "Правил: %d · %s",
+                "Rules: %d · %s",
+                activeRules,
+                MessageFiltersManager.getScopeLabel(MessageFiltersManager.getScope())
             )
         } else {
-            BalgramLocale.tr("Скрытие и сворачивание совпадений", "Hide and collapse matching messages")
+            BalgramLocale.tr("Скрытие и сворачивание сообщений", "Hide or collapse messages")
         }
         toolsCard.addView(
             BalgramSettingsUi.createNavRow(
@@ -103,7 +105,7 @@ class ChatManagementSettingsActivity : BaseFragment() {
         archiveCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Открывать вытягиванием", "Pull to reveal archive"),
+                title = BalgramLocale.tr("Открывать свайпом вниз", "Pull down to open"),
                 checked = BalgramConfig.isOpenArchiveOnPull(),
                 showDivider = true
             ) { BalgramConfig.setOpenArchiveOnPull(it) }
@@ -111,8 +113,8 @@ class ChatManagementSettingsActivity : BaseFragment() {
         archiveCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Отключить жест «Вернуть»", "Disable “Unarchive” swipe"),
-                subtitle = BalgramLocale.tr("Без разархивации свайпом", "Prevent unarchiving via swipe"),
+                title = BalgramLocale.tr("Не разархивировать свайпом", "Disable unarchive swipe"),
+                subtitle = BalgramLocale.tr("Только через меню", "Menu only"),
                 checked = BalgramConfig.isDisableUnarchiveSwipe(),
                 showDivider = false
             ) { BalgramConfig.setDisableUnarchiveSwipe(it) }

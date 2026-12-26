@@ -428,9 +428,11 @@ object BalgramQueueManager {
         })
         touchHelper.attachToRecyclerView(recycler)
 
-        val maxListHeight = (AndroidUtilities.displaySize.y * 0.56f).toInt().coerceAtLeast(AndroidUtilities.dp(240f))
+        val maxListHeight = BalgramSettingsUi.computeSheetMaxHeight(context, fraction = 0.52f)
         root.addView(emptyTv)
-        root.addView(recycler, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxListHeight))
+        val boundedQueue = BalgramSettingsUi.createBoundedHeightContainer(context, recycler, fraction = 0.52f)
+        boundedQueue.minimumHeight = minOf(maxListHeight, AndroidUtilities.dp(180f))
+        root.addView(boundedQueue, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         sheetBuilder.setCustomView(root)
         sheetRef = sheetBuilder.create()

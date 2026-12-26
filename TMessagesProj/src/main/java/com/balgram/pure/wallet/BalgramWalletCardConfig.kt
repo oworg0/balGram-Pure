@@ -16,11 +16,14 @@ object BalgramWalletCardConfig {
 
     data class CardPreset(
         val id: String,
-        val title: String,
+        private val titleRu: String,
+        private val titleEn: String,
         val startColor: Int,
         val endColor: Int,
         val defaultSheen: Boolean = true
-    )
+    ) {
+        val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
+    }
 
     data class CardSticker(
         val id: String,
@@ -46,16 +49,16 @@ object BalgramWalletCardConfig {
 
     @JvmField
     val PRESETS: List<CardPreset> = listOf(
-        CardPreset("ton_blue", "TON Blue", 0xFF006EDB.toInt(), 0xFF008AF5.toInt(), true),
-        CardPreset("emerald", "Emerald", 0xFF064E3B.toInt(), 0xFF10B981.toInt(), true),
-        CardPreset("midnight", "Midnight", 0xFF0F172A.toInt(), 0xFF312E81.toInt(), true),
-        CardPreset("sunset", "Sunset", 0xFF9A3412.toInt(), 0xFFEC4899.toInt(), true),
-        CardPreset("gold", "Gold", 0xFF78350F.toInt(), 0xFFF59E0B.toInt(), true),
-        CardPreset("carbon", "Carbon", 0xFF18181B.toInt(), 0xFF3F3F46.toInt(), true),
-        CardPreset("obsidian", "Obsidian", 0xFF09090B.toInt(), 0xFF1E293B.toInt(), true),
-        CardPreset("aurora", "Aurora", 0xFF0F766E.toInt(), 0xFF6366F1.toInt(), true),
-        CardPreset("rose", "Rose", 0xFF881337.toInt(), 0xFFFB7185.toInt(), true),
-        CardPreset("minimal_white", "Minimal White", 0xFFE5E7EB.toInt(), 0xFFFFFFFF.toInt(), false)
+        CardPreset("ton_blue", "TON Синий", "TON Blue", 0xFF006EDB.toInt(), 0xFF008AF5.toInt(), true),
+        CardPreset("emerald", "Изумруд", "Emerald", 0xFF064E3B.toInt(), 0xFF10B981.toInt(), true),
+        CardPreset("midnight", "Полночь", "Midnight", 0xFF0F172A.toInt(), 0xFF312E81.toInt(), true),
+        CardPreset("sunset", "Закат", "Sunset", 0xFF9A3412.toInt(), 0xFFEC4899.toInt(), true),
+        CardPreset("gold", "Золото", "Gold", 0xFF78350F.toInt(), 0xFFF59E0B.toInt(), true),
+        CardPreset("carbon", "Карбон", "Carbon", 0xFF18181B.toInt(), 0xFF3F3F46.toInt(), true),
+        CardPreset("obsidian", "Обсидиан", "Obsidian", 0xFF09090B.toInt(), 0xFF1E293B.toInt(), true),
+        CardPreset("aurora", "Аврора", "Aurora", 0xFF0F766E.toInt(), 0xFF6366F1.toInt(), true),
+        CardPreset("rose", "Роза", "Rose", 0xFF881337.toInt(), 0xFFFB7185.toInt(), true),
+        CardPreset("minimal_white", "Белая", "Minimal White", 0xFFE5E7EB.toInt(), 0xFFFFFFFF.toInt(), false)
     )
 
     @JvmField

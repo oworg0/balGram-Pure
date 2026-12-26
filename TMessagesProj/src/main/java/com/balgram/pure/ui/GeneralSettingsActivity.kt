@@ -190,8 +190,8 @@ class GeneralSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Фильтр Zalgo", "Zalgo filter"),
                 subtitle = BalgramLocale.tr(
-                    "Убирает лишние диакритические знаки",
-                    "Removes excessive diacritical marks"
+                    "Убирает «битые» символы в тексте",
+                    "Removes glitchy stacked symbols"
                 ),
                 checked = BalgramConfig.isZalgoFilterEnabled(),
                 showDivider = true
@@ -288,7 +288,7 @@ class GeneralSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Относительное время онлайна", "Relative last seen"),
-                subtitle = BalgramLocale.tr("был(а) 5 мин. назад", "last seen 5 min ago"),
+                subtitle = BalgramLocale.tr("5 мин. назад", "5 min ago"),
                 checked = BalgramConfig.isRelativeOnlineTime(),
                 showDivider = true
             ) { BalgramConfig.setRelativeOnlineTime(it) }
@@ -312,7 +312,7 @@ class GeneralSettingsActivity : BaseFragment() {
         profileCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Импорт оформления профиля", "Import profile appearance"),
+                title = BalgramLocale.tr("Импорт стиля профиля", "Import profile style"),
                 showDivider = false
             ) { ProfileToolsHelper.openImportProfileAppearanceDialog(this@GeneralSettingsActivity) }
         )

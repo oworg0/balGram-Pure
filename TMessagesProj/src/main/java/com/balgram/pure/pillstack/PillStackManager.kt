@@ -54,7 +54,32 @@ object PillStackManager {
     private var loaded = false
 
     @Volatile
+    private var reactiveHooksRegistered = false
+
+    @Volatile
     private var widgetsCache: MutableList<PillWidget> = ArrayList()
+
+    private fun ensureReactiveHooks() {
+        if (reactiveHooksRegistered || !BalgramConfig.isInitialized()) return
+        synchronized(this) {
+            if (reactiveHooksRegistered || !BalgramConfig.isInitialized()) return
+            reactiveHooksRegistered = true
+            BalgramConfig.addListener { key ->
+                if (key == BalgramConfig.KEY_AYU_GHOST_ENABLED ||
+                    key == BalgramConfig.KEY_TGWS_ENABLED ||
+                    key == BalgramConfig.KEY_PURE_THEME_MODE
+                ) {
+                    notifyChanged()
+                }
+            }
+            com.balgram.pure.about.BalgramUpdateChecker.addListener {
+                notifyChanged()
+            }
+            com.balgram.pure.player.BalgramSleepTimer.addListener { _, _, _ ->
+                notifyChanged()
+            }
+        }
+    }
 
     @JvmStatic
     fun addListener(listener: Listener) {
@@ -115,6 +140,7 @@ object PillStackManager {
         if (loaded) return
         if (!BalgramConfig.isInitialized()) return
         loaded = true
+        ensureReactiveHooks()
         val raw = BalgramConfig.getString(KEY_WIDGETS_JSON, "")
         if (raw.isBlank()) {
             widgetsCache = PillStackPresets.createDefaultPresets().toMutableList()
@@ -137,6 +163,28 @@ object PillStackManager {
             }
         }
         loadDiskCacheLocked()
+        seedPurePresetsOnceLocked()
+    }
+
+    private fun seedPurePresetsOnceLocked() {
+        val seedKey = "pure_pillstack_pure_presets_seeded_v1"
+        if (!BalgramConfig.isInitialized() || BalgramConfig.getBoolean(seedKey, false)) return
+        val existingKinds = widgetsCache.mapTo(HashSet()) { it.presetKind }
+        val toAdd = ArrayList<PillWidget>()
+        listOf(
+            PillStackPresets.createPureGhostWidget(id = "preset_pure_ghost", active = false),
+            PillStackPresets.createPureProxyWidget(id = "preset_pure_proxy", active = false),
+            PillStackPresets.createPureUpdateWidget(id = "preset_pure_update", active = false),
+            PillStackPresets.createPureThemeWidget(id = "preset_pure_theme", active = false),
+            PillStackPresets.createPureSleepWidget(id = "preset_pure_sleep", active = false)
+        ).forEach { w ->
+            if (!existingKinds.contains(w.presetKind)) toAdd.add(w)
+        }
+        if (toAdd.isNotEmpty()) {
+            widgetsCache.addAll(toAdd)
+            persistWidgetsLocked()
+        }
+        BalgramConfig.setBoolean(seedKey, true)
     }
 
     private fun persistWidgetsLocked() {
@@ -356,6 +404,7 @@ object PillStackManager {
     private fun evaluateLocalWidget(widget: PillWidget): PillRuntimeState {
         val now = System.currentTimeMillis()
         val values = LinkedHashMap<String, String>()
+        var dynamicColor = 0
         when (widget.presetKind) {
             PillPresetKind.MEMORY -> {
                 val rt = Runtime.getRuntime()
@@ -365,7 +414,7 @@ object PillStackManager {
                 values["used_mb"] = usedMb.toString()
                 values["response"] = label
             }
-            PillPresetKind.PROXY -> {
+            PillPresetKind.PROXY, PillPresetKind.PURE_PROXY -> {
                 val on = BalgramConfig.isTgWsEnabled()
                 val snap = try {
                     com.balgram.pure.network.TgWsProxyEngine.getSnapshot()
@@ -378,11 +427,65 @@ object PillStackManager {
                     !on -> BalgramLocale.tr("Выкл", "Off")
                     ping > 0L -> "${ping}ms"
                     running -> BalgramLocale.tr("Вкл", "On")
-                    else -> BalgramLocale.tr("…", "…")
+                    else -> "…"
                 }
+                dynamicColor = if (on) 0xFF10B981.toInt() else 0xFF71717A.toInt()
                 values["proxy"] = label
                 values["latency"] = if (ping > 0L) ping.toString() else "—"
                 values["status_code"] = if (on && running) "200" else "0"
+                values["response"] = label
+            }
+            PillPresetKind.PURE_GHOST -> {
+                val on = BalgramConfig.isInitialized() && BalgramConfig.isAyuGhostEnabled()
+                val label = if (on) BalgramLocale.tr("Вкл", "On") else BalgramLocale.tr("Выкл", "Off")
+                dynamicColor = if (on) 0xFF8B5CF6.toInt() else 0xFF71717A.toInt()
+                values["ghost"] = label
+                values["status_code"] = if (on) "200" else "0"
+                values["response"] = label
+            }
+            PillPresetKind.PURE_UPDATE -> {
+                val upd = com.balgram.pure.about.BalgramUpdateChecker.getAvailableUpdate(includeDismissed = true)
+                val label = if (upd != null) {
+                    val cleanVer = upd.tag.trim().removePrefix("v").removePrefix("V")
+                    BalgramLocale.tr("Новая v$cleanVer", "New v$cleanVer")
+                } else {
+                    BalgramLocale.tr("Актуально", "Up to date")
+                }
+                dynamicColor = if (upd != null) com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor() else 0xFF71717A.toInt()
+                values["update"] = label
+                values["version"] = upd?.tag ?: com.balgram.pure.about.BalgramSupportConfig.BALGRAM_VERSION_NAME
+                values["response"] = label
+            }
+            PillPresetKind.PURE_THEME -> {
+                val mode = if (BalgramConfig.isInitialized()) BalgramConfig.getPureThemeMode() else BalgramConfig.PureThemeMode.SYSTEM
+                val label = when (mode) {
+                    BalgramConfig.PureThemeMode.BLACK -> BalgramLocale.tr("Тёмная", "Dark")
+                    BalgramConfig.PureThemeMode.WHITE -> BalgramLocale.tr("Светлая", "Light")
+                    BalgramConfig.PureThemeMode.EMERALD -> BalgramLocale.tr("Изумруд", "Emerald")
+                    BalgramConfig.PureThemeMode.SYSTEM -> BalgramLocale.tr("Авто", "Auto")
+                }
+                dynamicColor = widget.colorArgb
+                values["theme"] = label
+                values["response"] = label
+            }
+            PillPresetKind.PURE_SLEEP -> {
+                val active = com.balgram.pure.player.BalgramSleepTimer.isActive()
+                val playing = try {
+                    org.telegram.messenger.MediaController.getInstance().playingMessageObject != null &&
+                        !org.telegram.messenger.MediaController.getInstance().isMessagePaused
+                } catch (_: Throwable) {
+                    false
+                }
+                val label = when {
+                    active -> com.balgram.pure.player.BalgramSleepTimer.formatRemaining(
+                        com.balgram.pure.player.BalgramSleepTimer.getRemainingMs(),
+                        com.balgram.pure.player.BalgramSleepTimer.isEndOfTrackMode()
+                    )
+                    playing -> BalgramLocale.tr("Играет", "Playing")
+                    else -> BalgramLocale.tr("Сон", "Sleep")
+                }
+                dynamicColor = if (active) com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor() else if (playing) 0xFF6366F1.toInt() else 0xFF71717A.toInt()
+                values["sleep"] = label
                 values["response"] = label
             }
             PillPresetKind.COUNTDOWN -> {
@@ -401,6 +504,7 @@ object PillStackManager {
         val rendered = renderTemplate(widget.template.ifBlank { "{response}" }, values, 200, 0L, now, values["response"].orEmpty())
         return PillRuntimeState(
             text = rendered.ifBlank { "—" },
+            colorArgb = dynamicColor,
             statusCode = values["status_code"]?.toIntOrNull() ?: 200,
             latencyMs = values["latency"]?.toLongOrNull() ?: 0L,
             updatedAtMs = now,
@@ -579,7 +683,7 @@ object PillStackManager {
     }
 
     private fun applyConditions(widget: PillWidget, state: PillRuntimeState): PillRuntimeState {
-        var color = widget.colorArgb
+        var color = if (state.colorArgb != 0) state.colorArgb else widget.colorArgb
         var icon = widget.iconKey
         var text = state.text
 

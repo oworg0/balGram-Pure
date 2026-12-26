@@ -151,6 +151,7 @@ object BalgramConfig {
     const val KEY_ACCENT_COLOR = "pure_accent_color"
     const val KEY_FONT_MODE = "pure_font_mode"
     const val KEY_CUSTOM_FONT_FAMILY = "pure_custom_font_family"
+    const val KEY_CUSTOM_FONT_SCALE_PERCENT = "pure_custom_font_scale_percent" // 0 = Auto, 80..115 = manual %
     const val KEY_UNIFIED_TG_SETTINGS_STYLE = "pure_unified_tg_settings_style"
     const val KEY_SETTINGS_ICON_STYLE = "pure_settings_icon_style"
 
@@ -200,7 +201,11 @@ object BalgramConfig {
 
     // --- Interface Elements keys (Dock, Drawer, Dialogs Menu, AI, Premium, TG Settings) ---
     const val KEY_DOCK_SHOW_CONTACTS = "pure_dock_show_contacts"
+    const val KEY_DOCK_SHOW_MUSIC = "pure_dock_show_music"
+    const val KEY_DOCK_SHOW_SAVED = "pure_dock_show_saved"
+    const val KEY_DOCK_SHOW_CALLS = "pure_dock_show_calls"
     const val KEY_DOCK_SHOW_SETTINGS = "pure_dock_show_settings"
+    const val KEY_DOCK_SHOW_PURE = "pure_dock_show_pure"
     const val KEY_DOCK_SHOW_PROFILE = "pure_dock_show_profile"
     const val KEY_DOCK_ICON_ONLY = "pure_dock_icon_only"
     const val KEY_DOCK_COMPACT = "pure_dock_compact"
@@ -257,6 +262,7 @@ object BalgramConfig {
     // --- Badges keys ---
     const val KEY_BADGES_REGISTRY_URL = "pure_badges_registry_url"
     const val KEY_BADGES_LAST_UPDATED = "pure_badges_last_updated"
+    const val KEY_BADGES_LAST_CHECK = "pure_badges_last_check"
     const val KEY_BADGES_LAST_STATUS = "pure_badges_last_status"
     const val KEY_BADGES_PREVIEW_KEY = "pure_badges_preview_key"
 
@@ -412,6 +418,10 @@ object BalgramConfig {
     const val KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS = "pure_local_premium_remove_ui_limits"
     const val KEY_LOCAL_PREMIUM_BADGE = "pure_local_premium_badge"
     const val KEY_LOCAL_PREMIUM_STATUS_DOC_ID = "pure_local_premium_status_doc_id"
+    const val KEY_LOCAL_PREMIUM_NAME_COLOR_ID = "pure_local_premium_name_color_id"
+    const val KEY_LOCAL_PREMIUM_NAME_EMOJI_ID = "pure_local_premium_name_emoji_id"
+    const val KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID = "pure_local_premium_profile_color_id"
+    const val KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID = "pure_local_premium_profile_emoji_id"
 
     // --- Stage 6: Analytics & Crashlogs keys ---
     const val KEY_ANALYTICS_ENABLED = "pure_analytics_enabled"
@@ -1608,6 +1618,20 @@ object BalgramConfig {
     @JvmStatic
     fun setCustomFontFamily(familyId: String) = setString(KEY_CUSTOM_FONT_FAMILY, familyId.trim())
 
+    /** 0 = Auto normalization, 80..115 = manual percentage scale for custom fonts. */
+    @JvmStatic
+    fun getCustomFontScalePercent(): Int {
+        if (!isInitialized()) return 0
+        val raw = getInt(KEY_CUSTOM_FONT_SCALE_PERCENT, 0)
+        return if (raw == 0) 0 else raw.coerceIn(80, 115)
+    }
+
+    @JvmStatic
+    fun setCustomFontScalePercent(percent: Int) {
+        val sanitized = if (percent <= 0) 0 else percent.coerceIn(80, 115)
+        setInt(KEY_CUSTOM_FONT_SCALE_PERCENT, sanitized)
+    }
+
     @JvmStatic
     fun isUnifiedTelegramSettingsStyle(): Boolean =
         if (isInitialized()) getBoolean(KEY_UNIFIED_TG_SETTINGS_STYLE, true) else true
@@ -1803,11 +1827,39 @@ object BalgramConfig {
     fun setDockShowContacts(value: Boolean) = setBoolean(KEY_DOCK_SHOW_CONTACTS, value)
 
     @JvmStatic
+    fun isDockShowMusic(): Boolean =
+        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_MUSIC, false) else false
+
+    @JvmStatic
+    fun setDockShowMusic(value: Boolean) = setBoolean(KEY_DOCK_SHOW_MUSIC, value)
+
+    @JvmStatic
+    fun isDockShowSaved(): Boolean =
+        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_SAVED, false) else false
+
+    @JvmStatic
+    fun setDockShowSaved(value: Boolean) = setBoolean(KEY_DOCK_SHOW_SAVED, value)
+
+    @JvmStatic
+    fun isDockShowCalls(): Boolean =
+        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_CALLS, false) else false
+
+    @JvmStatic
+    fun setDockShowCalls(value: Boolean) = setBoolean(KEY_DOCK_SHOW_CALLS, value)
+
+    @JvmStatic
     fun isDockShowSettings(): Boolean =
         if (isInitialized()) getBoolean(KEY_DOCK_SHOW_SETTINGS, true) else true
 
     @JvmStatic
     fun setDockShowSettings(value: Boolean) = setBoolean(KEY_DOCK_SHOW_SETTINGS, value)
+
+    @JvmStatic
+    fun isDockShowPure(): Boolean =
+        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_PURE, false) else false
+
+    @JvmStatic
+    fun setDockShowPure(value: Boolean) = setBoolean(KEY_DOCK_SHOW_PURE, value)
 
     @JvmStatic
     fun isDockShowProfile(): Boolean =
@@ -2137,6 +2189,13 @@ object BalgramConfig {
 
     @JvmStatic
     fun setBadgesLastUpdated(millis: Long) = setLong(KEY_BADGES_LAST_UPDATED, millis)
+
+    @JvmStatic
+    fun getBadgesLastCheck(): Long =
+        if (isInitialized()) getLong(KEY_BADGES_LAST_CHECK, 0L) else 0L
+
+    @JvmStatic
+    fun setBadgesLastCheck(millis: Long) = setLong(KEY_BADGES_LAST_CHECK, millis)
 
     @JvmStatic
     fun getBadgesLastStatus(): String =
@@ -3200,10 +3259,38 @@ object BalgramConfig {
     @JvmStatic
     fun setLocalPremiumStatusDocId(docId: Long) = setLong(KEY_LOCAL_PREMIUM_STATUS_DOC_ID, docId)
 
+    @JvmStatic
+    fun getLocalPremiumNameColorId(): Int =
+        if (isInitialized()) getInt(KEY_LOCAL_PREMIUM_NAME_COLOR_ID, -1) else -1
+
+    @JvmStatic
+    fun setLocalPremiumNameColorId(colorId: Int) = setInt(KEY_LOCAL_PREMIUM_NAME_COLOR_ID, colorId)
+
+    @JvmStatic
+    fun getLocalPremiumNameEmojiId(): Long =
+        if (isInitialized()) getLong(KEY_LOCAL_PREMIUM_NAME_EMOJI_ID, 0L) else 0L
+
+    @JvmStatic
+    fun setLocalPremiumNameEmojiId(emojiId: Long) = setLong(KEY_LOCAL_PREMIUM_NAME_EMOJI_ID, emojiId)
+
+    @JvmStatic
+    fun getLocalPremiumProfileColorId(): Int =
+        if (isInitialized()) getInt(KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID, -1) else -1
+
+    @JvmStatic
+    fun setLocalPremiumProfileColorId(colorId: Int) = setInt(KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID, colorId)
+
+    @JvmStatic
+    fun getLocalPremiumProfileEmojiId(): Long =
+        if (isInitialized()) getLong(KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID, 0L) else 0L
+
+    @JvmStatic
+    fun setLocalPremiumProfileEmojiId(emojiId: Long) = setLong(KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID, emojiId)
+
     // --- Typed Stage 6: Analytics & Crashlogs ---
     @JvmStatic
     fun isAnalyticsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANALYTICS_ENABLED, false) else false
+        if (isInitialized()) getBoolean(KEY_ANALYTICS_ENABLED, true) else true
 
     @JvmStatic
     fun setAnalyticsEnabled(value: Boolean) = setBoolean(KEY_ANALYTICS_ENABLED, value)
@@ -3231,7 +3318,7 @@ object BalgramConfig {
 
     @JvmStatic
     fun isCrashUploadEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CRASH_UPLOAD_ENABLED, false) else false
+        if (isInitialized()) getBoolean(KEY_CRASH_UPLOAD_ENABLED, true) else true
 
     @JvmStatic
     fun setCrashUploadEnabled(value: Boolean) = setBoolean(KEY_CRASH_UPLOAD_ENABLED, value)

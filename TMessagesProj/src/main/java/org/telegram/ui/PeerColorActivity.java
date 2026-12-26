@@ -1884,7 +1884,24 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         } else {
             if (!getUserConfig().isPremium()) {
                 if (com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview()) {
-                    android.widget.Toast.makeText(getContext(), "Локальный предпросмотр оформления (без отправки на сервер)", android.widget.Toast.LENGTH_SHORT).show();
+                    com.balgram.pure.premium.BalgramLocalPremium.saveLocalColors(
+                            namePage != null ? namePage.selectedColor : -1,
+                            namePage != null ? namePage.selectedEmoji : 0L,
+                            profilePage != null ? profilePage.selectedColor : -1,
+                            profilePage != null ? profilePage.selectedEmoji : 0L
+                    );
+                    if (profilePage != null && profilePage.selectedEmojiCollectible != null) {
+                        com.balgram.pure.premium.BalgramLocalPremium.setLocalEmojiStatusDocId(profilePage.selectedEmojiCollectible.document_id);
+                    }
+                    android.widget.Toast.makeText(
+                            getContext(),
+                            com.balgram.pure.i18n.BalgramLocale.tr(
+                                    "Локальное оформление применено",
+                                    "Local appearance applied"
+                            ),
+                            android.widget.Toast.LENGTH_SHORT
+                    ).show();
+                    finishFragment();
                     return;
                 }
                 showDialog(new PremiumFeatureBottomSheet(PeerColorActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_NAME_COLOR, true));

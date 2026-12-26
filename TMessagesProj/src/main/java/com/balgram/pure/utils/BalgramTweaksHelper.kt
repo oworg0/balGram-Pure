@@ -394,8 +394,24 @@ object BalgramTweaksHelper {
         !BalgramConfig.isInitialized() || BalgramConfig.isDockShowContacts()
 
     @JvmStatic
+    fun shouldShowDockMusic(): Boolean =
+        BalgramConfig.isInitialized() && BalgramConfig.isDockShowMusic()
+
+    @JvmStatic
+    fun shouldShowDockSaved(): Boolean =
+        BalgramConfig.isInitialized() && BalgramConfig.isDockShowSaved()
+
+    @JvmStatic
+    fun shouldShowDockCalls(): Boolean =
+        BalgramConfig.isInitialized() && BalgramConfig.isDockShowCalls()
+
+    @JvmStatic
     fun shouldShowDockSettings(): Boolean =
         !BalgramConfig.isInitialized() || BalgramConfig.isDockShowSettings()
+
+    @JvmStatic
+    fun shouldShowDockPure(): Boolean =
+        BalgramConfig.isInitialized() && BalgramConfig.isDockShowPure()
 
     @JvmStatic
     fun shouldShowDockProfile(): Boolean =

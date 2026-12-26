@@ -3490,10 +3490,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     long dialogBotVerificationIcon = 0;
                     if (user != null) {
                         user = MessagesController.getInstance(currentAccount).getUser(user.id);
-                        if (user != null && DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0) {
+                        Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
+                        if (emojiStatusId != null && emojiStatusId != 0) {
                             nameLayoutEllipsizeByGradient = true;
-                            emojiStatus.set(DialogObject.getEmojiStatusDocumentId(user.emoji_status), animated);
-                            emojiStatus.setParticles(DialogObject.isEmojiStatusCollectible(user.emoji_status), animated);
+                            emojiStatus.set(emojiStatusId, animated);
+                            emojiStatus.setParticles(DialogObject.isEmojiStatusCollectible(user != null ? user.emoji_status : null), animated);
                         } else {
                             nameLayoutEllipsizeByGradient = true;
                             emojiStatus.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);

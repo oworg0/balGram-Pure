@@ -171,9 +171,12 @@ object BalgramAiSheetHelper {
             }
         )
 
+        val actionsList = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         actions.forEachIndexed { idx, (meta, action) ->
             val (title, subtitle, iconRes) = meta
-            root.addView(
+            actionsList.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
                     title = title,
@@ -186,6 +189,14 @@ object BalgramAiSheetHelper {
                 )
             )
         }
+        val actionsScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            addView(actionsList, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+        }
+        root.addView(
+            BalgramSettingsUi.createBoundedHeightContainer(context, actionsScroll, fraction = 0.65f),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT)
+        )
 
         sheet.setCustomView(root)
         sheet.show()
@@ -421,20 +432,13 @@ object BalgramAiSheetHelper {
         }
         resultScroll.addView(resultTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
 
-        val maxScrollHeight = (AndroidUtilities.displaySize.y * 0.52f).toInt().coerceAtLeast(AndroidUtilities.dp(180f))
         contentHost.addView(loadingView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER))
-        contentHost.addView(resultScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            // Bounded smoothly below via onMeasure wrapper
-        })
+        contentHost.addView(resultScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val boundedContent = object : FrameLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val cappedH = MeasureSpec.makeMeasureSpec(maxScrollHeight, MeasureSpec.AT_MOST)
-                super.onMeasure(widthMeasureSpec, cappedH)
-            }
-        }
-        boundedContent.addView(contentHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
-        root.addView(boundedContent, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+        root.addView(
+            BalgramSettingsUi.createBoundedHeightContainer(context, contentHost, fraction = 0.50f),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT)
+        )
 
         root.addView(BalgramSettingsUi.createDivider(context, 0f))
 

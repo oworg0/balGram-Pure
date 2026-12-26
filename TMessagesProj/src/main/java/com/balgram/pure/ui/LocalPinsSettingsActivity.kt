@@ -110,7 +110,7 @@ class LocalPinsSettingsActivity : BaseFragment() {
         optionsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Локальные закрепы", "Local pins"),
+                title = BalgramLocale.tr("Включить локальные закрепы", "Enable local pins"),
                 subtitle = BalgramLocale.tr("Без лимита Telegram", "No Telegram limit"),
                 checked = pinsEnabled,
                 showDivider = true

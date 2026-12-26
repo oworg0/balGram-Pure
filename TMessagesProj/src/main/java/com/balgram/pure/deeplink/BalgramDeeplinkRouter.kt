@@ -17,7 +17,9 @@ import com.balgram.pure.ui.LocalPremiumSettingsActivity
 import com.balgram.pure.ui.MediaCameraSettingsActivity
 import com.balgram.pure.ui.SpeechSettingsActivity
 import com.balgram.pure.ui.TgWsProxySettingsActivity
+import com.balgram.pure.ui.community.BalgramCommunityHelper
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.LaunchActivity
 import java.util.Locale
@@ -97,6 +99,18 @@ object BalgramDeeplinkRouter {
                     ),
                     Toast.LENGTH_SHORT
                 ).show()
+                return
+            }
+            "community" -> {
+                val host = LaunchActivity.getLastFragment() ?: run {
+                    val about = AboutBalgramActivity()
+                    try {
+                        activity.presentFragment(about, false, false)
+                    } catch (_: Throwable) {
+                    }
+                    about
+                }
+                BalgramCommunityHelper.openCommunity(host, UserConfig.selectedAccount)
                 return
             }
         }

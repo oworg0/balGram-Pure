@@ -114,6 +114,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     private boolean justCreated = false;
     private boolean startPressed = false;
     private Drawable logoDrawable;
+    private View introTextureView;
+    private View balgramLogoOverlay;
     private CharSequence[] titles;
     private String[] messages;
     private int currentViewPagerPage;
@@ -133,32 +135,15 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     public boolean onFragmentCreate() {
         MessagesController.getGlobalMainSettings().edit().putLong("intro_crashed_time", System.currentTimeMillis()).apply();
 
-        titles = new CharSequence[]{
-                null,
-                LocaleController.getString(R.string.Page2Title),
-                LocaleController.getString(R.string.Page3Title),
-                LocaleController.getString(R.string.Page5Title),
-                LocaleController.getString(R.string.Page4Title),
-                LocaleController.getString(R.string.Page6Title)
-        };
-        messages = new String[]{
-                LocaleController.getString(R.string.Page1Message),
-                LocaleController.getString(R.string.Page2Message),
-                LocaleController.getString(R.string.Page3Message),
-                LocaleController.getString(R.string.Page5Message),
-                LocaleController.getString(R.string.Page4Message),
-                LocaleController.getString(R.string.Page6Message)
-        };
+        titles = com.balgram.pure.ui.branding.BalgramBrandingHelper.getIntroTitles();
+        messages = com.balgram.pure.ui.branding.BalgramBrandingHelper.getIntroMessages();
         return true;
     }
 
     @Override
     public View createView(Context context) {
-        logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo).mutate();
-        logoDrawable.setBounds(0, dp(8.666f), dp(115), dp(35));
-        SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
-        ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        titles[0] = ssb;
+        logoDrawable = context.getResources().getDrawable(R.drawable.balgram_logo_mark).mutate();
+        logoDrawable.setBounds(0, 0, dp(24), dp(24));
 
 
         actionBar.setAddToContainer(false);
@@ -249,7 +234,11 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         frameContainerView.addView(frameLayout2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 78, 0, 0));
 
         TextureView textureView = new TextureView(context);
+        introTextureView = textureView;
+        textureView.setAlpha(0f);
         frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));
+        balgramLogoOverlay = com.balgram.pure.ui.branding.BalgramBrandingHelper.createIntroLogoOverlay(context);
+        frameLayout2.addView(balgramLogoOverlay, LayoutHelper.createFrame(116, 116, Gravity.CENTER));
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
@@ -309,6 +298,14 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 }
                 float offset = (position * width + positionOffsetPixels - currentViewPagerPage * width) / width;
                 Intro.setScrollOffset(offset);
+                if (balgramLogoOverlay != null) {
+                    float logoAlpha = Math.max(0f, Math.min(1f, 1f - (position + positionOffset)));
+                    balgramLogoOverlay.setAlpha(logoAlpha);
+                    balgramLogoOverlay.setVisibility(logoAlpha > 0.01f ? View.VISIBLE : View.INVISIBLE);
+                    if (introTextureView != null) {
+                        introTextureView.setAlpha(1f - logoAlpha);
+                    }
+                }
             }
 
             @Override
@@ -373,7 +370,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             }
         };
         ScaleStateListAnimator.apply(startMessagingButton, .02f, 1.2f);
-        startMessagingButton.setText(LocaleController.getString(R.string.StartMessaging));
+        startMessagingButton.setText(com.balgram.pure.ui.branding.BalgramBrandingHelper.getStartButtonText());
         startMessagingButton.setGravity(Gravity.CENTER);
         startMessagingButton.setTypeface(AndroidUtilities.bold());
         startMessagingButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);

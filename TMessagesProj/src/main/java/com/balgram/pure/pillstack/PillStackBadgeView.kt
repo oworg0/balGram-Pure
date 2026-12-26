@@ -300,6 +300,10 @@ class PillStackBadgeView(
     private fun handleTap() {
         val widget = currentWidget() ?: return
         val state = PillStackManager.getState(widget)
+        if (widget.tapAction == PillTapAction.TOGGLE_PURE || isPureInteractivePreset(widget.presetKind)) {
+            handlePureWidgetTap(widget)
+            return
+        }
         when (widget.tapAction) {
             PillTapAction.REFRESH -> {
                 PillStackManager.refreshWidget(widget, force = true)
@@ -322,6 +326,95 @@ class PillStackBadgeView(
                 }
             }
             PillTapAction.EDIT -> openEditor(widget)
+            PillTapAction.TOGGLE_PURE -> handlePureWidgetTap(widget)
+        }
+    }
+
+    private fun isPureInteractivePreset(kind: PillPresetKind): Boolean = when (kind) {
+        PillPresetKind.PURE_GHOST,
+        PillPresetKind.PURE_PROXY,
+        PillPresetKind.PURE_UPDATE,
+        PillPresetKind.PURE_THEME,
+        PillPresetKind.PURE_SLEEP -> true
+        else -> false
+    }
+
+    private fun handlePureWidgetTap(widget: PillWidget) {
+        when (widget.presetKind) {
+            PillPresetKind.PURE_GHOST -> {
+                val next = !com.balgram.pure.config.BalgramConfig.isAyuGhostEnabled()
+                com.balgram.pure.config.BalgramConfig.setAyuGhostEnabled(next)
+                Toast.makeText(
+                    context,
+                    BalgramLocale.tr(
+                        if (next) "Режим призрака включён" else "Режим призрака выключен",
+                        if (next) "Ghost mode enabled" else "Ghost mode disabled"
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+                renderCurrent()
+            }
+            PillPresetKind.PURE_PROXY, PillPresetKind.PROXY -> {
+                val next = !com.balgram.pure.config.BalgramConfig.isTgWsEnabled()
+                com.balgram.pure.config.BalgramConfig.setTgWsEnabled(next)
+                com.balgram.pure.network.TgWsProxyManager.onSettingsChanged(true)
+                Toast.makeText(
+                    context,
+                    BalgramLocale.tr(
+                        if (next) "Обход блокировок включён" else "Обход блокировок выключен",
+                        if (next) "Proxy bypass enabled" else "Proxy bypass disabled"
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+                renderCurrent()
+            }
+            PillPresetKind.PURE_UPDATE -> {
+                val upd = com.balgram.pure.about.BalgramUpdateChecker.getAvailableUpdate(includeDismissed = true)
+                if (upd != null) {
+                    val cleanVer = upd.tag.trim().removePrefix("v").removePrefix("V")
+                    org.telegram.ui.ActionBar.AlertDialog.Builder(context)
+                        .setTitle(BalgramLocale.tr("Доступно обновление v$cleanVer", "Update v$cleanVer available"))
+                        .setMessage(upd.releaseNotes.ifBlank {
+                            BalgramLocale.tr("Вышла новая версия balGram Pure на GitHub.", "A new version of balGram Pure is available on GitHub.")
+                        })
+                        .setPositiveButton(BalgramLocale.tr("Скачать", "Download")) { _, _ ->
+                            Browser.openUrl(context, upd.apkDownloadUrl)
+                        }
+                        .setNeutralButton(BalgramLocale.tr("О приложении", "About")) { _, _ ->
+                            hostFragment?.presentFragment(com.balgram.pure.ui.AboutBalgramActivity())
+                        }
+                        .setNegativeButton(BalgramLocale.tr("Закрыть", "Close"), null)
+                        .show()
+                } else {
+                    hostFragment?.presentFragment(com.balgram.pure.ui.AboutBalgramActivity())
+                }
+            }
+            PillPresetKind.PURE_THEME -> {
+                val current = com.balgram.pure.config.BalgramConfig.getPureThemeMode()
+                val next = when (current) {
+                    com.balgram.pure.config.BalgramConfig.PureThemeMode.SYSTEM -> com.balgram.pure.config.BalgramConfig.PureThemeMode.BLACK
+                    com.balgram.pure.config.BalgramConfig.PureThemeMode.BLACK -> com.balgram.pure.config.BalgramConfig.PureThemeMode.WHITE
+                    com.balgram.pure.config.BalgramConfig.PureThemeMode.WHITE -> com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD
+                    com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD -> com.balgram.pure.config.BalgramConfig.PureThemeMode.BLACK
+                }
+                com.balgram.pure.config.BalgramConfig.setPureThemeMode(next)
+                com.balgram.pure.ui.theme.PureThemeManager.applyChanges(context, false)
+                Toast.makeText(
+                    context,
+                    BalgramLocale.tr("Тема: ${next.title}", "Theme: ${next.title}"),
+                    Toast.LENGTH_SHORT
+                ).show()
+                renderCurrent()
+            }
+            PillPresetKind.PURE_SLEEP -> {
+                com.balgram.pure.player.BalgramSleepTimer.showSleepTimerDialog(context) {
+                    renderCurrent()
+                }
+            }
+            else -> {
+                PillStackManager.refreshWidget(widget, force = true)
+                renderCurrent()
+            }
         }
     }
 

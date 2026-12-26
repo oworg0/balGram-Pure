@@ -28,6 +28,11 @@ object PillStackPresets {
      * Default hidden preset list shown on first open of Pill Stack settings.
      */
     fun createDefaultPresets(): List<PillWidget> = listOf(
+        createPureGhostWidget(id = "preset_pure_ghost", active = false),
+        createPureProxyWidget(id = "preset_pure_proxy", active = false),
+        createPureUpdateWidget(id = "preset_pure_update", active = false),
+        createPureThemeWidget(id = "preset_pure_theme", active = false),
+        createPureSleepWidget(id = "preset_pure_sleep", active = false),
         createWeatherWidget(id = "preset_weather", active = false),
         createGramWidget(id = "preset_gram", active = false),
         createBtcWidget(id = "preset_btc", active = false),
@@ -111,7 +116,52 @@ object PillStackPresets {
             subtitleEn = "No requests",
             iconKey = "timer",
             colorArgb = 0xFF9C5CF5.toInt()
-        ) { createCountdownWidget(newId("cd"), active = true) }
+        ) { createCountdownWidget(newId("cd"), active = true) },
+        TemplateOption(
+            id = "pure_ghost",
+            titleRu = "Режим призрака",
+            titleEn = "Ghost mode",
+            subtitleRu = "Переключатель Pure",
+            subtitleEn = "Pure toggle",
+            iconKey = "ghost",
+            colorArgb = 0xFF8B5CF6.toInt()
+        ) { createPureGhostWidget(newId("ghost"), active = true) },
+        TemplateOption(
+            id = "pure_proxy",
+            titleRu = "Обход блокировок",
+            titleEn = "Proxy bypass",
+            subtitleRu = "Статус и пинг",
+            subtitleEn = "Status & ping",
+            iconKey = "shield",
+            colorArgb = 0xFF10B981.toInt()
+        ) { createPureProxyWidget(newId("pproxy"), active = true) },
+        TemplateOption(
+            id = "pure_update",
+            titleRu = "Обновления",
+            titleEn = "Updates",
+            subtitleRu = "Релизы на GitHub",
+            subtitleEn = "GitHub releases",
+            iconKey = "update",
+            colorArgb = 0xFF38BDF8.toInt()
+        ) { createPureUpdateWidget(newId("upd"), active = true) },
+        TemplateOption(
+            id = "pure_theme",
+            titleRu = "Смена темы",
+            titleEn = "Theme switch",
+            subtitleRu = "Быстрый выбор темы",
+            subtitleEn = "Quick theme switch",
+            iconKey = "theme",
+            colorArgb = 0xFFF59E0B.toInt()
+        ) { createPureThemeWidget(newId("theme"), active = true) },
+        TemplateOption(
+            id = "pure_sleep",
+            titleRu = "Таймер сна",
+            titleEn = "Sleep timer",
+            subtitleRu = "Остаток и управление",
+            subtitleEn = "Countdown & controls",
+            iconKey = "sleep",
+            colorArgb = 0xFF6366F1.toInt()
+        ) { createPureSleepWidget(newId("sleep"), active = true) }
     )
 
     fun createEmptyWidget(): PillWidget = PillWidget(
@@ -310,4 +360,74 @@ object PillStackPresets {
             active = active
         )
     }
+
+    fun createPureGhostWidget(id: String = newId("ghost"), active: Boolean = false): PillWidget = PillWidget(
+        id = id,
+        name = "Режим призрака",
+        nameEn = "Ghost mode",
+        iconKey = "ghost",
+        colorArgb = 0xFF8B5CF6.toInt(),
+        sourceType = PillSourceType.NONE,
+        refreshIntervalSec = 0,
+        template = "{ghost}",
+        tapAction = PillTapAction.TOGGLE_PURE,
+        presetKind = PillPresetKind.PURE_GHOST,
+        active = active
+    )
+
+    fun createPureProxyWidget(id: String = newId("pproxy"), active: Boolean = false): PillWidget = PillWidget(
+        id = id,
+        name = "Обход блокировок",
+        nameEn = "Proxy bypass",
+        iconKey = "shield",
+        colorArgb = 0xFF10B981.toInt(),
+        sourceType = PillSourceType.NONE,
+        refreshIntervalSec = 30,
+        template = "{proxy}",
+        tapAction = PillTapAction.TOGGLE_PURE,
+        presetKind = PillPresetKind.PURE_PROXY,
+        active = active
+    )
+
+    fun createPureUpdateWidget(id: String = newId("upd"), active: Boolean = false): PillWidget = PillWidget(
+        id = id,
+        name = "Обновления",
+        nameEn = "Updates",
+        iconKey = "update",
+        colorArgb = 0xFF38BDF8.toInt(),
+        sourceType = PillSourceType.NONE,
+        refreshIntervalSec = 0,
+        template = "{update}",
+        tapAction = PillTapAction.TOGGLE_PURE,
+        presetKind = PillPresetKind.PURE_UPDATE,
+        active = active
+    )
+
+    fun createPureThemeWidget(id: String = newId("theme"), active: Boolean = false): PillWidget = PillWidget(
+        id = id,
+        name = "Смена темы",
+        nameEn = "Theme switch",
+        iconKey = "theme",
+        colorArgb = 0xFFF59E0B.toInt(),
+        sourceType = PillSourceType.NONE,
+        refreshIntervalSec = 0,
+        template = "{theme}",
+        tapAction = PillTapAction.TOGGLE_PURE,
+        presetKind = PillPresetKind.PURE_THEME,
+        active = active
+    )
+
+    fun createPureSleepWidget(id: String = newId("sleep"), active: Boolean = false): PillWidget = PillWidget(
+        id = id,
+        name = "Таймер сна",
+        nameEn = "Sleep timer",
+        iconKey = "sleep",
+        colorArgb = 0xFF6366F1.toInt(),
+        sourceType = PillSourceType.NONE,
+        refreshIntervalSec = 5,
+        template = "{sleep}",
+        tapAction = PillTapAction.TOGGLE_PURE,
+        presetKind = PillPresetKind.PURE_SLEEP,
+        active = active
+    )
 }

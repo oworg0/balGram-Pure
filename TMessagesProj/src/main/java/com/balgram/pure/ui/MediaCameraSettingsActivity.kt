@@ -123,7 +123,7 @@ class MediaCameraSettingsActivity : BaseFragment() {
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Картинка-в-картинке свайпом", "Swipe for picture-in-picture"),
+                    title = BalgramLocale.tr("Мини-окно (PiP) свайпом", "Swipe for PiP"),
                     checked = BalgramConfig.isPipOnSwipe(),
                     showDivider = true
                 ) {
@@ -134,7 +134,7 @@ class MediaCameraSettingsActivity : BaseFragment() {
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Звук кнопками громкости", "Unmute with volume keys"),
+                    title = BalgramLocale.tr("Включать звук кнопками громкости", "Unmute with volume keys"),
                     checked = BalgramConfig.isUnmuteWithVolume(),
                     showDivider = true
                 ) {
@@ -166,7 +166,7 @@ class MediaCameraSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Использовать CameraX", "Use CameraX"),
-                subtitle = BalgramLocale.tr("Новый движок камеры Android", "Modern Android camera engine"),
+                subtitle = BalgramLocale.tr("Улучшенный движок камеры", "Improved camera engine"),
                 checked = BalgramConfig.isUseCameraX(),
                 showDivider = true
             ) { BalgramConfig.setUseCameraX(it) }
@@ -174,7 +174,7 @@ class MediaCameraSettingsActivity : BaseFragment() {
         cameraCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Камера в кружках", "Video message camera"),
+                title = BalgramLocale.tr("Стартовая камера кружков", "Default video note camera"),
                 value = BalgramConfig.getVideoMsgCamera().title,
                 valueColor = accent,
                 showDivider = true

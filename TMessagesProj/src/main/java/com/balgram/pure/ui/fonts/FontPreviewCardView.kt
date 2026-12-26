@@ -147,7 +147,8 @@ class FontPreviewCardView(
         updateColorsAndFont(BalgramConfig.getFontMode(), BalgramConfig.getCustomFontFamily())
     }
 
-    fun updateColorsAndFont(fontMode: String, familyId: String) {
+    @JvmOverloads
+    fun updateColorsAndFont(fontMode: String, familyId: String, previewScaleOverride: Float? = null) {
         val palette = PureThemeManager.getActivePalette()
         val style = PureUiStyleHelper.getDesignStyle()
         val cardRadius = when (style) {
@@ -191,6 +192,25 @@ class FontPreviewCardView(
         val regularTf = PureFontManager.resolveTypefaceForPreview(fontMode, familyId, FontWeight.REGULAR)
         val boldTf = PureFontManager.resolveTypefaceForPreview(fontMode, familyId, FontWeight.BOLD)
         val italicTf = PureFontManager.resolveTypefaceForPreview(fontMode, familyId, FontWeight.ITALIC)
+
+        val scaleMultiplier = if (fontMode == BalgramConfig.FONT_MODE_CUSTOM && familyId.isNotEmpty()) {
+            val baked = PureFontManager.getBakedScaleForFamily(familyId, context).coerceAtLeast(0.5f)
+            val desired = previewScaleOverride ?: run {
+                val fam = PureFontManager.getFamily(familyId, context)
+                if (fam != null) PureFontManager.getEffectiveCustomFontScale(fam) else 1.0f
+            }
+            (desired / baked).coerceIn(0.75f, 1.35f)
+        } else {
+            1.0f
+        }
+        val bodySp = (if (compact) 13.5f else 14.5f) * scaleMultiplier
+        val timeSp = 10.5f * scaleMultiplier
+        val dateSp = 11.5f * scaleMultiplier
+        datePill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, dateSp)
+        inTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodySp)
+        outTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodySp)
+        inTimeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSp)
+        outTimeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSp)
 
         datePill.text = BalgramLocale.tr("Сегодня", "Today")
         datePill.typeface = PureFontManager.resolveTypefaceForPreview(fontMode, familyId, FontWeight.MEDIUM)

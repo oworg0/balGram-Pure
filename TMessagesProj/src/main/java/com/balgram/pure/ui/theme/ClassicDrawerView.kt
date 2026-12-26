@@ -583,6 +583,19 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
         }
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && w != oldw) {
+            val dv = drawerChild ?: return
+            val lp = dv.layoutParams ?: return
+            val desiredW = ClassicDrawerHelper.computeDrawerWidthPx(context, w)
+            if (lp.width != desiredW) {
+                lp.width = desiredW
+                dv.layoutParams = lp
+            }
+        }
+    }
+
     override fun onDetachedFromWindow() {
         setHardwareLayers(false)
         edgeDown = false
@@ -668,6 +681,13 @@ object ClassicDrawerHelper {
     }
 
     @JvmStatic
+    fun computeDrawerWidthPx(context: Context, containerWidthPx: Int): Int {
+        val screenW = if (containerWidthPx > 0) containerWidthPx else context.resources.displayMetrics.widthPixels
+        val capped = (screenW * 0.82f).toInt()
+        return minOf(AndroidUtilities.dp(300f), capped).coerceAtLeast(AndroidUtilities.dp(180f))
+    }
+
+    @JvmStatic
     fun wrapIfNeeded(
         context: Context,
         hostFragment: BaseFragment,
@@ -686,7 +706,7 @@ object ClassicDrawerHelper {
         )
         drawerLayout.addView(
             drawerView,
-            DrawerLayout.LayoutParams(AndroidUtilities.dp(300f), ViewGroup.LayoutParams.MATCH_PARENT, GravityCompat.START)
+            DrawerLayout.LayoutParams(computeDrawerWidthPx(context, 0), ViewGroup.LayoutParams.MATCH_PARENT, GravityCompat.START)
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(drawerLayout) { _, insets ->

@@ -265,8 +265,8 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
         items.add(
             ListItem.Hint(
                 BalgramLocale.tr(
-                    "Настройте видимые виджеты. Нажмите на виджет, чтобы открыть меню, перетаскивайте за маркер для изменения порядка.",
-                    "Configure visible widgets. Tap a widget for options, or drag the handle to reorder."
+                    "Нажмите на виджет для меню или перетащите за маркер справа.",
+                    "Tap a widget for options or drag the handle to reorder."
                 )
             )
         )
@@ -428,7 +428,10 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             }
         )
         scroll.addView(gridWrap)
-        root.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+        root.addView(
+            BalgramSettingsUi.createBoundedHeightContainer(context, scroll, fraction = 0.68f),
+            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT)
+        )
 
         sheet.setCustomView(root)
         sheet.setBackgroundColor(sheetBg)

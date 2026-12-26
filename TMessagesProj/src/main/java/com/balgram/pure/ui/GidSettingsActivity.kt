@@ -217,7 +217,7 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
             bgColor = accent,
             fgColor = BalgramSettingsUi.onAccentColor(accent),
             loading = operationInProgress,
-            enabled = !operationInProgress && enabled
+            enabled = !operationInProgress
         ) { startDownload() }
         if (!enabled) {
             BalgramSettingsUi.setSectionEnabled(updateBtn, false)
@@ -249,7 +249,7 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Автообновление при запуске", "Auto-update on launch"),
-                subtitle = BalgramLocale.tr("Тихая проверка раз в 30 мин.", "Silent check every 30 min"),
+                subtitle = BalgramLocale.tr("Фоновая проверка раз в 30 мин", "Checks every 30 min"),
                 checked = BalgramConfig.isGidAutoUpdateEnabled(),
                 showDivider = true
             ) { BalgramConfig.setGidAutoUpdateEnabled(it) }
@@ -326,9 +326,9 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
         }
         val input = EditText(context).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
-            hint = "Telegram user_id"
-            setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
-            setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText))
+            hint = BalgramLocale.tr("ID пользователя Telegram", "Telegram user ID")
+            setTextColor(BalgramSettingsUi.textPrimary())
+            setHintTextColor(BalgramSettingsUi.textHint())
         }
         wrap.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
 
@@ -351,8 +351,8 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
                         .setTitle(BalgramLocale.tr("Результат проверки", "Check result"))
                         .setMessage(
                             BalgramLocale.trFmt(
-                                "ID %d не найден в локальной базе GiD.",
-                                "ID %d was not found in the local GiD database.",
+                                "ID %d нет в базе GiD.",
+                                "ID %d is not in the GiD database.",
                                 id
                             )
                         )
@@ -370,8 +370,8 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
             .setTitle(BalgramLocale.tr("Очистить кэш GiD?", "Clear GiD cache?"))
             .setMessage(
                 BalgramLocale.tr(
-                    "Локальный файл базы на устройстве будет удалён.",
-                    "The local database file on this device will be deleted."
+                    "Удалить локальную базу GiD?",
+                    "Delete the local GiD database?"
                 )
             )
             .setPositiveButton(BalgramLocale.tr("Очистить", "Clear")) { _, _ ->

@@ -507,6 +507,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuItem downloadsItem;
     private ActionBarMenuItem balgramQuickItem;
     private ActionBarMenuItem pureThemeToggleItem;
+    private com.balgram.pure.config.BalgramConfig.Listener balgramHeaderConfigListener;
     private DownloadProgressIcon downloadProgressIcon;
     private boolean downloadsItemVisible;
     public ActionBarMenuItem searchItem;
@@ -2754,6 +2755,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
+        if (balgramHeaderConfigListener == null) {
+            balgramHeaderConfigListener = key -> {
+                if (com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.shouldRefreshForKey(key)) {
+                    AndroidUtilities.runOnUIThread(this::updateBalgramHeaderTitle);
+                }
+            };
+            com.balgram.pure.config.BalgramConfig.addListener(balgramHeaderConfigListener);
+        }
 
         if (arguments != null) {
             onlySelect = arguments.getBoolean("onlySelect", false);
@@ -2998,6 +3007,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
         endListViews();
         super.onFragmentDestroy();
+        if (balgramHeaderConfigListener != null) {
+            com.balgram.pure.config.BalgramConfig.removeListener(balgramHeaderConfigListener);
+            balgramHeaderConfigListener = null;
+        }
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
             observersGroup = null;
@@ -3219,7 +3232,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             boolean pureIsDark = com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() != null ? com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() : Theme.isCurrentThemeDark();
             pureThemeToggleItem = menu.addItem(9902, pureIsDark ? R.drawable.ic_balgram_sun : R.drawable.ic_balgram_moon);
-            pureThemeToggleItem.setContentDescription("Переключить тему");
+            pureThemeToggleItem.setContentDescription(com.balgram.pure.i18n.BalgramLocale.tr("Переключить тему", "Toggle theme"));
             balgramQuickItem = menu.addItem(9901, R.drawable.balgram_logo_mark);
             balgramQuickItem.getIconView().setScaleType(ImageView.ScaleType.FIT_CENTER);
             balgramQuickItem.getIconView().setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -3473,19 +3486,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                String customTitle = com.balgram.pure.ui.theme.PureGraphicsHelper.resolveDialogsHeaderTitle(currentAccount);
-                if (customTitle != null) {
-                    actionBar.setTitle(customTitle, statusDrawable);
-                } else {
+                if (com.balgram.pure.ui.theme.PureGraphicsHelper.resolveDialogsHeaderTitle(currentAccount) == null) {
                     logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
                     logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
                     // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
                     // theme hook only recolors when the color differs from the last one applied
                     logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
-                    SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
-                    ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    actionBar.setTitle(ssb, statusDrawable);
                 }
+                com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.applyDialogsTitle(context, actionBar, currentAccount, logoDrawable, statusDrawable);
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -3499,14 +3507,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setClipContent(true);
         //}
         actionBar.setTitleActionRunnable(() -> {
-            if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
-                hideFloatingButton(false);
+            Runnable scrollTopAction = () -> {
+                if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
+                    hideFloatingButton(false);
+                }
+                if (hasOnlySlefStories && getStoriesController().hasOnlySelfStories()) {
+                    dialogStoriesCell.openSelfStories();
+                } else {
+                    scrollToTop(true, true);
+                }
+            };
+            if (!onlySelect && folderId == 0 && communityId == 0 && com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.onTitleClicked(DialogsActivity.this, scrollTopAction, this::updateBalgramHeaderTitle)) {
+                return;
             }
-            if (hasOnlySlefStories && getStoriesController().hasOnlySelfStories()) {
-                dialogStoriesCell.openSelfStories();
-            } else {
-                scrollToTop(true, true);
-            }
+            scrollTopAction.run();
         });
 
         if (
@@ -7093,14 +7107,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             updateStoriesVisibility(false);
             updateFilterTabs(true, false);
             if (!searching && folderId == 0 && communityId == 0 && !onlySelect) {
-                String customTitle = com.balgram.pure.ui.theme.PureGraphicsHelper.resolveDialogsHeaderTitle(currentAccount);
-                if (customTitle != null) {
-                    actionBar.setTitle(customTitle, statusDrawable);
-                } else if (logoDrawable != null) {
-                    SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
-                    ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    actionBar.setTitle(ssb, statusDrawable);
-                }
+                updateBalgramHeaderTitle();
             }
             com.balgram.pure.ui.theme.PureUiStyleHelper.applyActionBarStyle(actionBar);
             if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
@@ -14200,6 +14207,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor4 = animatorSpeedButtonVisible.getFloatValue();
         final float factor = factor1 * factor2 * factor3 * factor4;
         FragmentFloatingButton.setAnimatedVisibility(speedItem, factor);
+    }
+
+    private void updateBalgramHeaderTitle() {
+        if (actionBar == null || searching || folderId != 0 || communityId != 0 || onlySelect) {
+            return;
+        }
+        Context ctx = getContext() != null ? getContext() : getParentActivity();
+        if (ctx == null) return;
+        if (logoDrawable == null && com.balgram.pure.ui.theme.PureGraphicsHelper.resolveDialogsHeaderTitle(currentAccount) == null) {
+            logoDrawable = ctx.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
+            logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
+            logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
+        }
+        com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.applyDialogsTitle(ctx, actionBar, currentAccount, logoDrawable, statusDrawable);
     }
 
     private void checkUi_balgramHeaderItems() {

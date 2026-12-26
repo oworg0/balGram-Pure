@@ -228,7 +228,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             gravity = Gravity.CENTER_VERTICAL
         }
         val connectBtnBg = if (enabled) BalgramSettingsUi.dangerColor() else accent
-        val connectBtnFg = if (enabled) 0xFFFFFFFF.toInt() else BalgramSettingsUi.onAccentColor(accent)
+        val connectBtnFg = BalgramSettingsUi.onAccentColor(connectBtnBg)
         val connectBtn = BalgramSettingsUi.createPrimaryButton(
             context = context,
             label = if (enabled) BalgramLocale.tr("Отключить", "Disconnect") else BalgramLocale.tr("Подключить", "Connect"),
@@ -274,7 +274,6 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             checked = BalgramConfig.isTgWsAutoStart(),
             showDivider = true
         ) { BalgramConfig.setTgWsAutoStart(it) }
-        BalgramSettingsUi.setSectionEnabled(autoStartRow, enabled)
         mainCard.addView(autoStartRow)
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
@@ -506,7 +505,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             cfDetailsWrap.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("URL Worker", "Worker URL"),
+                    title = BalgramLocale.tr("Адрес Worker", "Worker URL"),
                     value = formatShort(BalgramConfig.getTgWsCfWorkerUrl(), BalgramLocale.tr("Нет", "None")),
                     valueColor = accent,
                     showDivider = true
@@ -527,7 +526,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             cfDetailsWrap.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("Путь Worker", "Worker path"),
+                    title = BalgramLocale.tr("Путь", "Path"),
                     value = formatShort(BalgramConfig.getTgWsCfWorkerPath(), BalgramLocale.tr("По умолчанию", "Default")),
                     valueColor = accent,
                     showDivider = true
@@ -548,13 +547,13 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             cfDetailsWrap.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("Секрет Worker", "Worker secret"),
+                    title = BalgramLocale.tr("Секретный ключ", "Secret key"),
                     value = if (BalgramConfig.getTgWsCfWorkerSecret().isBlank()) BalgramLocale.tr("Нет", "None") else "••••••",
                     valueColor = accent,
                     showDivider = false
                 ) {
                     showTextInputDialog(
-                        title = BalgramLocale.tr("Секрет Worker", "Worker secret"),
+                        title = BalgramLocale.tr("Секретный ключ", "Secret key"),
                         initial = BalgramConfig.getTgWsCfWorkerSecret(),
                         hint = BalgramLocale.tr("Необязательно", "Optional"),
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -680,7 +679,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Вести журнал работы", "Enable logging"),
+                    title = BalgramLocale.tr("Запись журнала", "Enable logging"),
                     checked = loggingEnabled,
                     showDivider = true
                 ) { checked ->
@@ -812,7 +811,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             AlertDialog.Builder(activity)
                 .setTitle(BalgramLocale.tr("Состояние прокси", "Proxy status"))
                 .setMessage(msg)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(BalgramLocale.tr("ОК", "OK"), null)
                 .create()
         )
     }

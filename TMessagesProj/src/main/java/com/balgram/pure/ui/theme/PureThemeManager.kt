@@ -27,7 +27,10 @@ object PureThemeManager {
     private var currentPalette: PureThemePalette? = null
 
     @Volatile
-    private var colorMap: SparseIntArray = SparseIntArray()
+    private var colorMap: SparseIntArray? = null
+
+    @Volatile
+    private var colorMapDirty: Boolean = true
 
     @Volatile
     private var cachedStyle: DesignStyle = DesignStyle.CLASSIC
@@ -49,28 +52,46 @@ object PureThemeManager {
         synchronized(lock) {
             if (initialized) return
             if (!BalgramConfig.isInitialized()) return
-            BalgramConfig.addListener { key ->
-                when (key) {
-                    BalgramConfig.KEY_DESIGN_STYLE,
-                    BalgramConfig.KEY_PURE_THEME_MODE,
-                    BalgramConfig.KEY_ACCENT_COLOR -> rebuildCacheLocked()
+            initLocked()
+        }
+    }
+
+    private fun initLocked() {
+        BalgramConfig.addListener { key ->
+            when (key) {
+                BalgramConfig.KEY_DESIGN_STYLE,
+                BalgramConfig.KEY_PURE_THEME_MODE,
+                BalgramConfig.KEY_ACCENT_COLOR -> synchronized(lock) {
+                    updateConfigStateLocked()
+                    colorMapDirty = true
+                    colorMap = null
                 }
             }
-            rebuildCacheLocked()
-            initialized = true
         }
+        updateConfigStateLocked()
+        colorMapDirty = true
+        colorMap = null
+        initialized = true
     }
 
     @JvmStatic
     fun refreshCache() {
         if (!BalgramConfig.isInitialized()) return
         synchronized(lock) {
+            if (!initialized) {
+                initLocked()
+            } else {
+                updateConfigStateLocked()
+            }
             rebuildCacheLocked()
-            initialized = true
         }
     }
 
-    private fun rebuildCacheLocked() {
+    /**
+     * Updates theme mode/style/accent/palette purely from BalgramConfig without touching Theme.
+     * Safe to invoke before NativeLoader.initNativeLibs().
+     */
+    private fun updateConfigStateLocked() {
         val style = BalgramConfig.getDesignStyle()
         val mode = BalgramConfig.getPureThemeMode()
         val rawAccent = BalgramConfig.getAccentColorOverride()
@@ -82,6 +103,12 @@ object PureThemeManager {
 
         val palette = PureThemePalette.resolve(mode, style, accentOverride)
         currentPalette = palette
+        active = palette != null || accentOverride != 0
+    }
+
+    private fun rebuildCacheLocked() {
+        val palette = currentPalette
+        val accentOverride = cachedAccent
 
         val map = SparseIntArray(192)
         if (palette != null) {
@@ -94,6 +121,7 @@ object PureThemeManager {
             active = false
         }
         colorMap = map
+        colorMapDirty = false
     }
 
     @JvmStatic
@@ -122,9 +150,20 @@ object PureThemeManager {
             init()
         }
         if (!active) return originalColor
-        val map = colorMap
-        val idx = map.indexOfKey(key)
-        return if (idx >= 0) map.valueAt(idx) else originalColor
+        val dirty = colorMapDirty
+        var map = colorMap
+        if (dirty || map == null) {
+            synchronized(lock) {
+                if (!active) return originalColor
+                if (colorMapDirty || colorMap == null) {
+                    rebuildCacheLocked()
+                }
+                map = colorMap
+            }
+        }
+        val resolved = map ?: return originalColor
+        val idx = resolved.indexOfKey(key)
+        return if (idx >= 0) resolved.valueAt(idx) else originalColor
     }
 
     @JvmStatic

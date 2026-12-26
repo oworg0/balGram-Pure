@@ -199,6 +199,13 @@ public class ApplicationLoader extends Application {
         applicationInited = true;
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
+        com.balgram.pure.data.ayu.AyuMessageManager.init(applicationContext);
+        com.balgram.pure.data.pins.LocalPinsManager.init(applicationContext);
+        com.balgram.pure.data.gid.GidScamBaseManager.init(applicationContext);
+        com.balgram.pure.badges.BalgramBadgeManager.init(applicationContext);
+        com.balgram.pure.ui.theme.PureThemeManager.init();
+        com.balgram.pure.ui.fonts.PureFontManager.init(applicationContext);
+
         try {
             LocaleController.getInstance(); //TODO improve
         } catch (Exception e) {
@@ -251,6 +258,7 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
+        com.balgram.pure.analytics.BalgramAnalyticsManager.trackAppStartIfAllowed(applicationContext);
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
@@ -345,14 +353,7 @@ public class ApplicationLoader extends Application {
             com.balgram.pure.config.BalgramConfig.init(applicationContext);
             com.balgram.pure.crash.BalgramCrashHandler.install(applicationContext);
             com.balgram.pure.crash.BalgramCrashHandler.sendPendingCrashLogAsync(applicationContext);
-            com.balgram.pure.analytics.BalgramAnalyticsManager.trackAppStartIfAllowed(applicationContext);
             TgWsProxyManager.init(applicationContext);
-            com.balgram.pure.data.ayu.AyuMessageManager.init(applicationContext);
-            com.balgram.pure.data.pins.LocalPinsManager.init(applicationContext);
-            com.balgram.pure.data.gid.GidScamBaseManager.init(applicationContext);
-            com.balgram.pure.badges.BalgramBadgeManager.init(applicationContext);
-            com.balgram.pure.ui.theme.PureThemeManager.init();
-            com.balgram.pure.ui.fonts.PureFontManager.init(applicationContext);
         }
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);

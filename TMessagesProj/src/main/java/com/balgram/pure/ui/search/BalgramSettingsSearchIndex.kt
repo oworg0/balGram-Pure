@@ -24,6 +24,7 @@ import com.balgram.pure.ui.MessageMenuSettingsActivity
 import com.balgram.pure.ui.SpeechSettingsActivity
 import com.balgram.pure.ui.SwipeActionsSettingsActivity
 import com.balgram.pure.ui.TgWsProxySettingsActivity
+import com.balgram.pure.ui.community.BalgramCommunityHelper
 import com.balgram.pure.ui.fonts.FontsSettingsActivity
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.BaseFragment
@@ -46,7 +47,8 @@ object BalgramSettingsSearchIndex {
         val sectionEn: String,
         val iconRes: Int,
         val keywords: List<String>,
-        val fragmentFactory: () -> BaseFragment
+        val fragmentFactory: () -> BaseFragment,
+        val action: ((BaseFragment) -> Unit)? = null
     ) {
         val title: String get() = BalgramLocale.tr(titleRu, titleEn)
         val subtitle: String get() = BalgramLocale.tr(subtitleRu, subtitleEn)
@@ -268,10 +270,18 @@ object BalgramSettingsSearchIndex {
             ),
             SearchItem(
                 "badges", "Значки balGram Pure", "balGram Pure badges",
-                "Галерея, статус реестра и обновление значков", "Gallery, registry status & refresh",
-                "Основные и возможности", "General & features", R.drawable.ic_badge_gold,
+                "Галерея, статус реестра и обновление", "Gallery, registry status & refresh",
+                "О balGram Pure", "About balGram Pure", R.drawable.ic_badge_gold,
                 listOf("значки", "бейджи", "золото", "алмаз", "изумруд", "разработчик", "реестр", "badges", "gold", "diamond", "emerald", "developer", "registry"),
                 { BadgesSettingsActivity() }
+            ),
+            SearchItem(
+                "community", "Сообщество", "Community",
+                "Канал, чат, бот поддержки и GitHub", "Channel, chat, support bot & GitHub",
+                "О balGram Pure", "About balGram Pure", R.drawable.msg_groups,
+                listOf("сообщество", "канал", "чат", "обсуждение", "balgramoff", "balgrambot", "community", "channel", "chat", "github"),
+                { AboutBalgramActivity() },
+                action = { fragment -> BalgramCommunityHelper.openCommunity(fragment, fragment.currentAccount) }
             ),
             SearchItem(
                 "ai", "AI-ассистент", "AI assistant",

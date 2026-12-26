@@ -12,6 +12,7 @@ import com.balgram.pure.speech.BalgramSttSheetHelper
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.MessageObject
+import org.telegram.messenger.MessagesController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
@@ -46,6 +47,81 @@ object BalgramLocalPremium {
     @JvmStatic
     fun canUseLocalEmojiStatusAndPreview(): Boolean =
         isEnabled() && BalgramConfig.isLocalPremiumEmojiStatus()
+
+    @JvmStatic
+    fun canTranslateEntireChats(): Boolean =
+        isEnabled() && BalgramConfig.isLocalPremiumRemoveUiLimits()
+
+    @JvmStatic
+    fun getLocalNameColorId(): Int =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getLocalPremiumNameColorId() else -1
+
+    @JvmStatic
+    fun getLocalNameEmojiId(): Long =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getLocalPremiumNameEmojiId() else 0L
+
+    @JvmStatic
+    fun getLocalProfileColorId(): Int =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getLocalPremiumProfileColorId() else -1
+
+    @JvmStatic
+    fun getLocalProfileEmojiId(): Long =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getLocalPremiumProfileEmojiId() else 0L
+
+    @JvmStatic
+    fun hasAnyLocalColor(): Boolean =
+        getLocalNameColorId() >= 0 ||
+            getLocalNameEmojiId() != 0L ||
+            getLocalProfileColorId() >= 0 ||
+            getLocalProfileEmojiId() != 0L
+
+    @JvmStatic
+    fun hasLocalNameColorForUser(user: TLRPC.User?): Boolean {
+        if (!canUseLocalEmojiStatusAndPreview() || user == null) return false
+        if (!user.self && !UserObject.isUserSelf(user)) return false
+        return getLocalNameColorId() >= 0
+    }
+
+    @JvmStatic
+    fun hasLocalNameEmojiForUser(user: TLRPC.User?): Boolean {
+        if (!canUseLocalEmojiStatusAndPreview() || user == null) return false
+        if (!user.self && !UserObject.isUserSelf(user)) return false
+        return getLocalNameEmojiId() != 0L
+    }
+
+    @JvmStatic
+    fun hasLocalProfileColorForUser(user: TLRPC.User?): Boolean {
+        if (!canUseLocalEmojiStatusAndPreview() || user == null) return false
+        if (!user.self && !UserObject.isUserSelf(user)) return false
+        return getLocalProfileColorId() >= 0
+    }
+
+    @JvmStatic
+    fun hasLocalProfileEmojiForUser(user: TLRPC.User?): Boolean {
+        if (!canUseLocalEmojiStatusAndPreview() || user == null) return false
+        if (!user.self && !UserObject.isUserSelf(user)) return false
+        return getLocalProfileEmojiId() != 0L
+    }
+
+    @JvmStatic
+    fun saveLocalColors(
+        nameColorId: Int,
+        nameEmojiId: Long,
+        profileColorId: Int,
+        profileEmojiId: Long
+    ) {
+        if (!BalgramConfig.isInitialized()) return
+        BalgramConfig.setLocalPremiumNameColorId(nameColorId)
+        BalgramConfig.setLocalPremiumNameEmojiId(nameEmojiId)
+        BalgramConfig.setLocalPremiumProfileColorId(profileColorId)
+        BalgramConfig.setLocalPremiumProfileEmojiId(profileEmojiId)
+        notifyLocalUiChanged()
+    }
+
+    @JvmStatic
+    fun clearLocalColors() {
+        saveLocalColors(-1, 0L, -1, 0L)
+    }
 
     @JvmStatic
     fun shouldHidePromoBanners(): Boolean =
@@ -258,9 +334,11 @@ object BalgramLocalPremium {
                     .postNotificationName(NotificationCenter.premiumStatusChangedGlobal)
                 val account = UserConfig.selectedAccount
                 val nc = NotificationCenter.getInstance(account)
-                nc.postNotificationName(NotificationCenter.updateInterfaces, 0)
+                nc.postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS or MessagesController.UPDATE_MASK_NAME)
+                nc.postNotificationName(NotificationCenter.mainUserInfoChanged)
                 nc.postNotificationName(NotificationCenter.dialogsNeedReload)
                 nc.postNotificationName(NotificationCenter.updateTranscriptionLock)
+                nc.postNotificationName(NotificationCenter.updateSearchSettings)
             } catch (_: Throwable) {
             }
         }
