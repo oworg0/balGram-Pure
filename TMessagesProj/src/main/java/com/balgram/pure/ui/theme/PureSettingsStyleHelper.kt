@@ -225,7 +225,7 @@ object PureSettingsStyleHelper {
             titleView.typeface = AndroidUtilities.bold()
             subtitleView.maxLines = 1
             subtitleView.ellipsize = android.text.TextUtils.TruncateAt.END
-            if (isUnifiedSettingsActive() || PureUiStyleHelper.isOldClassic()) {
+            if (isUnifiedSettingsActive() || PureUiStyleHelper.isOldClassic() || PureThemeManager.isOverrideActive()) {
                 titleView.setTextColor(PureThemeManager.getEffectiveAccentColor())
             } else {
                 titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider))

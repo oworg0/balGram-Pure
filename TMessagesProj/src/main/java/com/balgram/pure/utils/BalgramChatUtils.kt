@@ -1,15 +1,33 @@
 package com.balgram.pure.utils
 
 import android.content.Context
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ChatObject
+import org.telegram.messenger.DialogObject
 import org.telegram.messenger.MessagesController
+import org.telegram.messenger.R
+import org.telegram.messenger.UserConfig
+import org.telegram.messenger.UserObject
 import org.telegram.messenger.support.LongSparseIntArray
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Cells.CheckBoxCell
 import org.telegram.ui.ChatActivity
+import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.Components.RadialProgressView
+import org.telegram.ui.Components.TableView
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Core Stage 4 utility helpers for balGram Pure.
@@ -213,42 +231,57 @@ object BalgramChatUtils {
         val mode = BalgramConfig.getShowIdAndDcMode()
         if (mode == BalgramConfig.ID_DC_OFF) return null
 
-        val isBotApi = mode == BalgramConfig.ID_DC_BOT_API
-        val displayId: Long
-        val dcId: Int
-
-        if (userId != 0L) {
-            displayId = userId
-            dcId = user?.photo?.dc_id ?: 0
+        return if (userId != 0L) {
+            userId.toString()
         } else if (chatId != 0L) {
-            displayId = if (isBotApi) {
-                if (chat != null && (chat.broadcast || chat.megagroup)) {
-                    -1000000000000L - chatId
-                } else {
-                    -chatId
-                }
+            val absId = kotlin.math.abs(chatId)
+            if (chat == null || chat.broadcast || chat.megagroup) {
+                (-1000000000000L - absId).toString()
             } else {
-                chatId
+                (-absId).toString()
             }
-            dcId = chat?.photo?.dc_id ?: 0
         } else {
-            return null
-        }
-
-        return if (dcId > 0) {
-            "$displayId  •  DC $dcId"
-        } else {
-            displayId.toString()
+            null
         }
     }
 
     @JvmStatic
-    fun getIdDcLabel(): String {
-        return when (BalgramConfig.getShowIdAndDcMode()) {
-            BalgramConfig.ID_DC_BOT_API -> BalgramLocale.tr("ID и DC (Bot API)", "ID & DC (Bot API)")
-            else -> BalgramLocale.tr("ID и DC", "ID & DC")
+    fun getIdDcSubtitle(
+        userId: Long,
+        chatId: Long,
+        user: TLRPC.User?,
+        chat: TLRPC.Chat?
+    ): String {
+        val dcId = when {
+            userId != 0L -> {
+                val photoDc = user?.photo?.dc_id ?: 0
+                if (photoDc > 0) {
+                    photoDc
+                } else if (user != null && (user.self || org.telegram.messenger.UserObject.isUserSelf(user))) {
+                    try {
+                        org.telegram.tgnet.ConnectionsManager.getInstance(org.telegram.messenger.UserConfig.selectedAccount).currentDatacenterId
+                    } catch (_: Throwable) {
+                        0
+                    }
+                } else {
+                    0
+                }
+            }
+            chatId != 0L -> chat?.photo?.dc_id ?: 0
+            else -> 0
+        }
+        return when (dcId) {
+            1 -> "DC1, Miami, US"
+            2 -> "DC2, Amsterdam, NL"
+            3 -> "DC3, Miami, US"
+            4 -> "DC4, Amsterdam, NL"
+            5 -> "DC5, Singapore, SG"
+            else -> if (dcId > 0) "DC$dcId" else "ID"
         }
     }
+
+    @JvmStatic
+    fun getIdDcLabel(): String = "ID"
 
     // --- Quick tweaks: Disable number rounding ---
 
@@ -336,5 +369,365 @@ object BalgramChatUtils {
                 }
             }
         }
+    }
+
+    // --- Gift ID display row ---
+
+    @JvmStatic
+    fun addGiftIdRowIfEnabled(tableView: TableView?, giftId: Long, num: Int) {
+        if (tableView == null || giftId == 0L || !BalgramConfig.isInitialized() || !BalgramConfig.isShowGiftId()) {
+            return
+        }
+        val value = if (num > 0) {
+            "#$num  ·  ID: $giftId"
+        } else {
+            giftId.toString()
+        }
+        val title = BalgramLocale.tr("Gift ID", "Gift ID")
+        val row = tableView.addRow(title, value)
+        row.setOnClickListener {
+            try {
+                AndroidUtilities.addToClipboard(giftId.toString())
+                Toast.makeText(
+                    tableView.context,
+                    BalgramLocale.tr("ID подарка скопирован", "Gift ID copied"),
+                    Toast.LENGTH_SHORT
+                ).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    // --- Bulk delete all own messages in chat/group/supergroup ---
+
+    private const val DELETE_SEARCH_PAGE_SIZE = 100
+    private const val DELETE_BATCH_SIZE = 80
+    private const val DELETE_BATCH_DELAY_MS = 400L
+
+    @JvmStatic
+    fun canDeleteAllMyMessages(
+        currentAccount: Int,
+        dialogId: Long,
+        currentChat: TLRPC.Chat?,
+        currentUser: TLRPC.User?,
+        isEncrypted: Boolean
+    ): Boolean {
+        if (dialogId == 0L || isEncrypted) return false
+        if (currentUser != null) {
+            if (UserObject.isUserSelf(currentUser) ||
+                UserObject.isReplyUser(currentUser) ||
+                UserObject.isDeleted(currentUser) ||
+                currentUser.id == 777000L ||
+                currentUser.id == 42777L ||
+                currentUser.id == 333000L
+            ) {
+                return false
+            }
+            return true
+        }
+        if (currentChat != null) {
+            if (ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+                return false
+            }
+            return !ChatObject.isLeftFromChat(currentChat) &&
+                !ChatObject.isKickedFromChat(currentChat) &&
+                !ChatObject.isNotInChat(currentChat)
+        }
+        return false
+    }
+
+    private fun parseFloodWaitSeconds(error: TLRPC.TL_error?): Int {
+        val text = error?.text ?: return 0
+        if (!text.startsWith("FLOOD_WAIT_")) return 0
+        return text.removePrefix("FLOOD_WAIT_").toIntOrNull()?.coerceAtLeast(1) ?: 0
+    }
+
+    @JvmStatic
+    fun confirmAndDeleteAllMyMessages(
+        fragment: ChatActivity,
+        currentAccount: Int,
+        dialogId: Long,
+        currentChat: TLRPC.Chat?,
+        currentUser: TLRPC.User?
+    ) {
+        val ctx = fragment.parentActivity ?: fragment.context ?: return
+        val isPrivatePm = currentChat == null && currentUser != null && !currentUser.bot
+        val revokeBoxRef = arrayOfNulls<CheckBoxCell>(1)
+
+        val builder = AlertDialog.Builder(ctx)
+        builder.setTitle(BalgramLocale.tr("Удалить все мои сообщения?", "Delete all my messages?"))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val msgView = TextView(ctx).apply {
+            text = if (currentChat != null) {
+                BalgramLocale.tr(
+                    "Все ваши сообщения в этом чате будут найдены и удалены. Это действие необратимо.",
+                    "All of your messages in this chat will be found and deleted. This action cannot be undone."
+                )
+            } else {
+                BalgramLocale.tr(
+                    "Все ваши сообщения в этой переписке будут найдены и удалены. Это действие необратимо.",
+                    "All of your messages in this conversation will be found and deleted. This action cannot be undone."
+                )
+            }
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            setPadding(AndroidUtilities.dp(24f), AndroidUtilities.dp(6f), AndroidUtilities.dp(24f), AndroidUtilities.dp(if (isPrivatePm) 8f else 12f))
+        }
+        container.addView(msgView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+
+        if (isPrivatePm) {
+            val cb = CheckBoxCell(ctx, 1).apply {
+                background = Theme.getSelectorDrawable(false)
+                setText(
+                    BalgramLocale.tr("Удалить также для собеседника", "Also delete for the other user"),
+                    "",
+                    true,
+                    false
+                )
+                setPadding(AndroidUtilities.dp(12f), 0, AndroidUtilities.dp(12f), 0)
+                setOnClickListener {
+                    setChecked(!isChecked, true)
+                }
+            }
+            revokeBoxRef[0] = cb
+            container.addView(cb, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.START))
+        }
+
+        builder.setView(container)
+        builder.setPositiveButton(BalgramLocale.tr("Удалить", "Delete")) { _, _ ->
+            val revokeForAll = if (isPrivatePm) (revokeBoxRef[0]?.isChecked ?: true) else false
+            startDeleteAllMyMessages(fragment, ctx, currentAccount, dialogId, currentChat, revokeForAll)
+        }
+        builder.setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+        val dialog = builder.create()
+        fragment.showDialog(dialog)
+        val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        if (positiveBtn is TextView) {
+            positiveBtn.setTextColor(Theme.getColor(Theme.key_text_RedBold))
+        }
+    }
+
+    private fun startDeleteAllMyMessages(
+        fragment: ChatActivity,
+        ctx: Context,
+        currentAccount: Int,
+        dialogId: Long,
+        currentChat: TLRPC.Chat?,
+        revokeForAll: Boolean
+    ) {
+        val controller = MessagesController.getInstance(currentAccount)
+        val connections = ConnectionsManager.getInstance(currentAccount)
+        val selfId = UserConfig.getInstance(currentAccount).getClientUserId()
+        val inputPeer = controller.getInputPeer(dialogId) ?: return
+        val selfInputPeer = controller.getInputPeer(selfId) ?: return
+        val isMegagroupOrChannel = currentChat != null && ChatObject.isChannel(currentChat)
+
+        val cancelled = AtomicBoolean(false)
+        val deletedTotal = AtomicInteger(0)
+        val pendingRequestId = AtomicInteger(0)
+
+        val progressRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(AndroidUtilities.dp(24f), AndroidUtilities.dp(10f), AndroidUtilities.dp(24f), AndroidUtilities.dp(14f))
+        }
+        val spinner = RadialProgressView(ctx).apply {
+            setSize(AndroidUtilities.dp(28f))
+            setProgressColor(Theme.getColor(Theme.key_dialog_inlineProgress))
+        }
+        progressRow.addView(spinner, LayoutHelper.createLinear(32, 32, Gravity.CENTER_VERTICAL, 0, 0, 14, 0))
+        val progressTextView = TextView(ctx).apply {
+            text = BalgramLocale.trFmt("Удалено: %d…", "Deleted: %d…", 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        }
+        progressRow.addView(progressTextView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL))
+
+        val progressDialog = AlertDialog.Builder(ctx)
+            .setTitle(BalgramLocale.tr("Удаление сообщений", "Deleting messages"))
+            .setView(progressRow)
+            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel")) { _, _ ->
+                cancelled.set(true)
+                val reqId = pendingRequestId.getAndSet(0)
+                if (reqId != 0) connections.cancelRequest(reqId, true)
+            }
+            .create().apply {
+                setCancelable(true)
+                setCanceledOnTouchOutside(false)
+                setOnCancelListener {
+                    cancelled.set(true)
+                    val reqId = pendingRequestId.getAndSet(0)
+                    if (reqId != 0) connections.cancelRequest(reqId, true)
+                }
+            }
+        progressDialog.show()
+
+        fun finishFlow(wasCancelled: Boolean, errorMsg: String? = null) {
+            AndroidUtilities.runOnUIThread {
+                try {
+                    if (progressDialog.isShowing) progressDialog.dismiss()
+                } catch (_: Throwable) {
+                }
+                val total = deletedTotal.get()
+                val text = when {
+                    errorMsg != null -> errorMsg
+                    wasCancelled -> BalgramLocale.trFmt("Отменено. Удалено: %d", "Cancelled. Deleted: %d", total)
+                    total == 0 -> BalgramLocale.tr("Ваших сообщений не найдено", "No messages from you found")
+                    else -> BalgramLocale.trFmt("Удалено сообщений: %d", "Deleted messages: %d", total)
+                }
+                try {
+                    BulletinFactory.of(fragment).createSimpleBulletin(R.raw.ic_delete, text).show()
+                } catch (_: Throwable) {
+                    Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        fun updateProgressText(text: String) {
+            AndroidUtilities.runOnUIThread {
+                if (!cancelled.get() && progressDialog.isShowing) {
+                    progressTextView.text = text
+                }
+            }
+        }
+
+        lateinit var fetchNextPage: (Int) -> Unit
+
+        fun deleteBatches(ids: ArrayList<Int>, index: Int, nextOffsetId: Int, hasMore: Boolean) {
+            if (cancelled.get()) {
+                finishFlow(true)
+                return
+            }
+            if (index >= ids.size) {
+                if (hasMore && nextOffsetId > 0) {
+                    AndroidUtilities.runOnUIThread({
+                        if (!cancelled.get()) fetchNextPage(nextOffsetId) else finishFlow(true)
+                    }, DELETE_BATCH_DELAY_MS)
+                } else {
+                    finishFlow(false)
+                }
+                return
+            }
+            val end = (index + DELETE_BATCH_SIZE).coerceAtMost(ids.size)
+            val batch = ArrayList<Int>(ids.subList(index, end))
+            val req: org.telegram.tgnet.TLObject = if (isMegagroupOrChannel) {
+                TLRPC.TL_channels_deleteMessages().apply {
+                    channel = controller.getInputChannel(currentChat!!.id)
+                    id = batch
+                }
+            } else {
+                TLRPC.TL_messages_deleteMessages().apply {
+                    revoke = revokeForAll
+                    flags = if (revokeForAll) 1 else 0
+                    id = batch
+                }
+            }
+            val reqId = connections.sendRequest(req) { _, err ->
+                pendingRequestId.set(0)
+                if (cancelled.get()) {
+                    finishFlow(true)
+                    return@sendRequest
+                }
+                val floodSec = parseFloodWaitSeconds(err)
+                if (floodSec > 0) {
+                    updateProgressText(
+                        BalgramLocale.trFmt(
+                            "Лимит запросов. Пауза %d сек. (удалено: %d)",
+                            "Rate limited. Waiting %ds (deleted: %d)",
+                            floodSec,
+                            deletedTotal.get()
+                        )
+                    )
+                    AndroidUtilities.runOnUIThread({
+                        deleteBatches(ids, index, nextOffsetId, hasMore)
+                    }, (floodSec + 1L) * 1000L)
+                    return@sendRequest
+                }
+                if (err == null) {
+                    val nowTotal = deletedTotal.addAndGet(batch.size)
+                    updateProgressText(BalgramLocale.trFmt("Удалено: %d…", "Deleted: %d…", nowTotal))
+                }
+                AndroidUtilities.runOnUIThread({
+                    deleteBatches(ids, end, nextOffsetId, hasMore)
+                }, DELETE_BATCH_DELAY_MS)
+            }
+            pendingRequestId.set(reqId)
+        }
+
+        fetchNextPage = { offsetId ->
+            if (cancelled.get()) {
+                finishFlow(true)
+            } else {
+                val searchReq = TLRPC.TL_messages_search().apply {
+                    peer = inputPeer
+                    from_id = selfInputPeer
+                    flags = flags or 1
+                    q = ""
+                    filter = TLRPC.TL_inputMessagesFilterEmpty()
+                    offset_id = offsetId
+                    limit = DELETE_SEARCH_PAGE_SIZE
+                }
+                val reqId = connections.sendRequest(searchReq) { response, err ->
+                    pendingRequestId.set(0)
+                    if (cancelled.get()) {
+                        finishFlow(true)
+                        return@sendRequest
+                    }
+                    val floodSec = parseFloodWaitSeconds(err)
+                    if (floodSec > 0) {
+                        updateProgressText(
+                            BalgramLocale.trFmt(
+                                "Лимит запросов. Пауза %d сек. (удалено: %d)",
+                                "Rate limited. Waiting %ds (deleted: %d)",
+                                floodSec,
+                                deletedTotal.get()
+                            )
+                        )
+                        AndroidUtilities.runOnUIThread({
+                            if (!cancelled.get()) fetchNextPage(offsetId) else finishFlow(true)
+                        }, (floodSec + 1L) * 1000L)
+                        return@sendRequest
+                    }
+                    if (err != null) {
+                        finishFlow(false, BalgramLocale.trFmt("Ошибка поиска: %s", "Search error: %s", err.text ?: "unknown"))
+                        return@sendRequest
+                    }
+                    val msgs = (response as? TLRPC.messages_Messages)?.messages
+                    if (msgs.isNullOrEmpty()) {
+                        finishFlow(false)
+                        return@sendRequest
+                    }
+                    val toDelete = ArrayList<Int>(msgs.size)
+                    var minId = Int.MAX_VALUE
+                    for (m in msgs) {
+                        if (m.id in 1 until minId) {
+                            minId = m.id
+                        }
+                        if (m.id > 0 && (m.out || DialogObject.getPeerDialogId(m.from_id) == selfId)) {
+                            toDelete.add(m.id)
+                        }
+                    }
+                    val validMinId = if (minId == Int.MAX_VALUE) 0 else minId
+                    val hasMore = msgs.size >= DELETE_SEARCH_PAGE_SIZE && validMinId > 0 && (offsetId == 0 || validMinId < offsetId)
+                    if (toDelete.isEmpty()) {
+                        if (hasMore) {
+                            AndroidUtilities.runOnUIThread({
+                                if (!cancelled.get()) fetchNextPage(validMinId) else finishFlow(true)
+                            }, DELETE_BATCH_DELAY_MS)
+                        } else {
+                            finishFlow(false)
+                        }
+                    } else {
+                        deleteBatches(toDelete, 0, validMinId, hasMore)
+                    }
+                }
+                pendingRequestId.set(reqId)
+            }
+        }
+
+        fetchNextPage(0)
     }
 }

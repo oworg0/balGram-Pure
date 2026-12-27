@@ -251,6 +251,7 @@ class PureNicknameBadgeDrawable(
             if (nameTextView == null || !BalgramConfig.isMinimalBadgesEnabled()) return false
             val type = resolveForEntity(user, chat, false)
             if (type != null) {
+                nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
                 nameTextView.setRightDrawable2(create(type, sizeDp = 15f))
                 return true
             }
@@ -282,6 +283,7 @@ class PureNicknameBadgeDrawable(
                 else -> null
             }
             if (type != null) {
+                titleView.setDrawablePadding(AndroidUtilities.dp(3.5f))
                 titleView.setRightDrawable2(create(type, sizeDp = 15.5f))
                 return true
             }
@@ -304,6 +306,7 @@ class PureNicknameBadgeDrawable(
             if (nameTextView == null || !BalgramConfig.isMinimalBadgesEnabled()) return false
             val type = resolveForEntity(user, chat, false)
             if (type != null) {
+                nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
                 nameTextView.setRightDrawable2(create(type, sizeDp = 16.5f))
                 return true
             }

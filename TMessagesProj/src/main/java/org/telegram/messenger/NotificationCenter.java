@@ -672,10 +672,16 @@ public class NotificationCenter {
         return id == updateInterfaces;
     }
 
+    private static Thread getMainThread() {
+        return ApplicationLoader.applicationHandler != null
+            ? ApplicationLoader.applicationHandler.getLooper().getThread()
+            : android.os.Looper.getMainLooper().getThread();
+    }
+
     @UiThread
     public void postNotificationNameInternal(int id, boolean allowDuringAnimation, Object... args) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (Thread.currentThread() != getMainThread()) {
                 throw new RuntimeException("postNotificationName allowed only from MAIN thread");
             }
         }
@@ -920,7 +926,7 @@ public class NotificationCenter {
 
     private void addObserverInternal(NotificationCenterDelegate observer, int id) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (Thread.currentThread() != getMainThread()) {
                 throw new RuntimeException("addObserver allowed only from MAIN thread");
             }
         }
@@ -964,7 +970,7 @@ public class NotificationCenter {
 
     private void removeObserverInternal(NotificationCenterDelegate observer, int id) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (Thread.currentThread() != getMainThread()) {
                 throw new RuntimeException("removeObserver allowed only from MAIN thread");
             }
         }
@@ -1009,7 +1015,7 @@ public class NotificationCenter {
 
     public void addPostponeNotificationsCallback(PostponeNotificationCallback callback) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (Thread.currentThread() != getMainThread()) {
                 throw new RuntimeException("PostponeNotificationsCallback allowed only from MAIN thread");
             }
         }
@@ -1020,7 +1026,7 @@ public class NotificationCenter {
 
     public void removePostponeNotificationsCallback(PostponeNotificationCallback callback) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (Thread.currentThread() != getMainThread()) {
                 throw new RuntimeException("removePostponeNotificationsCallback allowed only from MAIN thread");
             }
         }

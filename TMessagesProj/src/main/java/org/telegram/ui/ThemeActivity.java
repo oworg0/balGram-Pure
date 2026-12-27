@@ -768,11 +768,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             backgroundRow = rowCount++;
             changeUserColor = rowCount++;
             newThemeInfoRow = hideBanners ? -1 : rowCount++;
-            if (!hideDups) {
-                themeHeaderRow = rowCount++;
-                themeListRow2 = rowCount++;
-                themeInfoRow = hideBanners ? -1 : rowCount++;
-            }
+            themeHeaderRow = rowCount++;
+            themeListRow2 = rowCount++;
+            themeInfoRow = hideBanners ? -1 : rowCount++;
 
             bubbleRadiusHeaderRow = rowCount++;
             bubbleRadiusRow = rowCount++;
@@ -792,9 +790,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             swipeGestureRow = rowCount++;
             swipeGestureInfoRow = hideBanners ? -1 : rowCount++;
 
-            if (!hideDups) {
-                nightThemeRow = rowCount++;
-            }
+            nightThemeRow = rowCount++;
             browserRow = rowCount++;
             liteModeRow = rowCount++;
             stickersRow = rowCount++;
@@ -1190,11 +1186,18 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     }
 
                     boolean toDark;
-                    if (toDark = dayThemeName.equals(themeInfo.getKey())) {
+                    if (com.balgram.pure.ui.theme.PureThemeManager.isEmeraldThemeName(themeInfo.name)
+                            || com.balgram.pure.config.BalgramConfig.getPureThemeMode() == com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
+                        toDark = !Theme.isCurrentThemeDark();
+                        themeInfo = Theme.getTheme(toDark
+                                ? com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_DARK_NAME
+                                : com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_LIGHT_NAME);
+                    } else if (toDark = dayThemeName.equals(themeInfo.getKey())) {
                         themeInfo = Theme.getTheme(nightThemeName);
                     } else {
                         themeInfo = Theme.getTheme(dayThemeName);
                     }
+                    com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
 
                     int[] pos = new int[2];
                     menuItem.getIconView().getLocationInWindow(pos);

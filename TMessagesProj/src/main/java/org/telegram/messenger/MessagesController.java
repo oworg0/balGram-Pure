@@ -8672,6 +8672,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 lastStatusUpdateTime = System.currentTimeMillis();
                                 offlineSent = false;
                                 statusSettingState = 0;
+                                com.balgram.pure.data.ayu.AyuGhostManager.recordRealStatusSent(currentAccount, false);
                             } else {
                                 if (lastStatusUpdateTime != 0) {
                                     lastStatusUpdateTime += 5000;
@@ -8691,6 +8692,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (error == null) {
                         offlineSent = true;
+                        com.balgram.pure.data.ayu.AyuGhostManager.recordRealStatusSent(currentAccount, true);
                     } else {
                         if (lastStatusUpdateTime != 0) {
                             lastStatusUpdateTime += 5000;
@@ -20227,6 +20229,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         getNotificationCenter().postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messages, scheduled, mode);
+        com.balgram.pure.business.BalgramBusinessManager.onNewMessages(currentAccount, dialogId, messages, scheduled, mode);
 
         if (lastMessage == null || scheduled) {
             return false;
@@ -22151,7 +22154,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         public static boolean hasRecommendations(int currentAccount, long dialogId) {
-            if (com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarChannels()) return false;
+            if (dialogId > 0 ? com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarBots() : com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarChannels()) return false;
             return hasRecommendations(MessagesController.getInstance(currentAccount).getChannelRecommendations(dialogId));
         }
     }
@@ -22165,7 +22168,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public ChannelRecommendations getChannelRecommendations(long dialogId) {
-        if (com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarChannels()) {
+        if (dialogId > 0 ? com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarBots() : com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarChannels()) {
             return null;
         }
         if (cachedChannelRecommendations == null) {

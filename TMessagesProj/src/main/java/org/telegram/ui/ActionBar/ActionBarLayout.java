@@ -1429,7 +1429,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 lastFragment.onResume();
                 lastFragment.onBecomeFullyVisible();
                 lastFragment.prepareFragmentToSlide(false, false);
-                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(lastFragment.fragmentView);
+                if (fragmentsStack.size() == 1) {
+                    com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(lastFragment.fragmentView);
+                } else {
+                    com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(lastFragment.fragmentView);
+                }
             }
 
             layoutToIgnore = containerView;
@@ -2451,7 +2455,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         ImageLoader.getInstance().onFragmentStackChanged();
         checkBlackScreen(action);
         if (!fragmentsStack.isEmpty()) {
-            com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentsStack.get(fragmentsStack.size() - 1).fragmentView);
+            final View topView = fragmentsStack.get(fragmentsStack.size() - 1).fragmentView;
+            if (fragmentsStack.size() == 1) {
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(topView);
+            } else {
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(topView);
+            }
         }
     }
 
@@ -2594,7 +2603,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         onFragmentStackChanged("closeLastFragmentInternalRemoveOld");
         if (!fragmentsStack.isEmpty()) {
-            com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentsStack.get(fragmentsStack.size() - 1).fragmentView);
+            final View topView = fragmentsStack.get(fragmentsStack.size() - 1).fragmentView;
+            if (fragmentsStack.size() == 1) {
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(topView);
+            } else {
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(topView);
+            }
         }
     }
 
@@ -2791,6 +2805,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     currentFragment.onTransitionAnimationEnd(false, true);
                     previousFragmentFinal.onTransitionAnimationEnd(true, true);
                     previousFragmentFinal.onBecomeFullyVisible();
+                    if (fragmentsStack.size() == 1) {
+                        com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(previousFragmentFinal.fragmentView);
+                    }
                 };
                 AnimatorSet animation = null;
                 if (!inPreviewMode && !transitionAnimationPreviewMode) {
@@ -2824,6 +2841,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 currentFragment.onTransitionAnimationEnd(false, true);
                 previousFragment.onTransitionAnimationEnd(true, true);
                 previousFragment.onBecomeFullyVisible();
+                if (fragmentsStack.size() == 1) {
+                    com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(previousFragment.fragmentView);
+                }
             }
         } else {
             if (useAlphaAnimations && !forceNoAnimation) {

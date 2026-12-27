@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
@@ -52,6 +53,12 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             val id: String,
             val title: String,
             val checked: Boolean,
+            val isFirst: Boolean,
+            val isLast: Boolean
+        ) : ListItem()
+        data class ChoiceRow(
+            val placement: BalgramConfig.PillStackPlacement,
+            val selected: Boolean,
             val isFirst: Boolean,
             val isLast: Boolean
         ) : ListItem()
@@ -246,7 +253,43 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
                 title = BalgramLocale.tr("Бесконечная прокрутка", "Infinite loop"),
                 checked = PillStackManager.isInfiniteLoop(),
                 isFirst = false,
+                isLast = false
+            )
+        )
+        items.add(
+            ListItem.ToggleRow(
+                id = "vertical",
+                title = BalgramLocale.tr("Вертикальное перелистывание (↑↓)", "Vertical scrolling (↑↓)"),
+                checked = PillStackManager.isVerticalScroll(),
+                isFirst = false,
                 isLast = true
+            )
+        )
+
+        val currentPlacement = PillStackManager.getPlacement()
+        items.add(ListItem.SectionHeader(BalgramLocale.tr("Расположение", "Placement"), topDp = 18f))
+        items.add(
+            ListItem.ChoiceRow(
+                placement = BalgramConfig.PillStackPlacement.SEARCH_BAR,
+                selected = currentPlacement == BalgramConfig.PillStackPlacement.SEARCH_BAR,
+                isFirst = true,
+                isLast = false
+            )
+        )
+        items.add(
+            ListItem.ChoiceRow(
+                placement = BalgramConfig.PillStackPlacement.HEADER,
+                selected = currentPlacement == BalgramConfig.PillStackPlacement.HEADER,
+                isFirst = false,
+                isLast = true
+            )
+        )
+        items.add(
+            ListItem.Hint(
+                BalgramLocale.tr(
+                    "Если строка поиска скрыта, панель автоматически переносится в заголовок справа.",
+                    "When the search bar is hidden, the panel automatically moves to the right side of the header."
+                )
             )
         )
 
@@ -509,6 +552,7 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
         private val TYPE_ADD = 2
         private val TYPE_HINT = 3
         private val TYPE_WIDGET = 4
+        private val TYPE_CHOICE = 5
 
         override fun getItemCount(): Int = items.size
 
@@ -518,6 +562,7 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             is ListItem.AddButton -> TYPE_ADD
             is ListItem.Hint -> TYPE_HINT
             is ListItem.WidgetRow -> TYPE_WIDGET
+            is ListItem.ChoiceRow -> TYPE_CHOICE
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -619,14 +664,35 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
                     row.setOnClickListener {
                         currentChecked = !currentChecked
                         sw.setChecked(currentChecked, true)
-                        if (item.id == "enabled") {
-                            PillStackManager.setEnabled(currentChecked)
-                        } else {
-                            PillStackManager.setInfiniteLoop(currentChecked)
+                        when (item.id) {
+                            "enabled" -> PillStackManager.setEnabled(currentChecked)
+                            "loop" -> PillStackManager.setInfiniteLoop(currentChecked)
+                            "vertical" -> PillStackManager.setVerticalScroll(currentChecked)
                         }
                     }
                     wrap.addView(row)
                     if (!item.isLast) wrap.addView(BalgramSettingsUi.createDivider(ctx, 16f))
+                }
+                is ListItem.ChoiceRow -> {
+                    val wrap = holder.itemView as LinearLayout
+                    wrap.removeAllViews()
+                    (wrap.layoutParams as RecyclerView.LayoutParams).setMargins(margin, 0, margin, 0)
+                    wrap.background = makeCardCornerBg(item.isFirst, item.isLast)
+                    wrap.clipToOutline = !BalgramSettingsUi.isOldClassic()
+
+                    val row = BalgramSettingsUi.createRadioRow(
+                        context = ctx,
+                        title = item.placement.title,
+                        subtitle = null,
+                        selected = item.selected,
+                        showDivider = !item.isLast
+                    ) {
+                        if (PillStackManager.getPlacement() != item.placement) {
+                            PillStackManager.setPlacement(item.placement)
+                            rebuildItems()
+                        }
+                    }
+                    wrap.addView(row)
                 }
                 is ListItem.AddButton -> {
                     val wrap = holder.itemView as LinearLayout

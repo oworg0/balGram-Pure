@@ -382,31 +382,66 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     public ButtonBounce bounce = new ButtonBounce(this);
+    private float downX;
+    private float downY;
+    private boolean pressed;
+    private boolean longPressTriggered;
     private Runnable onLongClick = () -> {
+        if (!pressed) {
+            return;
+        }
         pressed = false;
+        longPressTriggered = true;
         bounce.setPressed(false);
+        try {
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        } catch (Exception ignored) {
+        }
         if (canSearch()) {
             openSearch();
         }
     };
 
-    private boolean pressed;
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
-        if (ev.getAction() == MotionEvent.ACTION_DOWN && canSearch()) {
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && canSearch()) {
             pressed = true;
+            longPressTriggered = false;
+            downX = ev.getX();
+            downY = ev.getY();
             bounce.setPressed(true);
             AndroidUtilities.cancelRunOnUIThread(this.onLongClick);
             AndroidUtilities.runOnUIThread(this.onLongClick, ViewConfiguration.getLongPressTimeout());
             return true;
-        } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (pressed) {
+                final float slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (Math.abs(ev.getX() - downX) > slop || Math.abs(ev.getY() - downY) > slop) {
+                    AndroidUtilities.cancelRunOnUIThread(this.onLongClick);
+                    pressed = false;
+                    bounce.setPressed(false);
+                }
+                return true;
+            }
+            if (longPressTriggered) {
+                return true;
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            AndroidUtilities.cancelRunOnUIThread(this.onLongClick);
+            if (longPressTriggered) {
+                longPressTriggered = false;
+                pressed = false;
+                bounce.setPressed(false);
+                return true;
+            }
             if (pressed) {
                 bounce.setPressed(false);
                 pressed = false;
-                if (isClickable() && ev.getAction() == MotionEvent.ACTION_UP) {
+                if (isClickable() && action == MotionEvent.ACTION_UP) {
                     openProfile(false);
                 }
-                AndroidUtilities.cancelRunOnUIThread(this.onLongClick);
+                return true;
             }
         }
         return super.onTouchEvent(ev);
@@ -1570,6 +1605,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        AndroidUtilities.cancelRunOnUIThread(this.onLongClick);
+        pressed = false;
+        longPressTriggered = false;
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);

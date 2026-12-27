@@ -1029,7 +1029,9 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
 
         QrGlassButton(Drawable blur) {
             this.blur = blur;
-            blur.setCallback(this);
+            if (blur != null) {
+                blur.setCallback(this);
+            }
         }
 
         @Override

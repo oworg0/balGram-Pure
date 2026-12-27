@@ -1832,10 +1832,12 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
                     currentValue = defaultLimit;
                 }
                 if (type == TYPE_ACCOUNTS) {
-                    if (currentValue > defaultLimit) {
+                    if (currentValue > defaultLimit && premiumLimit > defaultLimit) {
                         position = (float) (currentValue - defaultLimit) / (float) (premiumLimit - defaultLimit);
+                    } else if (premiumLimit <= defaultLimit) {
+                        position = 1f;
                     }
-                } else {
+                } else if (premiumLimit > 0) {
                     position = currentValue / (float) premiumLimit;
                 }
             }
@@ -2473,8 +2475,8 @@ public class LimitReachedBottomSheet extends BottomSheetWithRecyclerListView imp
             limitParams.descriptionStrPremium = LocaleController.formatString("LimitReachedFileSizePremium", R.string.LimitReachedFileSizePremium, "4 GB");
             limitParams.descriptionStrLocked = LocaleController.formatString("LimitReachedFileSizeLocked", R.string.LimitReachedFileSizeLocked, "2 GB");
         } else if (type == TYPE_ACCOUNTS) {
-            limitParams.defaultLimit = 3;
-            limitParams.premiumLimit = 4;
+            limitParams.defaultLimit = UserConfig.MAX_ACCOUNT_DEFAULT_COUNT;
+            limitParams.premiumLimit = UserConfig.MAX_ACCOUNT_COUNT;
             limitParams.icon = R.drawable.msg_limit_accounts;
             limitParams.descriptionStr = LocaleController.formatString("LimitReachedAccounts", R.string.LimitReachedAccounts, limitParams.defaultLimit, limitParams.premiumLimit);
             limitParams.descriptionStrPremium = LocaleController.formatString("LimitReachedAccountsPremium", R.string.LimitReachedAccountsPremium, limitParams.premiumLimit);

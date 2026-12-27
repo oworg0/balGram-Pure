@@ -135,6 +135,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     };
 
     private final ArrayList<Integer> activeTabIndices = new ArrayList<>();
+    private String lastDockOrderSig = "";
+    private com.balgram.pure.config.BalgramConfig.Listener dockConfigListener;
+
+    private static int dockKeyToIndex(String key) {
+        if (key == null) return -1;
+        switch (key) {
+            case "news": return INDEX_NEWS;
+            case "chats": return INDEX_CHATS;
+            case "contacts": return INDEX_CONTACTS;
+            case "music": return INDEX_MUSIC;
+            case "saved": return INDEX_SAVED;
+            case "calls": return INDEX_CALLS;
+            case "settings": return INDEX_SETTINGS;
+            case "pure": return INDEX_PURE;
+            case "profile": return INDEX_PROFILE;
+            default: return -1;
+        }
+    }
 
     private int indexToPosition(int index) {
         return activeTabIndices.indexOf(index);
@@ -143,32 +161,67 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private ArrayList<Integer> computeActiveTabIndices() {
         final ArrayList<Integer> list = new ArrayList<>();
         final boolean showPureCalls = com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockCalls();
-        if (newsTabShown) {
-            list.add(INDEX_NEWS);
+        for (String key : com.balgram.pure.utils.BalgramTweaksHelper.getDockOrder()) {
+            final int idx = dockKeyToIndex(key);
+            if (idx < 0 || list.contains(idx)) continue;
+            switch (idx) {
+                case INDEX_NEWS:
+                    if (newsTabShown) list.add(INDEX_NEWS);
+                    break;
+                case INDEX_CHATS:
+                    list.add(INDEX_CHATS);
+                    break;
+                case INDEX_CONTACTS:
+                    if (!newsTabShown && com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockContacts()) list.add(INDEX_CONTACTS);
+                    break;
+                case INDEX_MUSIC:
+                    if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockMusic()) list.add(INDEX_MUSIC);
+                    break;
+                case INDEX_SAVED:
+                    if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockSaved()) list.add(INDEX_SAVED);
+                    break;
+                case INDEX_CALLS:
+                    if (callsTabShown || showPureCalls) list.add(INDEX_CALLS);
+                    break;
+                case INDEX_SETTINGS:
+                    if ((!callsTabShown || showPureCalls) && com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockSettings()) list.add(INDEX_SETTINGS);
+                    break;
+                case INDEX_PURE:
+                    if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockPure()) list.add(INDEX_PURE);
+                    break;
+                case INDEX_PROFILE:
+                    if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockProfile()) list.add(INDEX_PROFILE);
+                    break;
+            }
         }
-        list.add(INDEX_CHATS);
-        if (!newsTabShown && com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockContacts()) {
-            list.add(INDEX_CONTACTS);
-        }
-        if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockMusic()) {
-            list.add(INDEX_MUSIC);
-        }
-        if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockSaved()) {
-            list.add(INDEX_SAVED);
-        }
-        if (callsTabShown || showPureCalls) {
-            list.add(INDEX_CALLS);
-        }
-        if ((!callsTabShown || showPureCalls) && com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockSettings()) {
-            list.add(INDEX_SETTINGS);
-        }
-        if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockPure()) {
-            list.add(INDEX_PURE);
-        }
-        if (com.balgram.pure.utils.BalgramTweaksHelper.shouldShowDockProfile()) {
-            list.add(INDEX_PROFILE);
+        if (!list.contains(INDEX_CHATS)) {
+            list.add(INDEX_CHATS);
         }
         return list;
+    }
+
+    private void reorderTabsInLayout() {
+        if (tabsView == null || tabs == null) return;
+        final String orderSig = com.balgram.pure.config.BalgramConfig.getDockOrderCsv();
+        if (orderSig.equals(lastDockOrderSig)) return;
+        lastDockOrderSig = orderSig;
+        final ArrayList<Integer> added = new ArrayList<>();
+        for (String key : com.balgram.pure.utils.BalgramTweaksHelper.getDockOrder()) {
+            final int idx = dockKeyToIndex(key);
+            if (idx < 0 || idx >= tabs.length || tabs[idx] == null || added.contains(idx)) continue;
+            added.add(idx);
+            tabsView.removeView(tabs[idx]);
+            tabsView.addView(tabs[idx]);
+            tabsView.setViewVisible(tabs[idx], activeTabIndices.contains(idx), false);
+        }
+        for (int idx : TABS_ORDER) {
+            if (idx < tabs.length && tabs[idx] != null && !added.contains(idx)) {
+                tabsView.removeView(tabs[idx]);
+                tabsView.addView(tabs[idx]);
+                tabsView.setViewVisible(tabs[idx], activeTabIndices.contains(idx), false);
+            }
+        }
+        tabsView.requestLayout();
     }
 
     /**
@@ -368,7 +421,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void onResume() {
         super.onResume();
         blur3_updateColors();
-        com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
+        com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
@@ -379,7 +432,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onBecomeFullyVisible() {
         super.onBecomeFullyVisible();
-        com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
+        com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
     }
 
     private void checkContactsTabBadge() {
@@ -469,6 +522,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.addView(tabs[index]);
             tabsView.setViewVisible(view, activeTabIndices.contains(index), false);
         }
+        lastDockOrderSig = "";
+        reorderTabsInLayout();
         checkUi_optionalTabsVisible(false);
 
         selectTab(viewPager.getCurrentPosition(), false);
@@ -517,7 +572,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkUnreadCount(false);
         com.balgram.pure.ui.theme.PureUiStyleHelper.applyMainTabsStyle(tabsView, tabsViewBackground, fadeView, tabsViewWrapper);
         applyPureDockToTabs();
-        return com.balgram.pure.ui.theme.ClassicDrawerHelper.wrapIfNeeded(context, this, contentView);
+        fragmentView = com.balgram.pure.ui.theme.ClassicDrawerHelper.wrapIfNeeded(context, this, contentView);
+        return fragmentView;
     }
 
     private void checkUnreadCount(boolean animated) {
@@ -753,23 +809,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         ItemOptions o = ItemOptions.makeOptions(this, button);
         if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
             o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), () -> {
-                int freeAccounts = 0;
                 Integer availableAccount = null;
-                for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     if (!UserConfig.getInstance(a).isClientActivated()) {
-                        freeAccounts++;
-                        if (availableAccount == null) {
-                            availableAccount = a;
-                        }
+                        availableAccount = a;
+                        break;
                     }
                 }
-                if (!UserConfig.hasPremiumOnAccounts()) {
-                    freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
-                }
-                if (freeAccounts > 0 && availableAccount != null) {
+                if (availableAccount != null) {
                     presentFragment(new LoginActivity(availableAccount));
-                } else if (!UserConfig.hasPremiumOnAccounts()) {
-                    showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
                 }
             });
         }
@@ -1246,6 +1294,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setMaxWidth(dp((activeTabIndices.size() >= 5 ? 364 : 328) + DialogsActivity.MAIN_TABS_MARGIN * 2));
         }
         if (fragmentView != null && tabsView != null) {
+            reorderTabsInLayout();
             checkUi_optionalTabsVisible(fragmentView.isAttachedToWindow());
             checkContactsTabBadge();
         }
@@ -1306,6 +1355,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         // newsTabShown and callsTabShown are set in the constructor (Chats may already be placed); a change since then
         // goes through checkOptionalTabs(), which moves the pages with them
         checkOptionalTabs();
+        if (dockConfigListener == null) {
+            dockConfigListener = key -> {
+                if (key != null && key.startsWith("pure_dock_")) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!destroyed) {
+                            checkOptionalTabs();
+                            reorderTabsInLayout();
+                            applyPureDockToTabs();
+                            checkUi_optionalTabsVisible(false);
+                        }
+                    });
+                }
+            };
+            com.balgram.pure.config.BalgramConfig.addListener(dockConfigListener);
+        }
 
         return super.onFragmentCreate();
     }
@@ -1315,6 +1379,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        if (dockConfigListener != null) {
+            com.balgram.pure.config.BalgramConfig.removeListener(dockConfigListener);
+            dockConfigListener = null;
+        }
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
@@ -1585,6 +1653,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         try {
             super.onThemeColorsChanged();
             blur3_updateColors();
+            if (fragmentView != null) {
+                fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            }
+            if (tabsView != null) {
+                tabsView.invalidate();
+            }
+            if (viewPager != null) {
+                viewPager.invalidate();
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }

@@ -456,7 +456,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         subtitleView.setGravity(Gravity.CENTER);
         subtitleView.setSingleLine();
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
+        topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 172 - 12, 0, 0));
 
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -549,11 +549,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private int lastNavigationBarColor;
 
     public void updateColors() {
+        final boolean pureOverride = com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive();
+        final int screenBg = com.balgram.pure.ui.theme.PureSettingsStyleHelper.getScreenBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+        if (pureOverride) {
+            if (contentView != null) {
+                contentView.setBackgroundColor(screenBg);
+            }
+            if (topView != null) {
+                topView.setBackgroundColor(screenBg);
+            }
+        }
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         searchItem.updateColor();
 
-        final int navigationBarColor = getThemedColor(Theme.key_windowBackgroundWhite);
+        final int navigationBarColor = pureOverride ? screenBg : getThemedColor(Theme.key_windowBackgroundWhite);
         if (navigationBar.getBackground() == null || navigationBarColor != lastNavigationBarColor) {
             lastNavigationBarColor = navigationBarColor;
             navigationBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { Theme.multAlpha(navigationBarColor, 0.0f), navigationBarColor }));
@@ -747,7 +757,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, 200 - 12));
+        items.add(UItem.asCustomShadow(topView, 204 - 12));
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -852,7 +862,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSettingsPremium() && !com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners() && !getMessagesController().premiumFeaturesBlocked()) {
+        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSettingsPremium() && (!com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners() || com.balgram.pure.premium.BalgramLocalPremium.isEnabled()) && !getMessagesController().premiumFeaturesBlocked()) {
             items.add(SettingCell.Factory.of(11, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.TelegramPremium)));
         }
         if (!pureHideStarsWallet && getMessagesController().starsPurchaseAvailable()) {

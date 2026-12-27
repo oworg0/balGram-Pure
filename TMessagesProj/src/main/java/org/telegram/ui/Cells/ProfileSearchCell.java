@@ -141,6 +141,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     private StaticLayout statusLayout;
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable botVerificationDrawable;
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
+    private Drawable pureExtraBadge;
     public StoriesUtilities.AvatarStoryParams avatarStoryParams = new StoriesUtilities.AvatarStoryParams(false);
 
     private final RectF adBounds = new RectF();
@@ -637,6 +638,12 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 nameWidth -= statusDrawable.getIntrinsicWidth();
             }
         }
+        if (pureExtraBadge != null) {
+            int extraW = pureExtraBadge.getIntrinsicWidth() + dp(5);
+            if (!LocaleController.isRTL) {
+                nameWidth -= extraW;
+            }
+        }
         if (drawSpam) {
             final int w = dp(6) + Theme.dialogs_spamDrawable.getIntrinsicWidth();
             nameWidth -= w;
@@ -809,16 +816,17 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
     public void updateStatus(boolean verified, TLRPC.User user, TLRPC.Chat chat, boolean animated) {
         statusDrawable.center = LocaleController.isRTL;
+        pureExtraBadge = null;
+        if (!savedMessages) {
+            pureExtraBadge = com.balgram.pure.data.gid.GidScamBaseManager.createExtraBadgeIfScammer(user, 15.5f);
+            if (pureExtraBadge == null) {
+                pureExtraBadge = com.balgram.pure.badges.BalgramBadgeManager.createSearchCellExtraBadge(user, chat);
+            }
+        }
         if (isSpamMarked(user)) {
+            pureExtraBadge = null;
             statusDrawable.set((Drawable) null, animated);
             statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
-        } else if (!savedMessages && com.balgram.pure.badges.BalgramBadgeManager.applySearchCellBadge(statusDrawable, user, chat, animated)) {
-            // balGram Pure brand badge applied.
-        } else if (!savedMessages && com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.applySearchCellBadge(statusDrawable, user, chat, allowEmojiStatus && verified, animated)) {
-            // Unified minimalist badge applied.
-        } else if (allowEmojiStatus && verified) {
-            statusDrawable.set(new CombinedDrawable(Theme.dialogs_verifiedDrawable, Theme.dialogs_verifiedCheckDrawable, 0, 0), animated);
-            statusDrawable.setColor(null);
         } else if (allowEmojiStatus && user != null && !savedMessages && DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0) {
             statusDrawable.set(DialogObject.getEmojiStatusDocumentId(user.emoji_status), animated);
             statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
@@ -828,6 +836,11 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         } else if (allowEmojiStatus && user != null && !savedMessages && MessagesController.getInstance(currentAccount).isPremiumUser(user)) {
             statusDrawable.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
             statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+        } else if (!savedMessages && pureExtraBadge == null && com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.applySearchCellBadge(statusDrawable, user, chat, allowEmojiStatus && verified, animated)) {
+            // Unified minimalist badge applied when no Premium status or extra badge is shown.
+        } else if (allowEmojiStatus && verified) {
+            statusDrawable.set(new CombinedDrawable(Theme.dialogs_verifiedDrawable, Theme.dialogs_verifiedCheckDrawable, 0, 0), animated);
+            statusDrawable.setColor(null);
         } else {
             statusDrawable.set((Drawable) null, animated);
             statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
@@ -1022,6 +1035,16 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
             }
             setDrawableBounds(statusDrawable, x, nameTop + (nameLayout.getHeight() - statusDrawable.getIntrinsicHeight()) / 2f);
             statusDrawable.draw(canvas);
+            if (pureExtraBadge != null) {
+                int extraX;
+                if (LocaleController.isRTL) {
+                    extraX = x - (statusDrawable.isEmpty() ? 0 : dp(4)) - pureExtraBadge.getIntrinsicWidth();
+                } else {
+                    extraX = x + (statusDrawable.isEmpty() ? 0 : statusDrawable.getIntrinsicWidth() + dp(4));
+                }
+                setDrawableBounds(pureExtraBadge, extraX, nameTop + (nameLayout.getHeight() - pureExtraBadge.getIntrinsicHeight()) / 2f);
+                pureExtraBadge.draw(canvas);
+            }
 
             if (drawSpam) {
                 final ScamDrawable spamDrawable = Theme.dialogs_spamDrawable;

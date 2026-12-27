@@ -28,9 +28,18 @@ public class ChatMessageUnsupportedCell extends View implements Theme.Colorable 
 
         unsupportedBlockDrawable = new UnsupportedBlockDrawable(resourcesProvider);
         unsupportedBlockDrawable.setCallback(this);
-        unsupportedBlockDrawable.setTitle(LocaleController.getString(R.string.UnsupportedMessageTitle));
-        unsupportedBlockDrawable.setSubtitle(LocaleController.getString(R.string.UnsupportedMessageMessage));
-        unsupportedBlockDrawable.setButtonText(LocaleController.getString(R.string.UnsupportedUpdate));
+        unsupportedBlockDrawable.setTitle(com.balgram.pure.i18n.BalgramLocale.tr(
+            "Неподдерживаемое сообщение",
+            "Unsupported message"
+        ));
+        unsupportedBlockDrawable.setSubtitle(com.balgram.pure.i18n.BalgramLocale.tr(
+            "Обновите balGram Pure, чтобы просмотреть это сообщение",
+            "Update balGram Pure to view this message"
+        ));
+        unsupportedBlockDrawable.setButtonText(com.balgram.pure.i18n.BalgramLocale.tr(
+            "Обновить balGram Pure",
+            "Update balGram Pure"
+        ));
         unsupportedBlockDrawable.setOnClickListener(() -> {
             if (delegate != null) {
                 delegate.didPressAppUpdateButton();

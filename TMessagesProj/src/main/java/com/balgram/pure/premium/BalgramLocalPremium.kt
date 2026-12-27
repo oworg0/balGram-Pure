@@ -49,6 +49,14 @@ object BalgramLocalPremium {
         isEnabled() && BalgramConfig.isLocalPremiumEmojiStatus()
 
     @JvmStatic
+    fun canUseLocalCustomEmoji(): Boolean =
+        isEnabled() && BalgramConfig.isLocalPremiumEmoji()
+
+    @JvmStatic
+    fun canUseLocalCustomEmoji(account: Int): Boolean =
+        canUseLocalCustomEmoji() && !UserConfig.getInstance(account).isPremium
+
+    @JvmStatic
     fun canTranslateEntireChats(): Boolean =
         isEnabled() && BalgramConfig.isLocalPremiumRemoveUiLimits()
 
@@ -184,6 +192,7 @@ object BalgramLocalPremium {
         if (BalgramConfig.isLocalPremiumHideAds()) count++
         if (BalgramConfig.isLocalPremiumUnlockIcons()) count++
         if (BalgramConfig.isLocalPremiumEmojiStatus()) count++
+        if (BalgramConfig.isLocalPremiumEmoji()) count++
         if (BalgramConfig.isLocalPremiumHidePromo()) count++
         if (BalgramConfig.isLocalPremiumRemoveUiLimits()) count++
         if (BalgramConfig.isLocalPremiumBadge()) count++
@@ -192,7 +201,7 @@ object BalgramLocalPremium {
 
     @JvmStatic
     fun getStatusSummary(): String =
-        if (isEnabled()) "${getEnabledOptionsCount()}/6" else BalgramLocale.tr("Выкл.", "Off")
+        if (isEnabled()) "${getEnabledOptionsCount()}/7" else BalgramLocale.tr("Выкл.", "Off")
 
     /**
      * Suppresses non-functional Telegram Premium upsell limit dialogs on client.
@@ -296,7 +305,7 @@ object BalgramLocalPremium {
 
     /**
      * Attaches the local-only Premium star or chosen local emoji status inside ChatAvatarContainer
-     * for Saved Messages / own chat when no GiD or balGram brand badge is displayed.
+     * when no GiD or balGram brand badge is displayed. Never shows on Saved Messages.
      */
     @JvmStatic
     fun applyChatHeaderBadge(
@@ -304,7 +313,8 @@ object BalgramLocalPremium {
         user: TLRPC.User?
     ) {
         if (avatarContainer == null || user == null) return
-        if (!user.self && !UserObject.isUserSelf(user)) return
+        // Saved Messages (own chat dialog) must never display the local Premium badge/status.
+        if (user.self || UserObject.isUserSelf(user)) return
         if (UserConfig.getInstance(UserConfig.selectedAccount).isPremium) return
         if (GidScamBaseManager.isScammer(user.id)) return
         if (BalgramBadgeManager.getBadgeForDialog(user, null) != null) return

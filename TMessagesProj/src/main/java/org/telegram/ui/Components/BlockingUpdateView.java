@@ -96,7 +96,7 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
         titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         titleTextView.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
         titleTextView.setTypeface(AndroidUtilities.bold());
-        titleTextView.setText(LocaleController.getString(R.string.UpdateTelegram));
+        titleTextView.setText(com.balgram.pure.i18n.BalgramLocale.tr("Обновите balGram Pure", "Update balGram Pure"));
         container.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
 
         textView = new TextView(context);
@@ -141,23 +141,7 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
         acceptButton.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
         addView(acceptButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 46, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 0, 0, 0, 45));
         acceptButton.setOnClickListener(view1 -> {
-            if (ApplicationLoader.isStandaloneBuild() || BuildVars.DEBUG_VERSION) {
-                if (!ApplicationLoader.applicationLoaderInstance.checkApkInstallPermissions(getContext())) {
-                    return;
-                }
-                if (appUpdate.document instanceof TLRPC.TL_document) {
-                    if (!ApplicationLoader.applicationLoaderInstance.openApkInstall((Activity) getContext(), appUpdate.document)) {
-                        FileLoader.getInstance(accountNum).loadFile(appUpdate.document, "update", FileLoader.PRIORITY_HIGH, 1);
-                        showProgress(true);
-                    }
-                } else if (appUpdate.url != null) {
-                    Browser.openUrl(getContext(), appUpdate.url);
-                }
-            } else if (BuildVars.isHuaweiStoreApp()){
-                Browser.openUrl(context, BuildVars.HUAWEI_STORE_URL);
-            } else {
-                Browser.openUrl(context, BuildVars.PLAYSTORE_APP_URL);
-            }
+            com.balgram.pure.ui.branding.BalgramBrandingHelper.openPureUpdateScreen(getContext(), null);
         });
 
         acceptTextView = new TextView(context);

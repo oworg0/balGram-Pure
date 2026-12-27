@@ -783,6 +783,11 @@ public class ContentPreviewViewer {
                         }
                     }
                 }
+                if (currentDocument != null) {
+                    items.add(com.balgram.pure.i18n.BalgramLocale.tr("Сохранить стикер", "Save sticker"));
+                    icons.add(R.drawable.msg_download);
+                    actions.add(9);
+                }
 
                 if (items.isEmpty()) {
                     return;
@@ -824,6 +829,8 @@ public class ContentPreviewViewer {
                             delegate.editSticker(currentDocument);
                         } else if (actions.get(which) == 8) {
                             delegate.deleteSticker(currentDocument);
+                        } else if (actions.get(which) == 9) {
+                            com.balgram.pure.utils.StickerEmojiSaver.saveDocument(parentActivity, currentAccount, currentDocument, parentObject, false);
                         }
                         dismissPopupWindow();
                     }
@@ -932,6 +939,11 @@ public class ContentPreviewViewer {
                     icons.add(inFavs ? R.drawable.msg_unfave : R.drawable.msg_fave);
                     actions.add(5);
                 }
+                if (currentDocument != null) {
+                    items.add(com.balgram.pure.i18n.BalgramLocale.tr("Сохранить эмодзи", "Save emoji"));
+                    icons.add(R.drawable.msg_download);
+                    actions.add(6);
+                }
                 if (items.isEmpty()) {
                     return;
                 }
@@ -961,6 +973,8 @@ public class ContentPreviewViewer {
                         delegate.removeFromRecent(currentDocument);
                     } else if (action == 5) {
                         MediaDataController.getInstance(currentAccount).addRecentSticker(MediaDataController.TYPE_FAVE, parentObject, currentDocument, (int) (System.currentTimeMillis() / 1000), inFavs);
+                    } else if (action == 6) {
+                        com.balgram.pure.utils.StickerEmojiSaver.saveDocument(parentActivity, currentAccount, currentDocument, parentObject, true);
                     }
                     dismissPopupWindow();
                 };

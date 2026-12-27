@@ -425,102 +425,144 @@ object BalgramTweaksHelper {
     fun isDockCompact(): Boolean =
         BalgramConfig.isInitialized() && BalgramConfig.isDockCompact()
 
+    @JvmStatic
+    fun getDockOrder(): List<String> = BalgramConfig.getDockOrder()
+
+    @JvmStatic
+    fun applyDialogsHeaderOrder(
+        menu: android.widget.LinearLayout?,
+        pureThemeToggleItem: android.view.View?,
+        balgramQuickItem: android.view.View?,
+        downloadsItem: android.view.View?
+    ) {
+        if (menu == null || pureThemeToggleItem == null || balgramQuickItem == null) return
+        val order = BalgramConfig.getDialogsMenuOrder()
+        val themeRank = order.indexOf("theme").let { if (it < 0) Int.MAX_VALUE else it }
+        val pureRank = order.indexOf("balgram").let { if (it < 0) Int.MAX_VALUE else it }
+        val themeIdx = menu.indexOfChild(pureThemeToggleItem)
+        val pureIdx = menu.indexOfChild(balgramQuickItem)
+        if (themeIdx < 0 || pureIdx < 0) return
+
+        val wantThemeFirst = themeRank <= pureRank
+        val isThemeFirst = themeIdx < pureIdx
+        if (wantThemeFirst == isThemeFirst) return
+
+        val anchorIdx = minOf(themeIdx, pureIdx)
+        menu.removeView(pureThemeToggleItem)
+        menu.removeView(balgramQuickItem)
+        if (wantThemeFirst) {
+            menu.addView(pureThemeToggleItem, anchorIdx)
+            menu.addView(balgramQuickItem, anchorIdx + 1)
+        } else {
+            menu.addView(balgramQuickItem, anchorIdx)
+            menu.addView(pureThemeToggleItem, anchorIdx + 1)
+        }
+        if (downloadsItem != null && menu.indexOfChild(downloadsItem) < anchorIdx + 2) {
+            // Keep downloads icon right after quick buttons if it shifted before them
+        }
+    }
+
     // --- Dialogs three-dots menu ---
 
     @JvmStatic
     fun populateDialogsOptionsMenu(io: ItemOptions, fragment: BaseFragment, currentAccount: Int) {
         if (!BalgramConfig.isInitialized()) return
-        val addBalgram = BalgramConfig.isMenuAddBalgram()
-        val addTheme = BalgramConfig.isMenuAddThemeToggle()
-        val addProxy = BalgramConfig.isMenuAddProxyToggle()
-        val addGhost = BalgramConfig.isMenuAddGhostToggle()
-        val addSaved = BalgramConfig.isMenuAddSaved()
-        val addReadAll = BalgramConfig.isMenuAddReadAll()
-        if (!addBalgram && !addTheme && !addProxy && !addGhost && !addSaved && !addReadAll) return
+        val enabledMap = mapOf(
+            "balgram" to BalgramConfig.isMenuAddBalgram(),
+            "theme" to BalgramConfig.isMenuAddThemeToggle(),
+            "proxy" to BalgramConfig.isMenuAddProxyToggle(),
+            "ghost" to BalgramConfig.isMenuAddGhostToggle(),
+            "saved" to BalgramConfig.isMenuAddSaved(),
+            "read_all" to BalgramConfig.isMenuAddReadAll()
+        )
+        val orderedEnabled = BalgramConfig.getDialogsMenuOrder().filter { enabledMap[it] == true }
+        if (orderedEnabled.isEmpty()) return
 
         val ctx = fragment.parentActivity ?: fragment.context ?: return
         io.addGap()
 
-        if (addBalgram) {
-            io.add(R.drawable.balgram_logo_mark, "balGram Pure") {
-                fragment.presentFragment(BalgramPureSettingsActivity())
-            }
-        }
-        if (addTheme) {
-            val isDark = PureThemeManager.isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
-            io.add(
-                if (isDark) R.drawable.ic_balgram_sun else R.drawable.ic_balgram_moon,
-                com.balgram.pure.i18n.BalgramLocale.tr(
-                    if (isDark) "Светлая тема" else "Тёмная тема",
-                    if (isDark) "Light theme" else "Dark theme"
-                )
-            ) {
-                val nextMode = if (isDark) BalgramConfig.PureThemeMode.WHITE else BalgramConfig.PureThemeMode.BLACK
-                BalgramConfig.setPureThemeMode(nextMode)
-                PureThemeManager.applyChanges(ctx, false)
-            }
-        }
-        if (addProxy) {
-            val enabled = BalgramConfig.isTgWsEnabled()
-            io.add(
-                R.drawable.settings_data,
-                com.balgram.pure.i18n.BalgramLocale.tr(
-                    if (enabled) "Выключить обход блокировок" else "Включить обход блокировок",
-                    if (enabled) "Disable proxy bypass" else "Enable proxy bypass"
-                )
-            ) {
-                val next = !BalgramConfig.isTgWsEnabled()
-                BalgramConfig.setTgWsEnabled(next)
-                TgWsProxyManager.onSettingsChanged(true)
-                Toast.makeText(
-                    ctx,
-                    com.balgram.pure.i18n.BalgramLocale.tr(
-                        if (next) "Обход блокировок включён" else "Обход блокировок выключен",
-                        if (next) "Proxy bypass enabled" else "Proxy bypass disabled"
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-        if (addGhost) {
-            val enabled = BalgramConfig.isAyuGhostEnabled()
-            io.add(
-                R.drawable.msg_stories_stealth2,
-                com.balgram.pure.i18n.BalgramLocale.tr(
-                    if (enabled) "Выключить режим призрака" else "Включить режим призрака",
-                    if (enabled) "Disable ghost mode" else "Enable ghost mode"
-                )
-            ) {
-                val next = !BalgramConfig.isAyuGhostEnabled()
-                BalgramConfig.setAyuGhostEnabled(next)
-                Toast.makeText(
-                    ctx,
-                    com.balgram.pure.i18n.BalgramLocale.tr(
-                        if (next) "Режим призрака включён" else "Режим призрака выключен",
-                        if (next) "Ghost mode enabled" else "Ghost mode disabled"
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-        if (addSaved) {
-            io.add(R.drawable.msg_saved, com.balgram.pure.i18n.BalgramLocale.tr("Избранное", "Saved Messages")) {
-                val selfId = UserConfig.getInstance(currentAccount).clientUserId
-                val args = Bundle().apply { putLong("user_id", selfId) }
-                fragment.presentFragment(ChatActivity(args))
-            }
-        }
-        if (addReadAll) {
-            io.add(R.drawable.msg_markread, com.balgram.pure.i18n.BalgramLocale.tr("Прочитать все чаты", "Mark all as read")) {
-                MessagesStorage.getInstance(currentAccount).readAllDialogs(-1)
-                Toast.makeText(
-                    ctx,
-                    com.balgram.pure.i18n.BalgramLocale.tr(
-                        "Все чаты отмечены прочитанными",
-                        "All chats marked as read"
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
+        for (key in orderedEnabled) {
+            when (key) {
+                "balgram" -> {
+                    io.add(R.drawable.balgram_logo_mark, "balGram Pure") {
+                        fragment.presentFragment(BalgramPureSettingsActivity())
+                    }
+                }
+                "theme" -> {
+                    val isDark = PureThemeManager.isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
+                    io.add(
+                        if (isDark) R.drawable.ic_balgram_sun else R.drawable.ic_balgram_moon,
+                        com.balgram.pure.i18n.BalgramLocale.tr(
+                            if (isDark) "Светлая тема" else "Тёмная тема",
+                            if (isDark) "Light theme" else "Dark theme"
+                        )
+                    ) {
+                        PureThemeManager.toggleDayNight(ctx)
+                    }
+                }
+                "proxy" -> {
+                    val enabled = BalgramConfig.isTgWsEnabled()
+                    io.add(
+                        R.drawable.settings_data,
+                        com.balgram.pure.i18n.BalgramLocale.tr(
+                            if (enabled) "Выключить обход блокировок" else "Включить обход блокировок",
+                            if (enabled) "Disable proxy bypass" else "Enable proxy bypass"
+                        )
+                    ) {
+                        val next = !BalgramConfig.isTgWsEnabled()
+                        BalgramConfig.setTgWsEnabled(next)
+                        TgWsProxyManager.onSettingsChanged(true)
+                        Toast.makeText(
+                            ctx,
+                            com.balgram.pure.i18n.BalgramLocale.tr(
+                                if (next) "Обход блокировок включён" else "Обход блокировок выключен",
+                                if (next) "Proxy bypass enabled" else "Proxy bypass disabled"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                "ghost" -> {
+                    val enabled = BalgramConfig.isAyuGhostEnabled()
+                    io.add(
+                        R.drawable.msg_stories_stealth2,
+                        com.balgram.pure.i18n.BalgramLocale.tr(
+                            if (enabled) "Выключить режим призрака" else "Включить режим призрака",
+                            if (enabled) "Disable ghost mode" else "Enable ghost mode"
+                        )
+                    ) {
+                        val next = !BalgramConfig.isAyuGhostEnabled()
+                        BalgramConfig.setAyuGhostEnabled(next)
+                        Toast.makeText(
+                            ctx,
+                            com.balgram.pure.i18n.BalgramLocale.tr(
+                                if (next) "Режим призрака включён" else "Режим призрака выключен",
+                                if (next) "Ghost mode enabled" else "Ghost mode disabled"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                "saved" -> {
+                    io.add(R.drawable.msg_saved, com.balgram.pure.i18n.BalgramLocale.tr("Избранное", "Saved Messages")) {
+                        val selfId = UserConfig.getInstance(currentAccount).clientUserId
+                        val args = Bundle().apply { putLong("user_id", selfId) }
+                        fragment.presentFragment(ChatActivity(args))
+                    }
+                }
+                "read_all" -> {
+                    io.add(R.drawable.msg_markread, com.balgram.pure.i18n.BalgramLocale.tr("Прочитать все чаты", "Mark all as read")) {
+                        MessagesStorage.getInstance(currentAccount).readAllDialogs(-1)
+                        Toast.makeText(
+                            ctx,
+                            com.balgram.pure.i18n.BalgramLocale.tr(
+                                "Все чаты отмечены прочитанными",
+                                "All chats marked as read"
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         }
     }
@@ -534,6 +576,11 @@ object BalgramTweaksHelper {
     @JvmStatic
     fun shouldHideSimilarChannels(): Boolean =
         BalgramConfig.isInitialized() && BalgramConfig.isHideSimilarChannels()
+
+    @JvmStatic
+    fun shouldHideSimilarBots(): Boolean =
+        BalgramConfig.isInitialized() &&
+            (BalgramConfig.isHideSimilarBots() || com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners())
 
     // --- Built-in Telegram AI ---
 

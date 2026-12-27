@@ -34,16 +34,17 @@ import org.telegram.ui.Components.ItemOptions
 import kotlin.math.abs
 
 /**
- * Interactive pill widget rendered inside the right end of DialogsActivity's search bar.
- * - Horizontal swipe switches active widgets (supports infinite loop).
- * - Tap triggers the widget's configured action (refresh / open URL / copy / edit).
+ * Interactive compact pill widget rendered inside either FragmentSearchField (default)
+ * or the ActionBar right slot (before the overflow button) in DialogsActivity.
+ * - Vertical swipe (up/down, default) or horizontal swipe (left/right) switches active widgets.
+ * - Tap triggers the widget's configured action (refresh / open URL / copy / edit / pure toggle).
  * - Long press opens quick context menu: Refresh, Copy, Edit.
  */
 @SuppressLint("ViewConstructor")
 class PillStackBadgeView(
     context: Context,
     private val hostFragment: BaseFragment?,
-    private val searchField: FragmentSearchField?,
+    private var searchField: FragmentSearchField?,
     private val isPreview: Boolean = false
 ) : FrameLayout(context), PillStackManager.Listener {
 
@@ -56,11 +57,15 @@ class PillStackBadgeView(
     private var previewWidget: PillWidget? = null
     private var previewState: PillRuntimeState? = null
     private var searchOpenHidden = false
+    private var headerCompact = false
+    private var lastReportedVisible: Boolean? = null
+    private var onVisibilityChanged: Runnable? = null
 
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
     private var longPressTriggered = false
+    private var switching = false
     private val longPressRunnable = Runnable {
         if (!isPreview && !dragging && isAttachedToWindow) {
             longPressTriggered = true
@@ -70,28 +75,32 @@ class PillStackBadgeView(
     }
 
     init {
+        clipChildren = false
+        clipToPadding = false
+
         pillContainer.orientation = LinearLayout.HORIZONTAL
         pillContainer.gravity = Gravity.CENTER_VERTICAL
         pillContainer.setPadding(
             AndroidUtilities.dp(10f),
-            AndroidUtilities.dp(5f),
+            AndroidUtilities.dp(4f),
             AndroidUtilities.dp(11f),
-            AndroidUtilities.dp(5f)
+            AndroidUtilities.dp(4f)
         )
 
         iconView.scaleType = ImageView.ScaleType.FIT_CENTER
         pillContainer.addView(
             iconView,
-            LinearLayout.LayoutParams(AndroidUtilities.dp(15f), AndroidUtilities.dp(15f)).apply {
+            LinearLayout.LayoutParams(AndroidUtilities.dp(14f), AndroidUtilities.dp(14f)).apply {
                 rightMargin = AndroidUtilities.dp(5f)
             }
         )
 
-        labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+        labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
         labelView.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         labelView.fontFeatureSettings = "tnum"
         labelView.maxLines = 1
         labelView.ellipsize = TextUtils.TruncateAt.END
+        labelView.maxWidth = AndroidUtilities.dp(132f)
         pillContainer.addView(
             labelView,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -99,14 +108,56 @@ class PillStackBadgeView(
 
         addView(
             pillContainer,
-            LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, AndroidUtilities.dp(30f), Gravity.CENTER_VERTICAL)
+            LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                AndroidUtilities.dp(30f),
+                Gravity.CENTER
+            )
         )
-        minimumHeight = AndroidUtilities.dp(36f)
+        minimumHeight = AndroidUtilities.dp(30f)
         if (!isPreview) {
             isClickable = true
             isFocusable = true
         }
         renderCurrent()
+    }
+
+    fun setSearchField(field: FragmentSearchField?) {
+        searchField = field
+    }
+
+    fun setHeaderCompact(compact: Boolean) {
+        if (headerCompact == compact) return
+        headerCompact = compact
+        if (compact) {
+            pillContainer.setPadding(
+                AndroidUtilities.dp(9f),
+                AndroidUtilities.dp(4f),
+                AndroidUtilities.dp(10f),
+                AndroidUtilities.dp(4f)
+            )
+            labelView.maxWidth = AndroidUtilities.dp(104f)
+        } else {
+            pillContainer.setPadding(
+                AndroidUtilities.dp(10f),
+                AndroidUtilities.dp(4f),
+                AndroidUtilities.dp(11f),
+                AndroidUtilities.dp(4f)
+            )
+            labelView.maxWidth = AndroidUtilities.dp(132f)
+        }
+        requestLayout()
+    }
+
+    fun setOnVisibilityChangedListener(listener: Runnable?) {
+        onVisibilityChanged = listener
+    }
+
+    fun shouldDisplay(): Boolean {
+        if (isPreview) return true
+        return PillStackManager.isEnabled() &&
+            !searchOpenHidden &&
+            PillStackManager.getActiveWidgets().isNotEmpty()
     }
 
     override fun onAttachedToWindow() {
@@ -154,15 +205,21 @@ class PillStackBadgeView(
         return actives[idx]
     }
 
+    private fun notifyVisibilityIfChanged(nowVisible: Boolean) {
+        if (isPreview) return
+        if (lastReportedVisible == null || nowVisible != lastReportedVisible) {
+            lastReportedVisible = nowVisible
+            onVisibilityChanged?.run()
+        }
+    }
+
     fun renderCurrent() {
         if (!isPreview) {
-            val shouldShow = PillStackManager.isEnabled() &&
-                !PureUiStyleHelper.shouldHideFloatingSearchField() &&
-                !searchOpenHidden &&
-                PillStackManager.getActiveWidgets().isNotEmpty()
+            val shouldShow = shouldDisplay()
             if (!shouldShow) {
                 visibility = View.GONE
                 searchField?.updateEndOverlayPadding()
+                notifyVisibilityIfChanged(false)
                 return
             }
             visibility = View.VISIBLE
@@ -173,6 +230,7 @@ class PillStackBadgeView(
         val widget = currentWidget() ?: run {
             visibility = View.GONE
             searchField?.updateEndOverlayPadding()
+            notifyVisibilityIfChanged(false)
             return
         }
         val state = if (isPreview) {
@@ -207,45 +265,80 @@ class PillStackBadgeView(
         alpha = if (state.isLoading) 0.72f else 1f
         contentDescription = "${widget.displayName(BalgramLocale.isRussian())}: $txt"
         searchField?.updateEndOverlayPadding()
+        notifyVisibilityIfChanged(true)
+    }
+
+    private fun setParentsDisallowIntercept(disallow: Boolean) {
+        var p = parent
+        while (p != null) {
+            p.requestDisallowInterceptTouchEvent(disallow)
+            p = p.parent
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!isPreview && visibility == View.VISIBLE) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    setParentsDisallowIntercept(true)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    setParentsDisallowIntercept(false)
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (isPreview || visibility != View.VISIBLE) return false
+        val vertical = PillStackManager.isVerticalScroll()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
                 downY = event.y
                 dragging = false
                 longPressTriggered = false
-                parent?.requestDisallowInterceptTouchEvent(true)
+                setParentsDisallowIntercept(true)
                 postDelayed(longPressRunnable, longPressTimeout)
-                animate().scaleX(0.95f).scaleY(0.95f).setDuration(90L).start()
+                pillContainer.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90L).start()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (!dragging && abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                val primary = if (vertical) dy else dx
+                val secondary = if (vertical) dx else dy
+                if (!dragging && abs(primary) > touchSlop && abs(primary) > abs(secondary) * 0.85f) {
                     dragging = true
                     removeCallbacks(longPressRunnable)
+                    setParentsDisallowIntercept(true)
                 }
                 if (dragging) {
-                    pillContainer.translationX = (dx * 0.45f).coerceIn(-AndroidUtilities.dpf2(26f), AndroidUtilities.dpf2(26f))
-                    pillContainer.alpha = (1f - abs(dx) / AndroidUtilities.dpf2(110f)).coerceIn(0.45f, 1f)
+                    if (vertical) {
+                        pillContainer.translationY = (dy * 0.42f).coerceIn(-AndroidUtilities.dpf2(18f), AndroidUtilities.dpf2(18f))
+                        pillContainer.translationX = 0f
+                        pillContainer.alpha = (1f - abs(dy) / AndroidUtilities.dpf2(72f)).coerceIn(0.42f, 1f)
+                    } else {
+                        pillContainer.translationX = (dx * 0.45f).coerceIn(-AndroidUtilities.dpf2(26f), AndroidUtilities.dpf2(26f))
+                        pillContainer.translationY = 0f
+                        pillContainer.alpha = (1f - abs(dx) / AndroidUtilities.dpf2(110f)).coerceIn(0.45f, 1f)
+                    }
                 }
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPressRunnable)
-                animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
-                val dx = event.x - downX
+                setParentsDisallowIntercept(false)
+                pillContainer.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                val primary = if (vertical) (event.y - downY) else (event.x - downX)
                 if (dragging) {
-                    val threshold = AndroidUtilities.dpf2(22f)
-                    if (abs(dx) >= threshold) {
-                        switchWidget(if (dx < 0) 1 else -1)
+                    val threshold = AndroidUtilities.dpf2(if (vertical) 16f else 22f)
+                    if (abs(primary) >= threshold) {
+                        switchWidget(if (primary < 0) 1 else -1, vertical)
                     } else {
-                        pillContainer.animate().translationX(0f).alpha(1f).setDuration(140L).start()
+                        pillContainer.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(140L).start()
                     }
                     dragging = false
                 } else if (!longPressTriggered) {
@@ -256,19 +349,20 @@ class PillStackBadgeView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPressRunnable)
+                setParentsDisallowIntercept(false)
                 dragging = false
-                animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
-                pillContainer.animate().translationX(0f).alpha(1f).setDuration(140L).start()
+                pillContainer.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).alpha(1f).setDuration(120L).start()
                 return true
             }
         }
         return super.onTouchEvent(event)
     }
 
-    private fun switchWidget(delta: Int) {
+    private fun switchWidget(delta: Int, vertical: Boolean) {
+        if (switching) return
         val actives = PillStackManager.getActiveWidgets()
         if (actives.size <= 1) {
-            pillContainer.animate().translationX(0f).alpha(1f).setDuration(140L).start()
+            pillContainer.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(140L).start()
             return
         }
         val cur = PillStackManager.getSelectedIndex().coerceIn(0, actives.lastIndex)
@@ -279,22 +373,33 @@ class PillStackBadgeView(
         } else {
             next = next.coerceIn(0, actives.lastIndex)
             if (next == cur) {
-                pillContainer.animate().translationX(0f).alpha(1f).setDuration(140L).start()
+                pillContainer.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(140L).start()
                 return
             }
         }
-        val slideOut = if (delta > 0) -AndroidUtilities.dpf2(14f) else AndroidUtilities.dpf2(14f)
-        pillContainer.animate()
-            .translationX(slideOut)
-            .alpha(0f)
-            .setDuration(90L)
-            .withEndAction {
-                PillStackManager.setSelectedIndex(next)
+        switching = true
+        val distance = AndroidUtilities.dpf2(if (vertical) 14f else 18f)
+        val slideOut = if (delta > 0) -distance else distance
+        val animOut = pillContainer.animate().alpha(0f).setDuration(95L)
+        if (vertical) animOut.translationY(slideOut) else animOut.translationX(slideOut)
+        animOut.withEndAction {
+            PillStackManager.setSelectedIndex(next)
+            if (vertical) {
+                pillContainer.translationY = -slideOut
+                pillContainer.translationX = 0f
+            } else {
                 pillContainer.translationX = -slideOut
-                renderCurrent()
-                pillContainer.animate().translationX(0f).alpha(1f).setDuration(130L).start()
+                pillContainer.translationY = 0f
             }
-            .start()
+            renderCurrent()
+            pillContainer.animate()
+                .translationX(0f)
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(140L)
+                .withEndAction { switching = false }
+                .start()
+        }.start()
     }
 
     private fun handleTap() {
@@ -398,6 +503,7 @@ class PillStackBadgeView(
                     com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD -> com.balgram.pure.config.BalgramConfig.PureThemeMode.BLACK
                 }
                 com.balgram.pure.config.BalgramConfig.setPureThemeMode(next)
+                com.balgram.pure.ui.theme.PureThemeManager.syncNativeThemeForMode(context, next)
                 com.balgram.pure.ui.theme.PureThemeManager.applyChanges(context, false)
                 Toast.makeText(
                     context,

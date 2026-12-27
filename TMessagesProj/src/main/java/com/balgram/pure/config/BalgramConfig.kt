@@ -51,7 +51,11 @@ object BalgramConfig {
     const val DISABLE_FLAG_MOBILE = 2
     const val DISABLE_FLAG_WIFI = 4
 
-    // --- AyuGram keys ---
+    // --- Privacy & History master switch ---
+    const val KEY_PRIVACY_ENGINE_ENABLED = "privacy_engine_enabled"
+    const val KEY_PRIVACY_SUBSYSTEM_DISABLED = "privacy_subsystem_disabled"
+
+    // --- Ghost & History keys ---
     // Ghost mode
     const val KEY_AYU_GHOST_ENABLED = "ayu_ghost_enabled"
     const val KEY_AYU_GHOST_DONT_READ_MESSAGES = "ayu_ghost_dont_read_messages"
@@ -209,6 +213,33 @@ object BalgramConfig {
     const val KEY_DOCK_SHOW_PROFILE = "pure_dock_show_profile"
     const val KEY_DOCK_ICON_ONLY = "pure_dock_icon_only"
     const val KEY_DOCK_COMPACT = "pure_dock_compact"
+    const val KEY_DOCK_ORDER = "pure_dock_order"
+    const val KEY_DRAWER_ORDER = "pure_drawer_order"
+    const val KEY_DIALOGS_MENU_ORDER = "pure_dialogs_menu_order"
+
+    val DEFAULT_DOCK_ORDER: List<String> = listOf(
+        "news", "chats", "contacts", "music", "saved", "calls", "settings", "pure", "profile"
+    )
+    val DEFAULT_DRAWER_ORDER: List<String> = listOf(
+        "profile", "new_group", "contacts", "calls", "saved", "settings", "invite", "features", "balgram"
+    )
+    val DEFAULT_DIALOGS_MENU_ORDER: List<String> = listOf(
+        "balgram", "theme", "proxy", "ghost", "saved", "read_all"
+    )
+
+    // --- No Referral keys ---
+    const val KEY_NOREF_HIGHLIGHT_ENABLED = "pure_noref_highlight_enabled"
+    const val KEY_NOREF_HIGHLIGHT_COLOR = "pure_noref_highlight_color"
+    const val KEY_NOREF_ASK_ON_OPEN = "pure_noref_ask_on_open"
+    const val KEY_NOREF_OPEN_BOT_WITHOUT_REF = "pure_noref_open_bot_without_ref"
+    const val KEY_NOREF_ONLY_SELECTED_CHATS = "pure_noref_only_selected_chats"
+    const val KEY_NOREF_CHAT_IDS = "pure_noref_chat_ids"
+    const val DEFAULT_NOREF_HIGHLIGHT_COLOR = 0xFF22C58B.toInt()
+
+    // --- Custom Recent Reactions keys ---
+    const val KEY_CUSTOM_REACTIONS_LIST = "pure_custom_reactions_list"
+    const val KEY_CUSTOM_REACTIONS_TWO_ROWS = "pure_custom_reactions_two_rows"
+    const val KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS = "pure_custom_reactions_append_defaults"
 
     const val KEY_DRAWER_SHOW_PROFILE = "pure_drawer_show_profile"
     const val KEY_DRAWER_SHOW_NEW_GROUP = "pure_drawer_show_new_group"
@@ -231,6 +262,10 @@ object BalgramConfig {
 
     const val KEY_HIDE_EMPTY_GROUP_STICKERS = "pure_hide_empty_group_stickers"
     const val KEY_HIDE_SIMILAR_CHANNELS = "pure_hide_similar_channels"
+    const val KEY_HIDE_SIMILAR_BOTS = "pure_hide_similar_bots"
+    const val KEY_SHOW_GIFT_ID = "pure_show_gift_id"
+    const val KEY_PILL_STACK_VERTICAL_SCROLL = "pure_pillstack_vertical_scroll"
+    const val KEY_PILL_STACK_PLACEMENT = "pure_pillstack_placement"
 
     const val KEY_HIDE_AI_EDITOR = "pure_hide_ai_editor"
     const val KEY_HIDE_AI_SUMMARY = "pure_hide_ai_summary"
@@ -414,6 +449,7 @@ object BalgramConfig {
     const val KEY_LOCAL_PREMIUM_HIDE_ADS = "pure_local_premium_hide_ads"
     const val KEY_LOCAL_PREMIUM_UNLOCK_ICONS = "pure_local_premium_unlock_icons"
     const val KEY_LOCAL_PREMIUM_EMOJI_STATUS = "pure_local_premium_emoji_status"
+    const val KEY_LOCAL_PREMIUM_EMOJI = "pure_local_premium_emoji"
     const val KEY_LOCAL_PREMIUM_HIDE_PROMO = "pure_local_premium_hide_promo"
     const val KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS = "pure_local_premium_remove_ui_limits"
     const val KEY_LOCAL_PREMIUM_BADGE = "pure_local_premium_badge"
@@ -440,6 +476,11 @@ object BalgramConfig {
 
     // --- Run B: Wallet Card Customization keys ---
     const val KEY_WALLET_CARD_CUSTOM_JSON = "pure_wallet_card_custom_json"
+
+    // --- Local Telegram Business keys ---
+    const val KEY_LOCAL_BUSINESS_ENABLED = "pure_local_business_enabled"
+    const val KEY_LOCAL_BUSINESS_DATA_JSON = "pure_local_business_data_json"
+    const val KEY_LOCAL_BUSINESS_STATE_JSON = "pure_local_business_state_json"
 
     // --- Stage 5.2: Speech (STT & TTS) keys ---
     const val KEY_STT_ENABLED = "stt_enabled"
@@ -804,10 +845,10 @@ object BalgramConfig {
     }
 
     enum class PureThemeMode(val key: String, private val titleRu: String, private val titleEn: String, private val subRu: String, private val subEn: String) {
-        SYSTEM("system", "Системная / Стоковая", "System / Stock", "Текущая тема Telegram без подмены палитры", "Current Telegram theme without palette override"),
-        BLACK("black", "Black (AMOLED)", "Black (AMOLED)", "Глубокий чёрный фон и матовые тёмные поверхности", "Deep black background and matte dark surfaces"),
-        WHITE("white", "White", "White", "Светлый минималистичный интерфейс и чистый контраст", "Minimal light interface with crisp contrast"),
-        EMERALD("emerald", "Emerald", "Emerald", "Тёмно-изумрудная палитра с акцентом #10B981", "Dark emerald palette with #10B981 accent");
+        SYSTEM("system", "Системная", "System", "Текущая тема Telegram без подмены палитры", "Current Telegram theme without palette override"),
+        BLACK("black", "Тёмная", "Black", "Глубокий чёрный фон и матовые тёмные поверхности", "Deep black background and matte dark surfaces"),
+        WHITE("white", "Светлая", "White", "Светлый минималистичный интерфейс и чистый контраст", "Minimal light interface with crisp contrast"),
+        EMERALD("emerald", "Изумрудная", "Emerald", "Изумрудная палитра (День и Ночь)", "Emerald palette (Day & Night)");
 
         val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
         val subtitle: String get() = com.balgram.pure.i18n.BalgramLocale.tr(subRu, subEn)
@@ -816,6 +857,19 @@ object BalgramConfig {
             @JvmStatic
             fun fromKey(key: String?): PureThemeMode =
                 values().firstOrNull { it.key == key } ?: SYSTEM
+        }
+    }
+
+    enum class PillStackPlacement(val key: String, private val titleRu: String, private val titleEn: String) {
+        SEARCH_BAR("search_bar", "В строке поиска", "In search bar"),
+        HEADER("header", "В заголовке (справа)", "In header (right)");
+
+        val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
+
+        companion object {
+            @JvmStatic
+            fun fromKey(key: String?): PillStackPlacement =
+                entries.firstOrNull { it.key == key } ?: SEARCH_BAR
         }
     }
 
@@ -1083,109 +1137,118 @@ object BalgramConfig {
         setInt(KEY_TGWS_MAX_LOG_ENTRIES, value.coerceIn(50, 5000))
     }
 
-    // --- Typed AyuGram getters/setters ---
+    // --- Privacy & History master switch ---
     @JvmStatic
-    fun isAyuGhostEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_ENABLED, false) else false
+    fun isPrivacySubsystemDisabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_PRIVACY_SUBSYSTEM_DISABLED, false) else false
+
+    @JvmStatic
+    fun setPrivacySubsystemDisabled(value: Boolean) {
+        setBoolean(KEY_PRIVACY_SUBSYSTEM_DISABLED, value)
+        if (value) {
+            setBoolean(KEY_PRIVACY_ENGINE_ENABLED, false)
+            setBoolean(KEY_AYU_GHOST_ENABLED, false)
+        }
+    }
+
+    @JvmStatic
+    fun isPrivacyEngineEnabled(): Boolean =
+        if (isInitialized() && !isPrivacySubsystemDisabled()) getBoolean(KEY_PRIVACY_ENGINE_ENABLED, true) else false
+
+    @JvmStatic
+    fun setPrivacyEngineEnabled(value: Boolean) = setBoolean(KEY_PRIVACY_ENGINE_ENABLED, value)
+
+    private fun privacyBool(key: String, default: Boolean): Boolean =
+        if (isInitialized() && isPrivacyEngineEnabled()) getBoolean(key, default) else false
+
+    // --- Typed Ghost & History getters/setters ---
+    @JvmStatic
+    fun isAyuGhostEnabled(): Boolean = privacyBool(KEY_AYU_GHOST_ENABLED, false)
 
     @JvmStatic
     fun setAyuGhostEnabled(value: Boolean) = setBoolean(KEY_AYU_GHOST_ENABLED, value)
 
     @JvmStatic
-    fun isAyuGhostDontReadMessages(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_DONT_READ_MESSAGES, true) else true
+    fun isAyuGhostDontReadMessages(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_READ_MESSAGES, true)
 
     @JvmStatic
     fun setAyuGhostDontReadMessages(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_READ_MESSAGES, value)
 
     @JvmStatic
-    fun isAyuGhostDontSendTyping(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_DONT_SEND_TYPING, true) else true
+    fun isAyuGhostDontSendTyping(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_SEND_TYPING, true)
 
     @JvmStatic
     fun setAyuGhostDontSendTyping(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_SEND_TYPING, value)
 
     @JvmStatic
-    fun isAyuGhostDontSendOnline(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_DONT_SEND_ONLINE, true) else true
+    fun isAyuGhostDontSendOnline(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_SEND_ONLINE, true)
 
     @JvmStatic
     fun setAyuGhostDontSendOnline(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_SEND_ONLINE, value)
 
     @JvmStatic
-    fun isAyuGhostDontReadStories(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_DONT_READ_STORIES, true) else true
+    fun isAyuGhostDontReadStories(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_READ_STORIES, true)
 
     @JvmStatic
     fun setAyuGhostDontReadStories(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_READ_STORIES, value)
 
     @JvmStatic
-    fun isAyuGhostAskBeforeStory(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_ASK_BEFORE_STORY, true) else true
+    fun isAyuGhostAskBeforeStory(): Boolean = privacyBool(KEY_AYU_GHOST_ASK_BEFORE_STORY, true)
 
     @JvmStatic
     fun setAyuGhostAskBeforeStory(value: Boolean) = setBoolean(KEY_AYU_GHOST_ASK_BEFORE_STORY, value)
 
     @JvmStatic
-    fun isAyuGhostMarkReadOnInteract(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, true) else true
+    fun isAyuGhostMarkReadOnInteract(): Boolean = privacyBool(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, true)
 
     @JvmStatic
     fun setAyuGhostMarkReadOnInteract(value: Boolean) = setBoolean(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, value)
 
     @JvmStatic
-    fun isAyuGhostSendSilent(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_SEND_SILENT, false) else false
+    fun isAyuGhostSendSilent(): Boolean = privacyBool(KEY_AYU_GHOST_SEND_SILENT, false)
 
     @JvmStatic
     fun setAyuGhostSendSilent(value: Boolean) = setBoolean(KEY_AYU_GHOST_SEND_SILENT, value)
 
     @JvmStatic
-    fun isAyuGhostSendScheduled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_GHOST_SEND_SCHEDULED, false) else false
+    fun isAyuGhostSendScheduled(): Boolean = privacyBool(KEY_AYU_GHOST_SEND_SCHEDULED, false)
 
     @JvmStatic
     fun setAyuGhostSendScheduled(value: Boolean) = setBoolean(KEY_AYU_GHOST_SEND_SCHEDULED, value)
 
     // Message history
     @JvmStatic
-    fun isAyuSaveDeleted(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_DELETED, true) else true
+    fun isAyuSaveDeleted(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED, true)
 
     @JvmStatic
     fun setAyuSaveDeleted(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED, value)
 
     @JvmStatic
-    fun isAyuSaveDeletedPrivate(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_DELETED_PRIVATE, true) else true
+    fun isAyuSaveDeletedPrivate(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_PRIVATE, true)
 
     @JvmStatic
     fun setAyuSaveDeletedPrivate(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_PRIVATE, value)
 
     @JvmStatic
-    fun isAyuSaveDeletedGroups(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_DELETED_GROUPS, true) else true
+    fun isAyuSaveDeletedGroups(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_GROUPS, true)
 
     @JvmStatic
     fun setAyuSaveDeletedGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_GROUPS, value)
 
     @JvmStatic
-    fun isAyuSaveDeletedChannels(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_DELETED_CHANNELS, true) else true
+    fun isAyuSaveDeletedChannels(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_CHANNELS, true)
 
     @JvmStatic
     fun setAyuSaveDeletedChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_CHANNELS, value)
 
     @JvmStatic
-    fun isAyuSaveDeletedBotMessages(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_DELETED_BOT_MESSAGES, true) else true
+    fun isAyuSaveDeletedBotMessages(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_BOT_MESSAGES, true)
 
     @JvmStatic
     fun setAyuSaveDeletedBotMessages(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_BOT_MESSAGES, value)
 
     @JvmStatic
-    fun isAyuSaveDeletedBotChats(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_DELETED_BOT_CHATS, true) else true
+    fun isAyuSaveDeletedBotChats(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_BOT_CHATS, true)
 
     @JvmStatic
     fun setAyuSaveDeletedBotChats(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_BOT_CHATS, value)
@@ -1198,43 +1261,37 @@ object BalgramConfig {
     fun setAyuDeletedExcludeMode(mode: Int) = setInt(KEY_AYU_DELETED_EXCLUDE_MODE, if (mode == AYU_MODE_INCLUDE) AYU_MODE_INCLUDE else AYU_MODE_EXCLUDE)
 
     @JvmStatic
-    fun isAyuSaveEdited(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_EDITED, true) else true
+    fun isAyuSaveEdited(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED, true)
 
     @JvmStatic
     fun setAyuSaveEdited(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED, value)
 
     @JvmStatic
-    fun isAyuSaveEditedPrivate(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_EDITED_PRIVATE, true) else true
+    fun isAyuSaveEditedPrivate(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_PRIVATE, true)
 
     @JvmStatic
     fun setAyuSaveEditedPrivate(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_PRIVATE, value)
 
     @JvmStatic
-    fun isAyuSaveEditedGroups(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_EDITED_GROUPS, true) else true
+    fun isAyuSaveEditedGroups(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_GROUPS, true)
 
     @JvmStatic
     fun setAyuSaveEditedGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_GROUPS, value)
 
     @JvmStatic
-    fun isAyuSaveEditedChannels(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_EDITED_CHANNELS, true) else true
+    fun isAyuSaveEditedChannels(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_CHANNELS, true)
 
     @JvmStatic
     fun setAyuSaveEditedChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_CHANNELS, value)
 
     @JvmStatic
-    fun isAyuSaveEditedBotMessages(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_EDITED_BOT_MESSAGES, true) else true
+    fun isAyuSaveEditedBotMessages(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_BOT_MESSAGES, true)
 
     @JvmStatic
     fun setAyuSaveEditedBotMessages(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_BOT_MESSAGES, value)
 
     @JvmStatic
-    fun isAyuSaveEditedBotChats(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_EDITED_BOT_CHATS, true) else true
+    fun isAyuSaveEditedBotChats(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_BOT_CHATS, true)
 
     @JvmStatic
     fun setAyuSaveEditedBotChats(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_BOT_CHATS, value)
@@ -1247,44 +1304,38 @@ object BalgramConfig {
     fun setAyuEditedExcludeMode(mode: Int) = setInt(KEY_AYU_EDITED_EXCLUDE_MODE, if (mode == AYU_MODE_INCLUDE) AYU_MODE_INCLUDE else AYU_MODE_EXCLUDE)
 
     @JvmStatic
-    fun isAyuSaveInArchived(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_IN_ARCHIVED, true) else true
+    fun isAyuSaveInArchived(): Boolean = privacyBool(KEY_AYU_SAVE_IN_ARCHIVED, true)
 
     @JvmStatic
     fun setAyuSaveInArchived(value: Boolean) = setBoolean(KEY_AYU_SAVE_IN_ARCHIVED, value)
 
     // Media saving
     @JvmStatic
-    fun isAyuSaveMediaPrivate(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE, true) else true
+    fun isAyuSaveMediaPrivate(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PRIVATE, true)
 
     @JvmStatic
     fun setAyuSaveMediaPrivate(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE, value)
 
     @JvmStatic
-    fun isAyuSaveMediaPublicChannels(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, false) else false
+    fun isAyuSaveMediaPublicChannels(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, false)
 
     @JvmStatic
     fun setAyuSaveMediaPublicChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, value)
 
     @JvmStatic
-    fun isAyuSaveMediaPrivateChannels(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, true) else true
+    fun isAyuSaveMediaPrivateChannels(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, true)
 
     @JvmStatic
     fun setAyuSaveMediaPrivateChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, value)
 
     @JvmStatic
-    fun isAyuSaveMediaPublicGroups(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, false) else false
+    fun isAyuSaveMediaPublicGroups(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, false)
 
     @JvmStatic
     fun setAyuSaveMediaPublicGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, value)
 
     @JvmStatic
-    fun isAyuSaveMediaPrivateGroups(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, true) else true
+    fun isAyuSaveMediaPrivateGroups(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, true)
 
     @JvmStatic
     fun setAyuSaveMediaPrivateGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, value)
@@ -1341,8 +1392,7 @@ object BalgramConfig {
 
     // Deleted appearance
     @JvmStatic
-    fun isAyuReplyDeletedAsQuote(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_REPLY_DELETED_AS_QUOTE, true) else true
+    fun isAyuReplyDeletedAsQuote(): Boolean = privacyBool(KEY_AYU_REPLY_DELETED_AS_QUOTE, true)
 
     @JvmStatic
     fun setAyuReplyDeletedAsQuote(value: Boolean) = setBoolean(KEY_AYU_REPLY_DELETED_AS_QUOTE, value)
@@ -1399,31 +1449,27 @@ object BalgramConfig {
 
     // Activity
     @JvmStatic
-    fun isAyuSaveLastSeen(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_LAST_SEEN, true) else true
+    fun isAyuSaveLastSeen(): Boolean = privacyBool(KEY_AYU_SAVE_LAST_SEEN, true)
 
     @JvmStatic
     fun setAyuSaveLastSeen(value: Boolean) = setBoolean(KEY_AYU_SAVE_LAST_SEEN, value)
 
     @JvmStatic
-    fun isAyuSaveReadDate(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_SAVE_READ_DATE, true) else true
+    fun isAyuSaveReadDate(): Boolean = privacyBool(KEY_AYU_SAVE_READ_DATE, true)
 
     @JvmStatic
     fun setAyuSaveReadDate(value: Boolean) = setBoolean(KEY_AYU_SAVE_READ_DATE, value)
 
     // Protected chats
     @JvmStatic
-    fun isAyuBypassNoForwards(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_BYPASS_NO_FORWARDS, false) else false
+    fun isAyuBypassNoForwards(): Boolean = privacyBool(KEY_AYU_BYPASS_NO_FORWARDS, false)
 
     @JvmStatic
     fun setAyuBypassNoForwards(value: Boolean) = setBoolean(KEY_AYU_BYPASS_NO_FORWARDS, value)
 
     // Security
     @JvmStatic
-    fun isAyuHidePhoneNumber(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_HIDE_PHONE_NUMBER, false) else false
+    fun isAyuHidePhoneNumber(): Boolean = privacyBool(KEY_AYU_HIDE_PHONE_NUMBER, false)
 
     @JvmStatic
     fun setAyuHidePhoneNumber(value: Boolean) = setBoolean(KEY_AYU_HIDE_PHONE_NUMBER, value)
@@ -2017,6 +2063,34 @@ object BalgramConfig {
 
     @JvmStatic
     fun setHideSimilarChannels(value: Boolean) = setBoolean(KEY_HIDE_SIMILAR_CHANNELS, value)
+
+    @JvmStatic
+    fun isHideSimilarBots(): Boolean =
+        if (isInitialized()) getBoolean(KEY_HIDE_SIMILAR_BOTS, false) else false
+
+    @JvmStatic
+    fun setHideSimilarBots(value: Boolean) = setBoolean(KEY_HIDE_SIMILAR_BOTS, value)
+
+    @JvmStatic
+    fun isShowGiftId(): Boolean =
+        if (isInitialized()) getBoolean(KEY_SHOW_GIFT_ID, true) else true
+
+    @JvmStatic
+    fun setShowGiftId(value: Boolean) = setBoolean(KEY_SHOW_GIFT_ID, value)
+
+    @JvmStatic
+    fun isPillStackVerticalScroll(): Boolean =
+        if (isInitialized()) getBoolean(KEY_PILL_STACK_VERTICAL_SCROLL, true) else true
+
+    @JvmStatic
+    fun setPillStackVerticalScroll(value: Boolean) = setBoolean(KEY_PILL_STACK_VERTICAL_SCROLL, value)
+
+    @JvmStatic
+    fun getPillStackPlacement(): PillStackPlacement =
+        if (isInitialized()) PillStackPlacement.fromKey(getString(KEY_PILL_STACK_PLACEMENT, PillStackPlacement.SEARCH_BAR.key)) else PillStackPlacement.SEARCH_BAR
+
+    @JvmStatic
+    fun setPillStackPlacement(value: PillStackPlacement) = setString(KEY_PILL_STACK_PLACEMENT, value.key)
 
     // --- Typed Interface Elements: Built-in Telegram AI ---
     @JvmStatic
@@ -3043,8 +3117,7 @@ object BalgramConfig {
 
     // --- Typed Stage 4: Privacy ---
     @JvmStatic
-    fun isHideBotsInBlocked(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_BOTS_IN_BLOCKED, false) else false
+    fun isHideBotsInBlocked(): Boolean = privacyBool(KEY_HIDE_BOTS_IN_BLOCKED, false)
 
     @JvmStatic
     fun setHideBotsInBlocked(value: Boolean) = setBoolean(KEY_HIDE_BOTS_IN_BLOCKED, value)
@@ -3232,6 +3305,13 @@ object BalgramConfig {
     fun setLocalPremiumEmojiStatus(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_EMOJI_STATUS, value)
 
     @JvmStatic
+    fun isLocalPremiumEmoji(): Boolean =
+        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_EMOJI, true) else true
+
+    @JvmStatic
+    fun setLocalPremiumEmoji(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_EMOJI, value)
+
+    @JvmStatic
     fun isLocalPremiumHidePromo(): Boolean =
         if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_HIDE_PROMO, true) else true
 
@@ -3374,4 +3454,173 @@ object BalgramConfig {
 
     @JvmStatic
     fun setWalletCardCustomJson(json: String) = setString(KEY_WALLET_CARD_CUSTOM_JSON, json)
+
+    // --- Typed Local Telegram Business ---
+    @JvmStatic
+    fun isLocalBusinessEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_LOCAL_BUSINESS_ENABLED, false) else false
+
+    @JvmStatic
+    fun setLocalBusinessEnabled(value: Boolean) = setBoolean(KEY_LOCAL_BUSINESS_ENABLED, value)
+
+    @JvmStatic
+    fun getLocalBusinessDataJson(): String =
+        if (isInitialized()) getString(KEY_LOCAL_BUSINESS_DATA_JSON, "") else ""
+
+    @JvmStatic
+    fun setLocalBusinessDataJson(json: String) = setString(KEY_LOCAL_BUSINESS_DATA_JSON, json)
+
+    @JvmStatic
+    fun getLocalBusinessStateJson(): String =
+        if (isInitialized()) getString(KEY_LOCAL_BUSINESS_STATE_JSON, "") else ""
+
+    @JvmStatic
+    fun setLocalBusinessStateJson(json: String) = setString(KEY_LOCAL_BUSINESS_STATE_JSON, json)
+
+    // --- Typed Element Ordering (Dock, Drawer, Dialogs Menu / Header) ---
+    private fun normalizeOrder(raw: String, defaults: List<String>): List<String> {
+        if (raw.isBlank()) return defaults
+        val allowed = defaults.toHashSet()
+        val result = ArrayList<String>(defaults.size)
+        val seen = HashSet<String>(defaults.size)
+        for (part in raw.split(',')) {
+            val key = part.trim()
+            if (key.isNotEmpty() && allowed.contains(key) && seen.add(key)) {
+                result.add(key)
+            }
+        }
+        for (def in defaults) {
+            if (seen.add(def)) {
+                result.add(def)
+            }
+        }
+        return result
+    }
+
+    @JvmStatic
+    fun getDockOrderCsv(): String =
+        if (isInitialized()) getString(KEY_DOCK_ORDER, DEFAULT_DOCK_ORDER.joinToString(","))
+        else DEFAULT_DOCK_ORDER.joinToString(",")
+
+    @JvmStatic
+    fun getDockOrder(): List<String> = normalizeOrder(getDockOrderCsv(), DEFAULT_DOCK_ORDER)
+
+    @JvmStatic
+    fun setDockOrder(keys: List<String>) {
+        val norm = normalizeOrder(keys.joinToString(","), DEFAULT_DOCK_ORDER)
+        setString(KEY_DOCK_ORDER, norm.joinToString(","))
+    }
+
+    @JvmStatic
+    fun resetDockOrder() = setString(KEY_DOCK_ORDER, DEFAULT_DOCK_ORDER.joinToString(","))
+
+    @JvmStatic
+    fun getDrawerOrderCsv(): String =
+        if (isInitialized()) getString(KEY_DRAWER_ORDER, DEFAULT_DRAWER_ORDER.joinToString(","))
+        else DEFAULT_DRAWER_ORDER.joinToString(",")
+
+    @JvmStatic
+    fun getDrawerOrder(): List<String> = normalizeOrder(getDrawerOrderCsv(), DEFAULT_DRAWER_ORDER)
+
+    @JvmStatic
+    fun setDrawerOrder(keys: List<String>) {
+        val norm = normalizeOrder(keys.joinToString(","), DEFAULT_DRAWER_ORDER)
+        setString(KEY_DRAWER_ORDER, norm.joinToString(","))
+    }
+
+    @JvmStatic
+    fun resetDrawerOrder() = setString(KEY_DRAWER_ORDER, DEFAULT_DRAWER_ORDER.joinToString(","))
+
+    @JvmStatic
+    fun getDialogsMenuOrderCsv(): String =
+        if (isInitialized()) getString(KEY_DIALOGS_MENU_ORDER, DEFAULT_DIALOGS_MENU_ORDER.joinToString(","))
+        else DEFAULT_DIALOGS_MENU_ORDER.joinToString(",")
+
+    @JvmStatic
+    fun getDialogsMenuOrder(): List<String> =
+        normalizeOrder(getDialogsMenuOrderCsv(), DEFAULT_DIALOGS_MENU_ORDER)
+
+    @JvmStatic
+    fun setDialogsMenuOrder(keys: List<String>) {
+        val norm = normalizeOrder(keys.joinToString(","), DEFAULT_DIALOGS_MENU_ORDER)
+        setString(KEY_DIALOGS_MENU_ORDER, norm.joinToString(","))
+    }
+
+    @JvmStatic
+    fun resetDialogsMenuOrder() =
+        setString(KEY_DIALOGS_MENU_ORDER, DEFAULT_DIALOGS_MENU_ORDER.joinToString(","))
+
+    // --- Typed No Referral ---
+    @JvmStatic
+    fun isNoRefHighlightEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_NOREF_HIGHLIGHT_ENABLED, false) else false
+
+    @JvmStatic
+    fun setNoRefHighlightEnabled(value: Boolean) = setBoolean(KEY_NOREF_HIGHLIGHT_ENABLED, value)
+
+    @JvmStatic
+    fun getNoRefHighlightColor(): Int =
+        if (isInitialized()) getInt(KEY_NOREF_HIGHLIGHT_COLOR, DEFAULT_NOREF_HIGHLIGHT_COLOR)
+        else DEFAULT_NOREF_HIGHLIGHT_COLOR
+
+    @JvmStatic
+    fun setNoRefHighlightColor(color: Int) = setInt(KEY_NOREF_HIGHLIGHT_COLOR, color)
+
+    @JvmStatic
+    fun isNoRefAskOnOpen(): Boolean =
+        if (isInitialized()) getBoolean(KEY_NOREF_ASK_ON_OPEN, true) else true
+
+    @JvmStatic
+    fun setNoRefAskOnOpen(value: Boolean) = setBoolean(KEY_NOREF_ASK_ON_OPEN, value)
+
+    @JvmStatic
+    fun isNoRefOpenBotWithoutRef(): Boolean =
+        if (isInitialized()) getBoolean(KEY_NOREF_OPEN_BOT_WITHOUT_REF, true) else true
+
+    @JvmStatic
+    fun setNoRefOpenBotWithoutRef(value: Boolean) = setBoolean(KEY_NOREF_OPEN_BOT_WITHOUT_REF, value)
+
+    @JvmStatic
+    fun isNoRefOnlySelectedChats(): Boolean =
+        if (isInitialized()) getBoolean(KEY_NOREF_ONLY_SELECTED_CHATS, false) else false
+
+    @JvmStatic
+    fun setNoRefOnlySelectedChats(value: Boolean) = setBoolean(KEY_NOREF_ONLY_SELECTED_CHATS, value)
+
+    @JvmStatic
+    fun getNoRefChatIds(): String =
+        if (isInitialized()) getString(KEY_NOREF_CHAT_IDS, "") else ""
+
+    @JvmStatic
+    fun setNoRefChatIds(csv: String) = setString(KEY_NOREF_CHAT_IDS, csv.trim())
+
+    // --- Typed Custom Recent Reactions ---
+    @JvmStatic
+    fun getCustomReactionsCsv(): String =
+        if (isInitialized()) getString(KEY_CUSTOM_REACTIONS_LIST, "") else ""
+
+    @JvmStatic
+    fun setCustomReactionsCsv(csv: String) = setString(KEY_CUSTOM_REACTIONS_LIST, csv.trim())
+
+    @JvmStatic
+    fun isCustomReactionsTwoRows(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CUSTOM_REACTIONS_TWO_ROWS, false) else false
+
+    @JvmStatic
+    fun setCustomReactionsTwoRows(value: Boolean) = setBoolean(KEY_CUSTOM_REACTIONS_TWO_ROWS, value)
+
+    @JvmStatic
+    fun isCustomReactionsAppendDefaults(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS, true) else true
+
+    @JvmStatic
+    fun setCustomReactionsAppendDefaults(value: Boolean) =
+        setBoolean(KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS, value)
+
+    @JvmStatic
+    fun resetCustomReactions() {
+        setString(KEY_CUSTOM_REACTIONS_LIST, "")
+        setBoolean(KEY_CUSTOM_REACTIONS_TWO_ROWS, false)
+        setBoolean(KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS, true)
+    }
 }

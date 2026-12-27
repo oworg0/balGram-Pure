@@ -56,27 +56,39 @@ object AyuMessageManager {
     fun init(context: Context) {
         val ctx = context.applicationContext
         appContext = ctx
+        if (BalgramConfig.isInitialized() && BalgramConfig.isPrivacySubsystemDisabled()) {
+            return
+        }
         AyuMediaManager.init(ctx)
         // Warm up DB helper asynchronously
         ioExecutor.execute {
             try {
-                AyuDatabaseHelper.getInstance(ctx).readableDatabase
+                if (!BalgramConfig.isInitialized() || !BalgramConfig.isPrivacySubsystemDisabled()) {
+                    AyuDatabaseHelper.getInstance(ctx).readableDatabase
+                }
             } catch (t: Throwable) {
                 FileLog.e("AyuMessageManager DB warmup failed", t)
             }
         }
     }
 
-    private fun db(): AyuDatabaseHelper? = appContext?.let { AyuDatabaseHelper.getInstance(it) }
+    private fun db(): AyuDatabaseHelper? {
+        if (BalgramConfig.isInitialized() && BalgramConfig.isPrivacySubsystemDisabled()) return null
+        return appContext?.let { AyuDatabaseHelper.getInstance(it) }
+    }
 
     private fun msgKey(account: Int, dialogId: Long, msgId: Int): String = "$account:$dialogId:$msgId"
     private fun dialogKey(account: Int, dialogId: Long): String = "$account:$dialogId"
     private fun userKey(account: Int, userId: Long): String = "$account:$userId"
 
+    private fun isEngineEnabled(): Boolean =
+        BalgramConfig.isInitialized() && BalgramConfig.isPrivacyEngineEnabled()
+
     // --- Preload / lookup deleted status ---
 
     @JvmStatic
     fun preloadDialogDeleted(account: Int, dialogId: Long) {
+        if (!isEngineEnabled()) return
         val dk = dialogKey(account, dialogId)
         if (preloadedDialogs.putIfAbsent(dk, true) != null) return
         val database = db() ?: return
@@ -90,6 +102,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun isMessageDeleted(msgObj: MessageObject?): Boolean {
+        if (!isEngineEnabled()) return false
         if (msgObj == null || msgObj.messageOwner == null) return false
         if (msgObj.deleted) return true
         return isMessageDeleted(msgObj.currentAccount, msgObj.dialogId, msgObj.id)
@@ -97,7 +110,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun isMessageDeleted(account: Int, dialogId: Long, msgId: Int): Boolean {
-        if (msgId <= 0) return false
+        if (!isEngineEnabled() || msgId <= 0) return false
         return deletedKeysCache[msgKey(account, dialogId, msgId)] == true
     }
 
@@ -130,7 +143,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun shouldSaveDeleted(account: Int, dialogId: Long, message: TLRPC.Message?): Boolean {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveDeleted()) return false
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) return false
         if (dialogId == 0L || message == null || message.id <= 0) return false
         if (!BalgramConfig.isAyuSaveInArchived() && isArchivedDialog(account, dialogId)) return false
         if (!matchesExceptionRule(dialogId, BalgramConfig.getAyuDeletedExcludeMode(), BalgramConfig.getAyuDeletedExceptions())) {
@@ -182,7 +195,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun shouldSaveEdited(account: Int, dialogId: Long, message: TLRPC.Message?): Boolean {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveEdited()) return false
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveEdited()) return false
         if (dialogId == 0L) return false
         if (!BalgramConfig.isAyuSaveInArchived() && isArchivedDialog(account, dialogId)) return false
         if (!matchesExceptionRule(dialogId, BalgramConfig.getAyuEditedExcludeMode(), BalgramConfig.getAyuEditedExceptions())) {
@@ -226,7 +239,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun shouldSaveMedia(account: Int, dialogId: Long): Boolean {
-        if (!BalgramConfig.isInitialized()) return false
+        if (!isEngineEnabled()) return false
         if (DialogObject.isUserDialog(dialogId) || DialogObject.isEncryptedDialog(dialogId)) {
             return BalgramConfig.isAyuSaveMediaPrivate()
         }
@@ -247,7 +260,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun onMessagesDeleting(account: Int, dialogId: Long, messages: List<TLRPC.Message>?) {
-        if (messages.isNullOrEmpty() || !BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveDeleted()) {
+        if (messages.isNullOrEmpty() || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) {
             return
         }
         val database = db() ?: return
@@ -317,7 +330,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun shouldKeepDeletedMessageInChat(account: Int, dialogId: Long, msgId: Int): Boolean {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveDeleted()) return false
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) return false
         return isMessageDeleted(account, dialogId, msgId)
     }
 
@@ -332,7 +345,7 @@ object AyuMessageManager {
         messages: ArrayList<TLRPC.Message>?,
         isInitialLoading: Boolean
     ) {
-        if (messages == null || dialogId == 0L || !BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveDeleted()) {
+        if (messages == null || dialogId == 0L || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) {
             return
         }
         val database = db() ?: return
@@ -452,7 +465,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun onMessageEdited(account: Int, oldMsg: MessageObject?, newMsg: MessageObject?) {
-        if (newMsg?.messageOwner == null) return
+        if (!isEngineEnabled() || newMsg?.messageOwner == null) return
         val dialogId = newMsg.dialogId
         if (!shouldSaveEdited(account, dialogId, newMsg.messageOwner)) return
         val database = db() ?: return
@@ -481,8 +494,16 @@ object AyuMessageManager {
 
     @JvmStatic
     fun onUserStatusUpdate(account: Int, userId: Long, status: TLRPC.UserStatus?) {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveLastSeen()) return
         if (userId <= 0 || status == null) return
+        val selfId = try {
+            UserConfig.getInstance(account).clientUserId
+        } catch (_: Throwable) {
+            0L
+        }
+        if (selfId > 0L && userId == selfId) {
+            AyuGhostManager.recordOwnServerStatus(account, status)
+        }
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveLastSeen()) return
         val realTime: Int = when (status) {
             is TLRPC.TL_userStatusOffline -> status.expires
             is TLRPC.TL_userStatusOnline -> ConnectionsManager.getInstance(account).currentTime
@@ -515,7 +536,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun formatHiddenUserStatus(account: Int, user: TLRPC.User?): String? {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveLastSeen()) return null
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveLastSeen()) return null
         if (user == null || user.bot || user.id <= 0) return null
         val saved = getSavedLastSeen(account, user.id)
         if (saved <= 0) return null
@@ -531,7 +552,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun onReadHistoryOutbox(account: Int, dialogId: Long, maxId: Int, readDate: Int) {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuSaveReadDate()) return
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveReadDate()) return
         if (dialogId == 0L || maxId <= 0) return
         val timestamp = if (readDate > 0) readDate else ConnectionsManager.getInstance(account).currentTime
         val dk = dialogKey(account, dialogId)
@@ -557,14 +578,14 @@ object AyuMessageManager {
 
     @JvmStatic
     fun isNoForwardsBypassed(): Boolean {
-        return BalgramConfig.isInitialized() && BalgramConfig.isAyuBypassNoForwards()
+        return isEngineEnabled() && BalgramConfig.isAyuBypassNoForwards()
     }
 
     // --- Security: Hide Phone & Bot Account ---
 
     @JvmStatic
     fun isPhoneHidden(): Boolean {
-        return BalgramConfig.isInitialized() && BalgramConfig.isAyuHidePhoneNumber()
+        return isEngineEnabled() && BalgramConfig.isAyuHidePhoneNumber()
     }
 
     @JvmStatic
@@ -615,7 +636,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun getDeletedAlphaMultiplier(msgObj: MessageObject?): Float {
-        if (!BalgramConfig.isInitialized() || msgObj == null) return 1f
+        if (!isEngineEnabled() || msgObj == null) return 1f
         if (!isMessageDeleted(msgObj)) return 1f
         return BalgramConfig.getAyuDeletedAlpha()
     }
@@ -623,7 +644,7 @@ object AyuMessageManager {
     @JvmStatic
     fun applyDeletedLabel(baseTimeString: CharSequence?, msgObj: MessageObject?): CharSequence {
         val base = baseTimeString ?: ""
-        if (!BalgramConfig.isInitialized() || msgObj == null || !isMessageDeleted(msgObj)) {
+        if (!isEngineEnabled() || msgObj == null || !isMessageDeleted(msgObj)) {
             return base
         }
         val style = BalgramConfig.getAyuDeletedMarkStyle()
@@ -652,7 +673,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun getDeletedIconExtraWidthPx(msgObj: MessageObject?): Int {
-        if (!BalgramConfig.isInitialized() || msgObj == null || !isMessageDeleted(msgObj)) {
+        if (!isEngineEnabled() || msgObj == null || !isMessageDeleted(msgObj)) {
             return 0
         }
         return when (BalgramConfig.getAyuDeletedMarkStyle()) {
@@ -711,7 +732,7 @@ object AyuMessageManager {
 
     @JvmStatic
     fun getDeletedQuoteText(account: Int, dialogId: Long, msgObj: MessageObject?): String? {
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuReplyDeletedAsQuote()) return null
+        if (!isEngineEnabled() || !BalgramConfig.isAyuReplyDeletedAsQuote()) return null
         if (msgObj == null || !isMessageDeleted(msgObj)) return null
         val liveText = msgObj.messageOwner?.message
         if (!liveText.isNullOrBlank()) return liveText.trim()
@@ -731,11 +752,13 @@ object AyuMessageManager {
 
     @JvmStatic
     fun getEditHistory(account: Int, dialogId: Long, msgId: Int): List<AyuDatabaseHelper.EditRevisionRecord> {
+        if (!isEngineEnabled()) return emptyList()
         return db()?.getEditHistory(account, dialogId, msgId) ?: emptyList()
     }
 
     @JvmStatic
     fun hasEditHistory(account: Int, dialogId: Long, msgId: Int): Boolean {
+        if (!isEngineEnabled()) return false
         return (db()?.getEditHistoryCount(account, dialogId, msgId) ?: 0) > 0
     }
 
@@ -756,6 +779,42 @@ object AyuMessageManager {
         lastSeenCache.clear()
         lastOutboxReadMax.clear()
         preloadedDialogs.clear()
+    }
+
+    @JvmStatic
+    fun destroyAndPurgeAll(context: Context?) {
+        val ctx = context?.applicationContext ?: appContext
+        BalgramConfig.setPrivacySubsystemDisabled(true)
+        deletedKeysCache.clear()
+        lastSeenCache.clear()
+        lastOutboxReadMax.clear()
+        preloadedDialogs.clear()
+        ioExecutor.execute {
+            if (ctx != null) {
+                AyuDatabaseHelper.deleteDatabaseFiles(ctx)
+                AyuMediaManager.deleteAllStorage(ctx)
+            }
+        }
+        notifyPhoneVisibilityChanged()
+    }
+
+    @JvmStatic
+    fun restorePrivacySubsystem(context: Context?) {
+        val ctx = context?.applicationContext ?: appContext
+        BalgramConfig.setPrivacySubsystemDisabled(false)
+        BalgramConfig.setPrivacyEngineEnabled(true)
+        if (ctx != null) {
+            appContext = ctx
+            AyuMediaManager.init(ctx)
+            ioExecutor.execute {
+                try {
+                    AyuDatabaseHelper.getInstance(ctx).readableDatabase
+                } catch (t: Throwable) {
+                    FileLog.e("AyuMessageManager DB restore warmup failed", t)
+                }
+            }
+        }
+        notifyPhoneVisibilityChanged()
     }
 
     /**

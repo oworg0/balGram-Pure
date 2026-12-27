@@ -156,6 +156,7 @@ class AppearanceSettingsActivity : BaseFragment() {
                 ) {
                     if (BalgramConfig.getPureThemeMode() != mode) {
                         BalgramConfig.setPureThemeMode(mode)
+                        com.balgram.pure.ui.theme.PureThemeManager.syncNativeThemeForMode(context, mode)
                         applyAndRefresh(context)
                         parentActivity?.let {
                             Toast.makeText(
@@ -490,21 +491,14 @@ class AppearanceSettingsActivity : BaseFragment() {
             )
         )
         val walletCardSection = BalgramSettingsUi.createCard(context)
-        val customWalletOn = com.balgram.pure.wallet.BalgramWalletCardConfig.getStyle().enabled
         walletCardSection.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Оформление карты кошелька", "Wallet card design"),
                 subtitle = BalgramLocale.tr(
-                    "Градиенты, свои HEX-цвета, блик и стикеры",
-                    "Gradients, custom HEX colors, sheen, and stickers"
+                    "Градиенты, свои HEX-цвета, блик и векторные символы",
+                    "Gradients, custom HEX colors, sheen, and vector symbols"
                 ),
-                value = if (customWalletOn) {
-                    BalgramLocale.tr("Настроена", "Custom")
-                } else {
-                    BalgramLocale.tr("Сток", "Default")
-                },
-                valueColor = accent,
                 showDivider = false
             ) { presentFragment(com.balgram.pure.wallet.WalletCardCustomizerActivity()) }
         )
@@ -588,7 +582,7 @@ class AppearanceSettingsActivity : BaseFragment() {
             PureThemeMode.SYSTEM -> BalgramLocale.tr("Текущая тема Telegram", "Current Telegram theme")
             PureThemeMode.BLACK -> BalgramLocale.tr("#0B0B0C · тёмный монохром", "#0B0B0C · dark monochrome")
             PureThemeMode.WHITE -> BalgramLocale.tr("#F7F8FA · светлая тема", "#F7F8FA · light theme")
-            PureThemeMode.EMERALD -> BalgramLocale.tr("#0B0F0E · акцент #10B981", "#0B0F0E · #10B981 accent")
+            PureThemeMode.EMERALD -> BalgramLocale.tr("День #C6E6D7 · Ночь #0A1F18", "Day #C6E6D7 · Night #0A1F18")
         }
         col.addView(TextView(context).apply {
             text = shortModeSub

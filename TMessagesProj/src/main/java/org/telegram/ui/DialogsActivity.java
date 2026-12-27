@@ -495,6 +495,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private FragmentSearchField fragmentSearchField;
     private SearchTextWatcher fragmentSearchFieldWatcher;
     private com.balgram.pure.pillstack.PillStackBadgeView pillStackBadgeView;
+    private FrameLayout pillStackHeaderSlot;
+    private boolean pillStackInHeader;
 
     private SearchTabsAndFiltersLayout searchTabsAndFiltersLayout;
     private ViewPagerFixed.TabsView searchTabsView;
@@ -897,11 +899,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             boolean result;
             if (child == viewPages[0] || (viewPages.length > 1 && child == viewPages[1]) || child == topPanelLayout || child == filterTabsView) {
+                final boolean pureOpaqueTabs = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs();
+                if (pureOpaqueTabs && child == filterTabsView && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.getAlpha() > 0.01f) {
+                    final float headerBottom = -getY() + getActionBarTop() + actionBar.getHeight();
+                    final float tabsTop = filterTabsView.getTop() + filterTabsView.getTranslationY();
+                    if (tabsTop > headerBottom && tabsTop - headerBottom <= dp(12)) {
+                        canvas.drawRect(0, headerBottom, getMeasuredWidth(), tabsTop + dp(1), actionBarDefaultPaint);
+                    }
+                }
                 canvas.save();
 
                 final boolean doNotClip = child == topPanelLayout || child == filterTabsView;
                 if (!doNotClip) {
-                    canvas.clipRect(0, -getY() + getActionBarTop() + getActionBarFullHeight(), getMeasuredWidth(), getMeasuredHeight());
+                    float clipTop = -getY() + getActionBarTop() + getActionBarFullHeight();
+                    if (pureOpaqueTabs && filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.getAlpha() > 0.01f && !searching) {
+                        final float tabsBottom = filterTabsView.getBottom() + filterTabsView.getTranslationY();
+                        if (tabsBottom > clipTop) {
+                            clipTop = tabsBottom;
+                        }
+                    }
+                    canvas.clipRect(0, clipTop, getMeasuredWidth(), getMeasuredHeight());
                 }
                 if (slideFragmentProgress != 1f) {
                     if (slideFragmentLite) {
@@ -2760,6 +2777,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.shouldRefreshForKey(key)) {
                     AndroidUtilities.runOnUIThread(this::updateBalgramHeaderTitle);
                 }
+                if (com.balgram.pure.config.BalgramConfig.KEY_PILL_STACK_PLACEMENT.equals(key)
+                        || com.balgram.pure.config.BalgramConfig.KEY_HIDE_SEARCH_BAR.equals(key)
+                        || com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
+                    AndroidUtilities.runOnUIThread(this::updatePillStackPlacement);
+                }
+                if (com.balgram.pure.config.BalgramConfig.KEY_DIALOGS_MENU_ORDER.equals(key)) {
+                    AndroidUtilities.runOnUIThread(this::checkUi_balgramHeaderItems);
+                }
             };
             com.balgram.pure.config.BalgramConfig.addListener(balgramHeaderConfigListener);
         }
@@ -3265,8 +3290,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             speedItem.setOnClickListener(v -> showDialog(new PremiumFeatureBottomSheet(DialogsActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_DOWNLOAD_SPEED, true)));
 
             fragmentSearchField.addAdditionalIcon(speedItem);
-            pillStackBadgeView = new com.balgram.pure.pillstack.PillStackBadgeView(context, this, fragmentSearchField, false);
-            fragmentSearchField.setEndOverlayView(pillStackBadgeView);
+            if (!onlySelect && folderId == 0 && communityId == 0) {
+                pillStackBadgeView = new com.balgram.pure.pillstack.PillStackBadgeView(context, this, fragmentSearchField, false);
+                pillStackBadgeView.setOnVisibilityChangedListener(this::updatePillStackPlacement);
+            }
             fragmentSearchField.updateColors();
         }
 
@@ -3330,7 +3357,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
                 fragmentSearchField.setCloseButtonVisible(true);
-                if (pillStackBadgeView != null) pillStackBadgeView.setSearchModeActive(true);
+                if (pillStackBadgeView != null) {
+                    pillStackBadgeView.setSearchModeActive(true);
+                }
+                updatePillStackPlacement();
                 updateFloatingButtonVisibility(true);
                 checkUi_mainTabsVisible();
             }
@@ -3362,7 +3392,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 updateProxyButton(false, false);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
                 fragmentSearchField.setCloseButtonVisible(false);
-                if (pillStackBadgeView != null) pillStackBadgeView.setSearchModeActive(false);
+                if (pillStackBadgeView != null) {
+                    pillStackBadgeView.setSearchModeActive(false);
+                }
+                updatePillStackPlacement();
                 updateFloatingButtonVisibility(true);
                 checkUi_mainTabsVisible();
                 glassEngine.invalidate();
@@ -3423,6 +3456,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 showItemOptions();
                 return true;
             });
+            if (pillStackBadgeView != null) {
+                menu.setClipChildren(false);
+                menu.setClipToPadding(false);
+                pillStackHeaderSlot = new FrameLayout(context);
+                pillStackHeaderSlot.setClipChildren(false);
+                pillStackHeaderSlot.setClipToPadding(false);
+                pillStackHeaderSlot.setVisibility(View.GONE);
+                LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT);
+                slotLp.leftMargin = dp(4);
+                slotLp.rightMargin = dp(4);
+                int optIdx = menu.indexOfChild(optionsItem);
+                menu.addView(pillStackHeaderSlot, optIdx >= 0 ? optIdx : menu.getChildCount(), slotLp);
+                updatePillStackPlacement();
+            }
         }
 
         searchItem.setSearchFieldHint(getString(R.string.Search));
@@ -3507,20 +3554,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setClipContent(true);
         //}
         actionBar.setTitleActionRunnable(() -> {
-            Runnable scrollTopAction = () -> {
-                if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
-                    hideFloatingButton(false);
-                }
-                if (hasOnlySlefStories && getStoriesController().hasOnlySelfStories()) {
-                    dialogStoriesCell.openSelfStories();
-                } else {
-                    scrollToTop(true, true);
-                }
-            };
-            if (!onlySelect && folderId == 0 && communityId == 0 && com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.onTitleClicked(DialogsActivity.this, scrollTopAction, this::updateBalgramHeaderTitle)) {
+            if (!onlySelect && folderId == 0 && communityId == 0 && com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.onTitleClicked(DialogsActivity.this, this::scrollDialogsToTopFromHeader, this::updateBalgramHeaderTitle)) {
                 return;
             }
-            scrollTopAction.run();
+            scrollDialogsToTopFromHeader();
         });
 
         if (
@@ -3907,9 +3944,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else if (id == 9901) {
                     presentFragment(new com.balgram.pure.ui.BalgramPureSettingsActivity());
                 } else if (id == 9902) {
-                    boolean curDark = com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() != null ? com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() : Theme.isCurrentThemeDark();
-                    com.balgram.pure.config.BalgramConfig.setPureThemeMode(curDark ? com.balgram.pure.config.BalgramConfig.PureThemeMode.WHITE : com.balgram.pure.config.BalgramConfig.PureThemeMode.BLACK);
-                    com.balgram.pure.ui.theme.PureThemeManager.applyChanges(getParentActivity(), false);
+                    com.balgram.pure.ui.theme.PureThemeManager.toggleDayNight(getParentActivity());
                     checkUi_balgramHeaderItems();
                 } else if (id == 3) {
                     showSearch(true, true, true);
@@ -5143,11 +5178,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (filterTabsView != null) {
-            BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
-            filterTabsViewBackground.setRadius(dp(18));
-            filterTabsViewBackground.setPadding(dp(6.666f));
-            filterTabsView.setPadding(0, dp(7), 0, dp(7));
-            filterTabsView.setBlurredBackground(filterTabsViewBackground);
+            final boolean pureOpaqueTabs = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs();
+            if (pureOpaqueTabs) {
+                filterTabsView.setPadding(0, dp(7), 0, dp(7));
+                filterTabsView.setBlurredBackground(null);
+                filterTabsView.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 0, 0));
+            } else {
+                BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
+                filterTabsViewBackground.setRadius(dp(18));
+                filterTabsViewBackground.setPadding(dp(6.666f));
+                filterTabsView.setPadding(0, dp(7), 0, dp(7));
+                filterTabsView.setBlurredBackground(filterTabsViewBackground);
+                contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
+            }
             filterTabsView.setOnUnreadOnlyBannerListeners(() -> {
                 getMessagesController().setFilterUnreadOnly(getUnreadOnlyBannerFilter(), false);
             }, () -> {
@@ -5161,7 +5205,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     fragmentView.invalidate();
                 }
             });
-            contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
         }
 
         if (fragmentSearchField != null) {
@@ -5329,7 +5372,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         };
         dialogStoriesCell.setActionBar(actionBar);
-        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));
+        dialogStoriesCell.setMenuItemsOffset((isArchive() || (hasMainTabs && com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic())) ? dp(68) : dpf2(16.66f));
         dialogStoriesCell.allowGlobalUpdates = false;
         dialogStoriesCell.setVisibility(View.GONE);
         animateToHasStories = false;
@@ -7114,10 +7157,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (actionBar != null) {
                     actionBar.setEnabled(true);
                 }
-                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
                 if (!searching && (actionBar == null || !actionBar.isActionModeShowed())) {
                     com.balgram.pure.ui.theme.ClassicDrawerHelper.restoreHamburgerButton(actionBar);
                 }
+            }
+            if (dialogStoriesCell != null) {
+                dialogStoriesCell.setMenuItemsOffset((isArchive() || com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) ? dp(68) : dpf2(16.66f));
             }
             checkUi_searchFieldVisibility();
             checkUi_itemSearchVisibility();
@@ -7485,9 +7531,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (actionBar != null) {
                 actionBar.setEnabled(true);
             }
-            com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
+            com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
             if (!searching && (actionBar == null || !actionBar.isActionModeShowed())) {
                 com.balgram.pure.ui.theme.ClassicDrawerHelper.restoreHamburgerButton(actionBar);
+            }
+            if (dialogStoriesCell != null) {
+                dialogStoriesCell.setMenuItemsOffset(dp(68));
             }
             com.balgram.pure.ui.theme.PureUiStyleHelper.applyActionBarStyle(actionBar);
         }
@@ -13738,7 +13787,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         final boolean isCurrentThemeDark;
-        if (resourceProvider != null) {
+        final Boolean pureDarkOverride = com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride();
+        if (pureDarkOverride != null) {
+            isCurrentThemeDark = pureDarkOverride;
+        } else if (resourceProvider != null) {
             isCurrentThemeDark = resourceProvider.isDark();
         } else {
             isCurrentThemeDark = Theme.isCurrentThemeDark();
@@ -13768,7 +13820,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             boolean toDark;
-            if (toDark = dayThemeName.equals(themeInfo.getKey())) {
+            if (com.balgram.pure.config.BalgramConfig.getPureThemeMode() == com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
+                toDark = !isCurrentThemeDark;
+                themeInfo = Theme.getTheme(toDark
+                    ? com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_DARK_NAME
+                    : com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_LIGHT_NAME);
+            } else if (toDark = dayThemeName.equals(themeInfo.getKey())) {
                 themeInfo = Theme.getTheme(nightThemeName);
             } else {
                 themeInfo = Theme.getTheme(dayThemeName);
@@ -14116,6 +14173,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (pillStackBadgeView != null) {
             pillStackBadgeView.refreshState();
         }
+        updatePillStackPlacement();
         if (com.balgram.pure.ui.theme.PureUiStyleHelper.shouldHideFloatingSearchField()) {
             final boolean showInline = animatorSearchVisible.getValue() || searching;
             fragmentSearchField.setAlpha(showInline ? 1f : 0f);
@@ -14209,6 +14267,56 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         FragmentFloatingButton.setAnimatedVisibility(speedItem, factor);
     }
 
+    private void scrollDialogsToTopFromHeader() {
+        if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
+            hideFloatingButton(false);
+        }
+        if (hasOnlySlefStories && getStoriesController().hasOnlySelfStories()) {
+            dialogStoriesCell.openSelfStories();
+        } else {
+            scrollToTop(true, true);
+        }
+    }
+
+    private void updatePillStackPlacement() {
+        if (pillStackBadgeView == null) {
+            return;
+        }
+        final boolean searchBarHidden = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldHideFloatingSearchField();
+        final boolean wantHeader = com.balgram.pure.pillstack.PillStackManager.isHeaderPlacementEffective(searchBarHidden) && pillStackHeaderSlot != null;
+        if (wantHeader != pillStackInHeader || pillStackBadgeView.getParent() == null) {
+            pillStackInHeader = wantHeader;
+            AndroidUtilities.removeFromParent(pillStackBadgeView);
+            if (wantHeader) {
+                if (fragmentSearchField != null) {
+                    fragmentSearchField.setEndOverlayView(null);
+                }
+                pillStackBadgeView.setSearchField(null);
+                pillStackBadgeView.setHeaderCompact(true);
+                pillStackHeaderSlot.addView(pillStackBadgeView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.CENTER_VERTICAL));
+            } else if (fragmentSearchField != null) {
+                pillStackBadgeView.setSearchField(fragmentSearchField);
+                pillStackBadgeView.setHeaderCompact(false);
+                fragmentSearchField.setEndOverlayView(pillStackBadgeView);
+            }
+        }
+        final float headerFade = (1f - progressToActionMode) * (1f - animatorSearchVisible.getFloatValue()) * (1f - getRightSlidingProgress()) * (1f - animatorDoneButtonVisible.getFloatValue());
+        final boolean showInHeader = pillStackInHeader
+                && pillStackHeaderSlot != null
+                && pillStackBadgeView.shouldDisplay()
+                && !searching
+                && headerFade > 0.01f;
+        if (pillStackHeaderSlot != null) {
+            pillStackHeaderSlot.setVisibility(showInHeader ? View.VISIBLE : View.GONE);
+            if (showInHeader) {
+                pillStackHeaderSlot.setAlpha(headerFade);
+            }
+        }
+        if (fragmentSearchField != null) {
+            fragmentSearchField.updateEndOverlayPadding();
+        }
+    }
+
     private void updateBalgramHeaderTitle() {
         if (actionBar == null || searching || folderId != 0 || communityId != 0 || onlySelect) {
             return;
@@ -14238,6 +14346,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             pureThemeToggleItem.setIcon(curDark ? R.drawable.ic_balgram_sun : R.drawable.ic_balgram_moon);
             FragmentFloatingButton.setAnimatedVisibility(pureThemeToggleItem, show ? baseFactor : 0f);
         }
+        if (actionBar != null && actionBar.menu != null) {
+            com.balgram.pure.utils.BalgramTweaksHelper.applyDialogsHeaderOrder(
+                actionBar.menu, pureThemeToggleItem, balgramQuickItem, downloadsItem
+            );
+        }
+        updatePillStackPlacement();
     }
 
     private void checkUi_itemSearchVisibility() {
@@ -14567,21 +14681,49 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void updateExtraThemeColors() {
         try {
+            if (fragmentView != null) {
+                fragmentView.setBackgroundColor(getThemedColor(com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive() ? Theme.key_actionBarDefault : Theme.key_windowBackgroundWhite));
+            }
+            if (fragmentSearchField != null) {
+                fragmentSearchField.updateColors();
+            }
             if (commentView != null && commentView.getEditField() != null) {
                 commentView.getEditField().setCursorColor(getThemedColor(Theme.key_chat_messagePanelCursor));
             }
             if (selectedDialogsCountTextView != null) {
                 selectedDialogsCountTextView.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
             }
-            if (filterTabsView != null && filterTabsView.getSelectorDrawable() instanceof GradientDrawable) {
-                final boolean actionMode = actionBar != null && actionBar.isActionModeShowed();
-                ((GradientDrawable) filterTabsView.getSelectorDrawable()).setColor(getThemedColor(actionMode ? Theme.key_profile_tabSelectedLine : Theme.key_actionBarTabLine));
+            if (filterTabsView != null) {
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs()) {
+                    filterTabsView.setBlurredBackground(null);
+                    filterTabsView.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                    if (filterTabsView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                        FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) filterTabsView.getLayoutParams();
+                        if (flp.leftMargin != 0 || flp.rightMargin != 0) {
+                            flp.leftMargin = 0;
+                            flp.rightMargin = 0;
+                            filterTabsView.setLayoutParams(flp);
+                        }
+                    }
+                }
+                if (filterTabsView.getSelectorDrawable() instanceof GradientDrawable) {
+                    final boolean actionMode = actionBar != null && actionBar.isActionModeShowed();
+                    ((GradientDrawable) filterTabsView.getSelectorDrawable()).setColor(getThemedColor(actionMode ? Theme.key_profile_tabSelectedLine : Theme.key_actionBarTabLine));
+                }
                 filterTabsView.invalidate();
             }
             if (actionBar != null) {
+                actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                actionBar.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+                actionBar.setSubtitleColor(getThemedColor(Theme.key_actionBarDefaultSubtitle));
+                actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                actionBar.setItemsBackgroundColor(getThemedColor(Theme.key_actionBarDefaultSelector), false);
                 if (folderId != 0 || communityId != 0) {
                     actionBar.setSearchTextColor(getThemedColor(Theme.key_actionBarDefaultArchivedSearch), false);
                     actionBar.setSearchTextColor(getThemedColor(Theme.key_actionBarDefaultArchivedSearchPlaceholder), true);
+                } else {
+                    actionBar.setSearchTextColor(getThemedColor(Theme.key_actionBarDefaultSearch), false);
+                    actionBar.setSearchTextColor(getThemedColor(Theme.key_actionBarDefaultSearchPlaceholder), true);
                 }
                 if (actionBar.isActionModeShowed()) {
                     actionBar.setActionModeOverrideColor(getThemedColor(Theme.key_windowBackgroundWhite));

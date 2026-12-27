@@ -107,6 +107,7 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                 }
             }
 
+            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(info);
             Theme.switchThemeWithReveal(info, false, accentId, view);
 
             selectedPosition = position;
@@ -190,11 +191,18 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                     }
 
                     boolean toDark;
-                    if (toDark = !Theme.isCurrentThemeDark()) {
+                    if (com.balgram.pure.ui.theme.PureThemeManager.isEmeraldThemeName(themeInfo.name)
+                            || com.balgram.pure.config.BalgramConfig.getPureThemeMode() == com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
+                        toDark = !Theme.isCurrentThemeDark();
+                        themeInfo = Theme.getTheme(toDark
+                                ? com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_DARK_NAME
+                                : com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_LIGHT_NAME);
+                    } else if (toDark = !Theme.isCurrentThemeDark()) {
                         themeInfo = Theme.getTheme(nightThemeName);
                     } else {
                         themeInfo = Theme.getTheme(dayThemeName);
                     }
+                    com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
 
                     darkThemeDrawable.setCustomEndFrame(toDark ? darkThemeDrawable.getFramesCount() - 1 : 0);
 

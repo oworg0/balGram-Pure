@@ -21,6 +21,7 @@ import org.json.JSONTokener
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.R
+import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
@@ -629,7 +630,7 @@ object BalgramBadgeManager {
             addView(ImageView(context).apply {
                 setImageDrawable(BalgramBadgeDrawable.create(type, sizeDp = 42f, context = context))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }, FrameLayout.LayoutParams(AndroidUtilities.dp(46f), AndroidUtilities.dp(46f), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(AndroidUtilities.dp(48f), AndroidUtilities.dp(48f), Gravity.CENTER))
         }
         root.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(64f), AndroidUtilities.dp(64f)))
 
@@ -705,7 +706,9 @@ object BalgramBadgeManager {
     }
 
     /**
-     * Attaches a balGram Pure brand badge in ChatAvatarContainer without overriding GiD warnings.
+     * Attaches a balGram Pure brand badge in ChatAvatarContainer rightDrawable2
+     * so Telegram Premium star / custom emoji status stays intact in rightDrawable.
+     * Respects GiD scam warnings as higher priority.
      */
     @JvmStatic
     fun applyChatHeaderBadge(
@@ -716,19 +719,54 @@ object BalgramBadgeManager {
     ): Boolean {
         if (avatarContainer == null) return false
         val titleView = avatarContainer.titleTextView ?: return false
+        val isSavedMessages = when {
+            user != null && (user.self || UserObject.isUserSelf(user)) -> true
+            fragment is org.telegram.ui.ChatActivity && chat == null -> {
+                fragment.dialogId == UserConfig.getInstance(fragment.currentAccount).clientUserId
+            }
+            else -> false
+        }
+        if (isSavedMessages) {
+            if (titleView.rightDrawable2 is BalgramBadgeDrawable) {
+                titleView.setRightDrawable2(null)
+                titleView.setRightDrawable2OnClick(null)
+            }
+            return false
+        }
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: return false
+        val badge = getBadgeForDialog(user, chat) ?: run {
+            if (titleView.rightDrawable2 is BalgramBadgeDrawable) {
+                titleView.setRightDrawable2(null)
+                titleView.setRightDrawable2OnClick(null)
+            }
+            return false
+        }
         val ownerName = when {
             user != null -> UserObject.getUserName(user)
             chat != null -> chat.title
             else -> null
         }
-        titleView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP))
+        titleView.setDrawablePadding(AndroidUtilities.dp(3.5f))
+        titleView.setRightDrawable2(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP))
         titleView.setRightDrawableOutside(true)
-        titleView.setRightDrawableOnClick {
+        titleView.setRightDrawable2OnClick {
             showBadgeInfoSheet(fragment, badge, ownerName)
         }
         return true
+    }
+
+    /**
+     * Creates a balGram Pure brand badge drawable for ProfileSearchCell's dedicated extra slot
+     * so Premium star / emoji status stays intact in statusDrawable.
+     */
+    @JvmStatic
+    fun createSearchCellExtraBadge(
+        user: TLRPC.User?,
+        chat: TLRPC.Chat?
+    ): Drawable? {
+        if (user != null && (UserObject.isUserSelf(user) || GidScamBaseManager.isScammer(user.id))) return null
+        val badge = getBadgeForDialog(user, chat) ?: return null
+        return BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP)
     }
 
     /**
@@ -751,7 +789,8 @@ object BalgramBadgeManager {
     }
 
     /**
-     * Attaches a balGram Pure brand badge inside UserCell's nameTextView rightDrawable.
+     * Attaches a balGram Pure brand badge inside UserCell's nameTextView rightDrawable2
+     * so Premium star / emoji status stays intact in rightDrawable.
      * Respects GiD scam warnings as higher priority.
      */
     @JvmStatic
@@ -762,14 +801,21 @@ object BalgramBadgeManager {
     ): Boolean {
         if (nameTextView == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: return false
-        nameTextView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DIALOG_SIZE_DP))
+        val badge = getBadgeForDialog(user, chat) ?: run {
+            if (nameTextView.rightDrawable2 is BalgramBadgeDrawable) {
+                nameTextView.setRightDrawable2(null)
+            }
+            return false
+        }
+        nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
+        nameTextView.setRightDrawable2(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DIALOG_SIZE_DP))
         nameTextView.setRightDrawableOutside(true)
         return true
     }
 
     /**
-     * Attaches a balGram Pure brand badge in ProfileActivity header with interactive bottom sheet.
+     * Attaches a balGram Pure brand badge in ProfileActivity header rightDrawable2
+     * so Premium star / custom emoji status stays intact in rightDrawable with its native click.
      * Respects GiD scam warnings as higher priority.
      */
     @JvmStatic
@@ -781,15 +827,22 @@ object BalgramBadgeManager {
     ): Boolean {
         if (nameTextView == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: return false
+        val badge = getBadgeForDialog(user, chat) ?: run {
+            if (nameTextView.rightDrawable2 is BalgramBadgeDrawable) {
+                nameTextView.setRightDrawable2(null)
+                nameTextView.setRightDrawable2OnClick(null)
+            }
+            return false
+        }
         val ownerName = when {
             user != null -> UserObject.getUserName(user)
             chat != null -> chat.title
             else -> null
         }
-        nameTextView.setRightDrawable(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.PROFILE_SIZE_DP))
+        nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
+        nameTextView.setRightDrawable2(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.PROFILE_SIZE_DP))
         nameTextView.setRightDrawableOutside(true)
-        nameTextView.setRightDrawableOnClick {
+        nameTextView.setRightDrawable2OnClick {
             showBadgeInfoSheet(fragment, badge, ownerName)
         }
         return true

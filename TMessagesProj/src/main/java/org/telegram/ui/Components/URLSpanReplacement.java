@@ -20,6 +20,7 @@ public class URLSpanReplacement extends URLSpan {
 
     private TextStyleSpan.TextStyleRun style;
     private boolean navigateToPremiumBot;
+    private int pureHighlightColor;
 
     public URLSpanReplacement(String url) {
         this(url, null);
@@ -28,6 +29,10 @@ public class URLSpanReplacement extends URLSpan {
     public URLSpanReplacement(String url, TextStyleSpan.TextStyleRun run) {
         super(url != null ? url.replace('\u202E', ' ') : url);
         style = run;
+    }
+
+    public void setPureHighlightColor(int color) {
+        this.pureHighlightColor = color;
     }
 
     public void setNavigateToPremiumBot(boolean navigateToPremiumBot) {
@@ -54,6 +59,9 @@ public class URLSpanReplacement extends URLSpan {
         if (style != null) {
             style.applyStyle(p);
             p.setUnderlineText(p.linkColor == color);
+        }
+        if (pureHighlightColor != 0) {
+            p.setColor(pureHighlightColor);
         }
     }
 }

@@ -63,14 +63,11 @@ class ChatManagementSettingsActivity : BaseFragment() {
         val toolsCard = BalgramSettingsUi.createCard(context)
 
         val pinsCount = LocalPinsManager.getPinnedCount(currentAccount)
-        val pinsValue = if (!BalgramConfig.isLocalPinsEnabled()) BalgramLocale.tr("Выкл.", "Off") else "$pinsCount"
         toolsCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Локальные закрепы", "Local pins"),
                 subtitle = BalgramLocale.tr("Без лимита Telegram", "No Telegram limit"),
-                value = pinsValue,
-                valueColor = if (BalgramConfig.isLocalPinsEnabled() && pinsCount > 0) accent else textSecondary,
                 showDivider = true
             ) { presentFragment(LocalPinsSettingsActivity()) }
         )
@@ -92,8 +89,6 @@ class ChatManagementSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Фильтры сообщений", "Message filters"),
                 subtitle = filtersSubtitle,
-                value = MessageFiltersManager.getStatusSummary(),
-                valueColor = if (filtersEnabled) accent else textSecondary,
                 showDivider = false
             ) { presentFragment(FiltersSettingsActivity()) }
         )

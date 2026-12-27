@@ -30,7 +30,7 @@ class LocalPremiumSettingsActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Локальный Premium", "Local Premium"))
+        actionBar.setTitle(BalgramLocale.tr("Локальный Premium и Business", "Local Premium & Business"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -49,7 +49,7 @@ class LocalPremiumSettingsActivity : BaseFragment() {
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar.setTitle(BalgramLocale.tr("Локальный Premium", "Local Premium"))
+        actionBar.setTitle(BalgramLocale.tr("Локальный Premium и Business", "Local Premium & Business"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val enabled = BalgramConfig.isLocalPremiumEnabled()
@@ -61,17 +61,19 @@ class LocalPremiumSettingsActivity : BaseFragment() {
         masterCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Включить локальный Premium", "Enable Local Premium"),
+                title = BalgramLocale.tr("Включить локальный Premium и Business", "Enable Local Premium & Business"),
                 subtitle = BalgramLocale.tr(
-                    "Работает только на этом устройстве",
-                    "Works locally on this device"
+                    "Включает возможности Premium и Business локально на этом устройстве",
+                    "Enables Premium and Business features locally on this device"
                 ),
                 checked = enabled,
                 showDivider = false
             ) { on ->
                 BalgramConfig.setLocalPremiumEnabled(on)
+                BalgramConfig.setLocalBusinessEnabled(on)
                 BalgramLocalPremium.notifyLocalUiChanged()
                 dependentViews.forEach { BalgramSettingsUi.setSectionEnabled(it, on) }
+                rebuildUi(context)
             }
         )
         BalgramSettingsUi.addCardWithEdges(container, masterCard)
@@ -127,6 +129,21 @@ class LocalPremiumSettingsActivity : BaseFragment() {
                 showDivider = true
             ) { on ->
                 BalgramConfig.setLocalPremiumEmojiStatus(on)
+                BalgramLocalPremium.notifyLocalUiChanged()
+            }
+        )
+        optionsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Премиум-эмодзи", "Premium emojis"),
+                subtitle = BalgramLocale.tr(
+                    "В тексте видны всем пользователям balGram Pure; одиночный эмодзи отправляется маленькой картинкой.",
+                    "Visible in text to all balGram Pure users; a single emoji is sent as a small image."
+                ),
+                checked = BalgramConfig.isLocalPremiumEmoji(),
+                showDivider = true
+            ) { on ->
+                BalgramConfig.setLocalPremiumEmoji(on)
                 BalgramLocalPremium.notifyLocalUiChanged()
             }
         )
@@ -239,6 +256,72 @@ class LocalPremiumSettingsActivity : BaseFragment() {
         }
 
         dependentViews.forEach { BalgramSettingsUi.setSectionEnabled(it, enabled) }
+
+        val botsHeader = BalgramSettingsUi.createSectionHeader(
+            context,
+            BalgramLocale.tr("Бизнес и оформление", "Business & appearance")
+        )
+        container.addView(botsHeader)
+        val botsCard = BalgramSettingsUi.createCard(context)
+        botsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Локальные функции Business", "Local Business features"),
+                subtitle = BalgramLocale.tr(
+                    "Быстрые ответы, приветствие, автоответчик и визитка",
+                    "Quick replies, greeting, away message & card"
+                ),
+                checked = BalgramConfig.isLocalBusinessEnabled(),
+                showDivider = true
+            ) { on ->
+                BalgramConfig.setLocalBusinessEnabled(on)
+                BalgramLocalPremium.notifyLocalUiChanged()
+            }
+        )
+        botsCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Настроить Telegram Business", "Configure Telegram Business"),
+                subtitle = BalgramLocale.tr(
+                    "Быстрые ответы, приветствия, «Нет на месте», ссылки и визитка",
+                    "Quick replies, greeting, away message, links & card"
+                ),
+                showChevron = true,
+                showDivider = true
+            ) {
+                presentFragment(com.balgram.pure.business.LocalBusinessSettingsActivity())
+            }
+        )
+        botsCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Цвета профиля и имени", "Profile & name colors"),
+                subtitle = BalgramLocale.tr(
+                    "Локальные цвета профиля, ответов и эмодзи-статус",
+                    "Local profile color, reply color, and emoji status"
+                ),
+                showChevron = true,
+                showDivider = true
+            ) {
+                presentFragment(org.telegram.ui.PeerColorActivity(0))
+            }
+        )
+        botsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Скрывать похожих ботов", "Hide similar bots"),
+                subtitle = BalgramLocale.tr(
+                    "Скрывает вкладку и список похожих ботов в профилях. Также активно при включённом скрытии промо.",
+                    "Hides the similar bots tab and list in profiles. Also active when promo hiding is enabled."
+                ),
+                checked = BalgramConfig.isHideSimilarBots(),
+                showDivider = false
+            ) { on ->
+                BalgramConfig.setHideSimilarBots(on)
+                BalgramLocalPremium.notifyLocalUiChanged()
+            }
+        )
+        BalgramSettingsUi.addCardWithEdges(container, botsCard)
 
         container.addView(
             BalgramSettingsUi.createHintText(

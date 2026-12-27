@@ -198,13 +198,15 @@ public class HintView2 extends View {
     }
 
     public HintView2 setGlass(BlurredBackgroundDrawableViewFactory factory, @Nullable BlurredBackgroundProvider style) {
-        glass = factory.create(this, style != null ? style : BlurredBackgroundProviderImpl.hint(null));
-        glass.setCallback(this);
-        glass.setRadius(rounding + glassExtraRounding);
-        glass.setThickness((int) glassThickness);
-        glass.setIntensity(1f);
-        glass.setEvenRim(true);
-        glass.setAlpha(0);
+        glass = factory != null ? factory.create(this, style != null ? style : BlurredBackgroundProviderImpl.hint(null)) : null;
+        if (glass != null) {
+            glass.setCallback(this);
+            glass.setRadius(rounding + glassExtraRounding);
+            glass.setThickness((int) glassThickness);
+            glass.setIntensity(1f);
+            glass.setEvenRim(true);
+            glass.setAlpha(0);
+        }
         pathSet = false;
         invalidate();
         return this;

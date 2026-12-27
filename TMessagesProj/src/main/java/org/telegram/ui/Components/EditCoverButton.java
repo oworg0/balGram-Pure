@@ -56,9 +56,11 @@ public class EditCoverButton extends View {
     }
 
     public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable blurredBackgroundDrawable) {
-        this.blurredBackgroundDrawable = blurredBackgroundDrawable
-            .setPadding(dp(4))
-            .setRadius(dp(11));
+        this.blurredBackgroundDrawable = blurredBackgroundDrawable != null
+            ? blurredBackgroundDrawable
+                .setPadding(dp(4))
+                .setRadius(dp(11))
+            : null;
     }
 
     @Override

@@ -529,6 +529,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         actionBarLayout.setFragmentStack(mainFragmentsStack);
         actionBarLayout.setFragmentStackChangedListener(() -> {
             checkSystemBarColors(true, false);
+            if (actionBarLayout.getFragmentStack().size() == 1) {
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(actionBarLayout.getFragmentStack().get(0).fragmentView);
+            }
             if (getLastFragment() != null && getLastFragment().getLastStoryViewer() != null) {
                 getLastFragment().getLastStoryViewer().updatePlayingMode();
             }
@@ -1137,7 +1140,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         checkSystemBarColors(useCurrentFragment, true, !isNavigationBarColorFrozen);
     }
 
-    private void checkSystemBarColors(boolean checkStatusBar, boolean checkNavigationBar) {
+    public void checkSystemBarColors(boolean checkStatusBar, boolean checkNavigationBar) {
         checkSystemBarColors(false, checkStatusBar, checkNavigationBar);
     }
 
@@ -7633,6 +7636,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             fragment.showDialog(dialog);
             dialog.setCanceledOnTouchOutside(false);
         } else if (id == NotificationCenter.didSetNewTheme) {
+            com.balgram.pure.ui.theme.PureThemeManager.refreshCache();
             ThemeBind.updateAll();
             notifyThemeColorsChanged();
             Boolean nightTheme = (Boolean) args[0];

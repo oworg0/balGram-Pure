@@ -141,8 +141,8 @@ object MessageMenuHelper {
             i--
         }
 
-        // Remove stock history/info/AI/speech items if turned off in Message Menu settings
-        if (!BalgramConfig.isMsgMenuHistory()) {
+        // Remove stock history/info/AI/speech items if turned off in Message Menu settings or privacy subsystem is disabled
+        if (!BalgramConfig.isMsgMenuHistory() || BalgramConfig.isPrivacySubsystemDisabled()) {
             removeOption(ChatActivity.OPTION_AYU_EDIT_HISTORY, icons, items, options)
         }
         if (!BalgramConfig.isMsgMenuDetails()) {
@@ -197,6 +197,24 @@ object MessageMenuHelper {
             items.add(BalgramLocale.tr("Добавить в плейлист", "Add to playlist"))
             options.add(ChatActivity.OPTION_BALGRAM_ADD_PLAYLIST)
             icons.add(R.drawable.msg_filled_data_music)
+        }
+
+        if ((selectedObject.isAnyKindOfSticker || selectedObject.isAnimatedEmoji) && selectedObject.document != null) {
+            items.add(
+                if (selectedObject.isAnimatedEmoji) {
+                    BalgramLocale.tr("Сохранить эмодзи", "Save emoji")
+                } else {
+                    BalgramLocale.tr("Сохранить стикер", "Save sticker")
+                }
+            )
+            options.add(ChatActivity.OPTION_BALGRAM_SAVE_STICKER_EMOJI)
+            icons.add(R.drawable.msg_download)
+        }
+
+        if (!BalgramConfig.isHideReactions() && !selectedObject.isSponsored && selectedObject.id > 0) {
+            items.add(BalgramLocale.tr("Настроить реакции", "Customize reactions"))
+            options.add(ChatActivity.OPTION_BALGRAM_CUSTOM_REACTIONS)
+            icons.add(R.drawable.msg_settings)
         }
     }
 
@@ -431,6 +449,20 @@ object MessageMenuHelper {
             }
             ChatActivity.OPTION_BALGRAM_ADD_PLAYLIST -> {
                 com.balgram.pure.player.BalgramPlaylistManager.showAddToPlaylistDialog(context, selectedObject)
+                true
+            }
+            ChatActivity.OPTION_BALGRAM_SAVE_STICKER_EMOJI -> {
+                com.balgram.pure.utils.StickerEmojiSaver.saveDocument(
+                    context,
+                    account,
+                    selectedObject.document,
+                    selectedObject,
+                    selectedObject.isAnimatedEmoji
+                )
+                true
+            }
+            ChatActivity.OPTION_BALGRAM_CUSTOM_REACTIONS -> {
+                chatActivity.presentFragment(com.balgram.pure.reactions.CustomReactionsSettingsActivity())
                 true
             }
             else -> false

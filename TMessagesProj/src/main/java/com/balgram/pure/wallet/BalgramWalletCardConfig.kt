@@ -63,11 +63,53 @@ object BalgramWalletCardConfig {
 
     @JvmField
     val STICKER_PALETTE: List<String> = listOf(
-        "💎", "✨", "⚡", "🔥", "🌙", "⭐",
-        "🚀", "👑", "🍀", "🖤", "🧊", "🪙",
-        "🎯", "🌸", "🦋", "🎮", "🎧", "🐱",
-        "♠", "♥", "◆", "♣", "★", "∞"
+        "diamond", "star", "bolt", "moon",
+        "crown", "spark", "clover", "heart",
+        "infinity", "shield", "coin", "gamepad",
+        "note", "compass", "wave", "planet"
     )
+
+    @JvmStatic
+    fun stickerTitle(key: String): String = when (normalizeStickerKey(key)) {
+        "diamond" -> com.balgram.pure.i18n.BalgramLocale.tr("Кристалл", "Diamond")
+        "star" -> com.balgram.pure.i18n.BalgramLocale.tr("Звезда", "Star")
+        "bolt" -> com.balgram.pure.i18n.BalgramLocale.tr("Молния", "Bolt")
+        "moon" -> com.balgram.pure.i18n.BalgramLocale.tr("Полумесяц", "Moon")
+        "crown" -> com.balgram.pure.i18n.BalgramLocale.tr("Корона", "Crown")
+        "spark" -> com.balgram.pure.i18n.BalgramLocale.tr("Искра", "Spark")
+        "clover" -> com.balgram.pure.i18n.BalgramLocale.tr("Клевер", "Clover")
+        "heart" -> com.balgram.pure.i18n.BalgramLocale.tr("Сердце", "Heart")
+        "infinity" -> com.balgram.pure.i18n.BalgramLocale.tr("Бесконечность", "Infinity")
+        "shield" -> com.balgram.pure.i18n.BalgramLocale.tr("Щит", "Shield")
+        "coin" -> com.balgram.pure.i18n.BalgramLocale.tr("Монета", "Coin")
+        "gamepad" -> com.balgram.pure.i18n.BalgramLocale.tr("Геймпад", "Gamepad")
+        "note" -> com.balgram.pure.i18n.BalgramLocale.tr("Нота", "Note")
+        "compass" -> com.balgram.pure.i18n.BalgramLocale.tr("Компас", "Compass")
+        "wave" -> com.balgram.pure.i18n.BalgramLocale.tr("Волна", "Wave")
+        "planet" -> com.balgram.pure.i18n.BalgramLocale.tr("Планета", "Planet")
+        else -> com.balgram.pure.i18n.BalgramLocale.tr("Символ", "Symbol")
+    }
+
+    @JvmStatic
+    fun normalizeStickerKey(raw: String): String = when (raw) {
+        "💎", "◆", "🧊", "diamond" -> "diamond"
+        "⭐", "★", "star" -> "star"
+        "⚡", "bolt" -> "bolt"
+        "🌙", "moon" -> "moon"
+        "👑", "crown" -> "crown"
+        "✨", "🔥", "spark" -> "spark"
+        "🍀", "♣", "clover" -> "clover"
+        "🖤", "♥", "🌸", "heart" -> "heart"
+        "∞", "infinity" -> "infinity"
+        "♠", "shield" -> "shield"
+        "🪙", "coin" -> "coin"
+        "🎮", "gamepad" -> "gamepad"
+        "🎧", "note" -> "note"
+        "🎯", "🚀", "compass" -> "compass"
+        "🦋", "wave" -> "wave"
+        "🐱", "planet" -> "planet"
+        else -> "diamond"
+    }
 
     private val listeners = CopyOnWriteArraySet<Listener>()
 

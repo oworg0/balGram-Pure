@@ -94,6 +94,7 @@ class ClassicDrawerView(
     private var lastBoundName = ""
     private var lastBoundPhone = ""
     private var lastDrawerVisSig = -1
+    private var lastDrawerOrderSig = ""
     private var accountsDirty = true
 
     init {
@@ -271,10 +272,25 @@ class ClassicDrawerView(
     }
 
     private fun applyDrawerItemVisibility() {
-        var anyRegularVisible = false
+        val order = BalgramConfig.getDrawerOrder()
+        val byKey = menuRows.associateBy { it.key }
+        val orderSig = order.joinToString(",")
+        if (orderSig != lastDrawerOrderSig) {
+            lastDrawerOrderSig = orderSig
+            menuContainer.removeAllViews()
+            for (k in order) {
+                val refs = byKey[k] ?: continue
+                if (k == "balgram") {
+                    menuContainer.addView(menuDivider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, 0f, 6f, 0f, 6f))
+                }
+                menuContainer.addView(refs.root, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+            }
+        }
+        var anyBeforeBalgram = false
         var balgramVisible = false
-        for (i in 0 until menuRows.size) {
-            val refs = menuRows[i]
+        var sawBalgram = false
+        for (k in order) {
+            val refs = byKey[k] ?: continue
             val visible = when (refs.key) {
                 "profile" -> BalgramConfig.isDrawerShowProfile()
                 "new_group" -> BalgramConfig.isDrawerShowNewGroup()
@@ -290,11 +306,12 @@ class ClassicDrawerView(
             refs.root.visibility = if (visible) View.VISIBLE else View.GONE
             if (refs.key == "balgram") {
                 balgramVisible = visible
-            } else if (visible) {
-                anyRegularVisible = true
+                sawBalgram = true
+            } else if (visible && !sawBalgram) {
+                anyBeforeBalgram = true
             }
         }
-        menuDivider.visibility = if (anyRegularVisible && balgramVisible) View.VISIBLE else View.GONE
+        menuDivider.visibility = if (anyBeforeBalgram && balgramVisible) View.VISIBLE else View.GONE
         themeToggleView.visibility = if (BalgramConfig.isDrawerShowThemeToggle()) View.VISIBLE else View.GONE
         val showAccSwitch = BalgramConfig.isDrawerShowAccountSwitch()
         expandArrowView.visibility = if (showAccSwitch) View.VISIBLE else View.GONE
@@ -326,10 +343,7 @@ class ClassicDrawerView(
     }
 
     private fun toggleDayNight() {
-        val currentDark = PureThemeManager.isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
-        val nextMode = if (currentDark) BalgramConfig.PureThemeMode.WHITE else BalgramConfig.PureThemeMode.BLACK
-        BalgramConfig.setPureThemeMode(nextMode)
-        PureThemeManager.applyChanges(hostFragment.parentActivity ?: context, rebuildAll = false)
+        PureThemeManager.toggleDayNight(hostFragment.parentActivity ?: context)
         refresh(force = true)
     }
 
@@ -376,10 +390,11 @@ class ClassicDrawerView(
         sig = 31 * sig + photoId.hashCode()
 
         val visSig = computeDrawerVisSig()
-        if (!force && sig == lastThemeSignature && visSig == lastDrawerVisSig) {
+        val orderSig = BalgramConfig.getDrawerOrderCsv()
+        if (!force && sig == lastThemeSignature && visSig == lastDrawerVisSig && orderSig == lastDrawerOrderSig) {
             return
         }
-        if (force || visSig != lastDrawerVisSig) {
+        if (force || visSig != lastDrawerVisSig || orderSig != lastDrawerOrderSig) {
             lastDrawerVisSig = visSig
             applyDrawerItemVisibility()
         }
@@ -491,13 +506,18 @@ class ClassicDrawerView(
             accountsContainer.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         }
 
-        val addRefs = createMenuItem("add_account", R.drawable.msg_add, "Добавить аккаунт", "Add Account", isAccent = false) {
-            onCloseDrawer(false)
-            hostFragment.presentFragment(LoginActivity())
+        if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
+            val addRefs = createMenuItem("add_account", R.drawable.msg_add, "Добавить аккаунт", "Add Account", isAccent = false) {
+                onCloseDrawer(false)
+                val freeSlot = (0 until UserConfig.MAX_ACCOUNT_COUNT).firstOrNull { !UserConfig.getInstance(it).isClientActivated }
+                if (freeSlot != null) {
+                    hostFragment.presentFragment(LoginActivity(freeSlot))
+                }
+            }
+            addRefs.icon.setColorFilter(accent)
+            addRefs.label.setTextColor(textPrimary)
+            accountsContainer.addView(addRefs.root, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         }
-        addRefs.icon.setColorFilter(accent)
-        addRefs.label.setTextColor(textPrimary)
-        accountsContainer.addView(addRefs.root, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         accountsContainer.addView(
             View(context).apply { setBackgroundColor(dividerColor) },
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1)
@@ -554,6 +574,7 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
     private var lastInsetTop = 0
     internal var lastDrawerState: Int = STATE_IDLE
     private var hwLayersActive = false
+    internal var openFallbackRunnable: Runnable? = null
 
     init {
         fitsSystemWindows = false
@@ -567,6 +588,13 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
         drawerChild = drawer
     }
 
+    internal fun cancelOpenFallback() {
+        openFallbackRunnable?.let {
+            removeCallbacks(it)
+            openFallbackRunnable = null
+        }
+    }
+
     internal fun setHardwareLayers(enabled: Boolean) {
         if (hwLayersActive == enabled) return
         hwLayersActive = enabled
@@ -575,12 +603,293 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
         contentChild?.setLayerType(type, null)
     }
 
+    internal fun isDrawerActuallyOpen(dv: View): Boolean {
+        return isDrawerOpen(dv) && dv.visibility == View.VISIBLE && dv.right > AndroidUtilities.dp(10f)
+    }
+
+    private fun readFirstLayout(): Boolean {
+        return try {
+            val f = DrawerLayout::class.java.getDeclaredField("mFirstLayout")
+            f.isAccessible = true
+            f.getBoolean(this)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun setFirstLayout(value: Boolean) {
+        try {
+            val f = DrawerLayout::class.java.getDeclaredField("mFirstLayout")
+            f.isAccessible = true
+            f.setBoolean(this, value)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun resetDragHelper(fieldName: String) {
+        try {
+            val draggerField = DrawerLayout::class.java.getDeclaredField(fieldName)
+            draggerField.isAccessible = true
+            val dragger = draggerField.get(this) ?: return
+            val cls = dragger.javaClass
+            try {
+                cls.getMethod("cancel").invoke(dragger)
+            } catch (_: Throwable) {
+            }
+            try {
+                val scrollerField = cls.getDeclaredField("mScroller")
+                scrollerField.isAccessible = true
+                val scroller = scrollerField.get(dragger) as? android.widget.OverScroller
+                scroller?.abortAnimation()
+            } catch (_: Throwable) {
+            }
+            try {
+                val idleField = cls.getDeclaredField("mSetIdleRunnable")
+                idleField.isAccessible = true
+                val idleRunnable = idleField.get(dragger) as? Runnable
+                if (idleRunnable != null) {
+                    removeCallbacks(idleRunnable)
+                }
+            } catch (_: Throwable) {
+            }
+            try {
+                val dragStateField = cls.getDeclaredField("mDragState")
+                dragStateField.isAccessible = true
+                dragStateField.setInt(dragger, STATE_IDLE)
+            } catch (_: Throwable) {
+            }
+            try {
+                val capturedField = cls.getDeclaredField("mCapturedView")
+                capturedField.isAccessible = true
+                capturedField.set(dragger, null)
+            } catch (_: Throwable) {
+            }
+            try {
+                val activePtrField = cls.getDeclaredField("mActivePointerId")
+                activePtrField.isAccessible = true
+                activePtrField.setInt(dragger, -1)
+            } catch (_: Throwable) {
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun removeCallbackPeek(fieldName: String) {
+        try {
+            val cbField = DrawerLayout::class.java.getDeclaredField(fieldName)
+            cbField.isAccessible = true
+            val cb = cbField.get(this) ?: return
+            cb.javaClass.getMethod("removeCallbacks").invoke(cb)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun ensureLeftEdgeSize() {
+        try {
+            val draggerField = DrawerLayout::class.java.getDeclaredField("mLeftDragger")
+            draggerField.isAccessible = true
+            val dragger = draggerField.get(this) ?: return
+            val cls = dragger.javaClass
+            val defaultEdge = cls.getMethod("getDefaultEdgeSize").invoke(dragger) as? Int ?: edgeTouchPx
+            val desiredEdge = maxOf(defaultEdge, edgeTouchPx)
+            cls.getMethod("setEdgeSize", Int::class.javaPrimitiveType).invoke(dragger, desiredEdge)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun isLeftDraggerIdleAndClean(): Boolean {
+        return try {
+            val draggerField = DrawerLayout::class.java.getDeclaredField("mLeftDragger")
+            draggerField.isAccessible = true
+            val dragger = draggerField.get(this) ?: return true
+            val dragState = dragger.javaClass.getMethod("getViewDragState").invoke(dragger) as? Int ?: STATE_IDLE
+            val canceledField = DrawerLayout::class.java.getDeclaredField("mChildrenCanceledTouch")
+            canceledField.isAccessible = true
+            val canceled = canceledField.getBoolean(this)
+            val stateField = DrawerLayout::class.java.getDeclaredField("mDrawerState")
+            stateField.isAccessible = true
+            val drawerState = stateField.getInt(this)
+            dragState == STATE_IDLE && !canceled && drawerState == STATE_IDLE
+        } catch (_: Throwable) {
+            lastDrawerState == STATE_IDLE
+        }
+    }
+
+    private fun setDrawerLayoutParamsState(dv: View, onScreen: Float, openState: Int) {
+        try {
+            val lp = dv.layoutParams as? LayoutParams ?: return
+            val onScreenField = LayoutParams::class.java.getDeclaredField("onScreen")
+            onScreenField.isAccessible = true
+            onScreenField.setFloat(lp, onScreen)
+            val openStateField = LayoutParams::class.java.getDeclaredField("openState")
+            openStateField.isAccessible = true
+            openStateField.setInt(lp, openState)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun setScrimOpacity(value: Float) {
+        try {
+            val f = DrawerLayout::class.java.getDeclaredField("mScrimOpacity")
+            f.isAccessible = true
+            f.setFloat(this, value)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun ensureDrawerOnTop(dv: View) {
+        val count = childCount
+        if (count > 1 && getChildAt(count - 1) !== dv) {
+            bringChildToFront(dv)
+        }
+    }
+
+    /**
+     * Safely resets both ViewDragHelpers, pending peek/idle callbacks, and DrawerLayout flags
+     * so repeated opens (swipe or hamburger button) always succeed without restarting the app.
+     */
+    internal fun resetDraggerAndState() {
+        removeCallbackPeek("mLeftCallback")
+        removeCallbackPeek("mRightCallback")
+        resetDragHelper("mLeftDragger")
+        resetDragHelper("mRightDragger")
+        try {
+            val canceledField = DrawerLayout::class.java.getDeclaredField("mChildrenCanceledTouch")
+            canceledField.isAccessible = true
+            canceledField.setBoolean(this, false)
+        } catch (_: Throwable) {
+        }
+        try {
+            val stateField = DrawerLayout::class.java.getDeclaredField("mDrawerState")
+            stateField.isAccessible = true
+            stateField.setInt(this, STATE_IDLE)
+        } catch (_: Throwable) {
+        }
+        try {
+            val inLayoutField = DrawerLayout::class.java.getDeclaredField("mInLayout")
+            inLayoutField.isAccessible = true
+            inLayoutField.setBoolean(this, false)
+        } catch (_: Throwable) {
+        }
+        lastDrawerState = STATE_IDLE
+        edgeDown = false
+        setHardwareLayers(false)
+        if (PureUiStyleHelper.isOldClassic()) {
+            ensureLeftEdgeSize()
+        }
+    }
+
+    internal fun forceCloseImmediately(dv: View?) {
+        cancelOpenFallback()
+        // Reset draggers first so close/layout does not emit stale onViewPositionChanged callbacks.
+        resetDraggerAndState()
+        if (dv != null) {
+            setDrawerLayoutParamsState(dv, 0f, 0)
+            dv.translationX = 0f
+            dv.translationY = 0f
+            dv.alpha = 1f
+            dv.visibility = View.INVISIBLE
+            dv.clearFocus()
+            if (width > 0 && height > 0 && dv.measuredWidth > 0) {
+                dv.layout(-dv.measuredWidth, 0, 0, height)
+            }
+        }
+        setScrimOpacity(0f)
+        if (PureUiStyleHelper.isOldClassic()) {
+            setDrawerLockMode(LOCK_MODE_UNLOCKED)
+            setDrawerLockMode(LOCK_MODE_UNLOCKED, GravityCompat.START)
+        }
+        invalidate()
+    }
+
+    internal fun prepareForOpen(dv: ClassicDrawerView) {
+        isEnabled = true
+        visibility = View.VISIBLE
+        alpha = 1f
+        translationX = 0f
+        translationY = 0f
+        contentChild?.let {
+            it.isEnabled = true
+            it.alpha = 1f
+        }
+        dv.isEnabled = true
+        dv.alpha = 1f
+        dv.translationX = 0f
+        dv.translationY = 0f
+        ensureDrawerOnTop(dv)
+        resetDraggerAndState()
+        setDrawerLockMode(LOCK_MODE_UNLOCKED)
+        setDrawerLockMode(LOCK_MODE_UNLOCKED, GravityCompat.START)
+        ensureLeftEdgeSize()
+        if (readFirstLayout()) {
+            val contentOk = contentChild?.let { it.width > 0 && it.height > 0 } ?: true
+            val desiredW = if (dv.measuredWidth > 0) dv.measuredWidth else ClassicDrawerHelper.computeDrawerWidthPx(context, width)
+            if (width > 0 && height > 0 && contentOk && desiredW > 0) {
+                if (dv.measuredWidth != desiredW || dv.measuredHeight != height) {
+                    dv.measure(
+                        MeasureSpec.makeMeasureSpec(desiredW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                    )
+                }
+                dv.layout(-desiredW, 0, 0, height)
+                setFirstLayout(false)
+            } else {
+                requestLayout()
+            }
+        } else if (width > 0 && height > 0 && dv.width <= 0) {
+            val desiredW = ClassicDrawerHelper.computeDrawerWidthPx(context, width)
+            dv.measure(
+                MeasureSpec.makeMeasureSpec(desiredW, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+            )
+            dv.layout(-desiredW, 0, 0, height)
+        }
+    }
+
+    internal fun forceOpenImmediately(dv: ClassicDrawerView) {
+        cancelOpenFallback()
+        resetDraggerAndState()
+        setDrawerLockMode(LOCK_MODE_UNLOCKED)
+        setDrawerLockMode(LOCK_MODE_UNLOCKED, GravityCompat.START)
+        val desiredW = if (dv.measuredWidth > 0) dv.measuredWidth else ClassicDrawerHelper.computeDrawerWidthPx(context, width)
+        if (width > 0 && height > 0 && desiredW > 0) {
+            if (dv.measuredWidth != desiredW || dv.measuredHeight != height) {
+                dv.measure(
+                    MeasureSpec.makeMeasureSpec(desiredW, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                )
+            }
+            dv.layout(0, 0, desiredW, height)
+            setFirstLayout(false)
+        }
+        setDrawerLayoutParamsState(dv, 1f, 1)
+        setScrimOpacity(1f)
+        dv.visibility = View.VISIBLE
+        dv.alpha = 1f
+        dv.translationX = 0f
+        dv.translationY = 0f
+        dv.isEnabled = true
+        ensureDrawerOnTop(dv)
+        requestLayout()
+        invalidate()
+        dv.requestFocus()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        ClassicDrawerHelper.syncLockState(this)
+        cancelOpenFallback()
+        val dv = drawerChild
+        if (dv != null && !isDrawerActuallyOpen(dv)) {
+            forceCloseImmediately(dv)
+        } else {
+            resetDraggerAndState()
+        }
+        ClassicDrawerHelper.onReturnedToRoot(this)
         if (lastInsetTop == 0) {
             ViewCompat.requestApplyInsets(this)
         }
+        // Ensure DrawerLayout.onLayout runs after re-attachment from ActionBarLayout.removeViewInLayout.
+        requestLayout()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -597,8 +906,13 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
-        setHardwareLayers(false)
-        edgeDown = false
+        cancelOpenFallback()
+        val dv = drawerChild
+        if (dv != null && (isDrawerOpen(dv) || isDrawerVisible(dv) || lastDrawerState != STATE_IDLE)) {
+            forceCloseImmediately(dv)
+        } else {
+            resetDraggerAndState()
+        }
         super.onDetachedFromWindow()
     }
 
@@ -619,9 +933,20 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
             MotionEvent.ACTION_DOWN -> {
                 edgeDown = ev.x <= edgeTouchPx
                 if (getDrawerLockMode(GravityCompat.START) != LOCK_MODE_UNLOCKED) {
+                    setDrawerLockMode(LOCK_MODE_UNLOCKED)
                     setDrawerLockMode(LOCK_MODE_UNLOCKED, GravityCompat.START)
                 }
-                if (edgeDown) {
+                val dv = drawerChild
+                if (edgeDown && dv != null) {
+                    if (!isDrawerActuallyOpen(dv) && (!isLeftDraggerIdleAndClean() || dv.visibility != View.INVISIBLE)) {
+                        forceCloseImmediately(dv)
+                    }
+                    ensureLeftEdgeSize()
+                    ensureDrawerOnTop(dv)
+                    if (readFirstLayout() && width > 0 && height > 0 && dv.measuredWidth > 0) {
+                        dv.layout(-dv.measuredWidth, 0, 0, height)
+                        setFirstLayout(false)
+                    }
                     super.requestDisallowInterceptTouchEvent(false)
                 }
             }
@@ -693,10 +1018,29 @@ object ClassicDrawerHelper {
         hostFragment: BaseFragment,
         contentView: View
     ): DrawerLayout {
+        if (contentView is ClassicDrawerLayout) {
+            drawerRef = WeakReference(contentView)
+            contentView.drawerChild?.let { drawerViewRef = WeakReference(it) }
+            syncLockState(contentView)
+            return contentView
+        }
+        val existingParent = contentView.parent
+        if (existingParent is ClassicDrawerLayout) {
+            existingParent.contentChild = contentView
+            drawerRef = WeakReference(existingParent)
+            existingParent.drawerChild?.let { drawerViewRef = WeakReference(it) }
+            syncLockState(existingParent)
+            return existingParent
+        }
+        if (existingParent is ViewGroup) {
+            existingParent.removeView(contentView)
+        }
         val drawerLayout = ClassicDrawerLayout(context)
         val drawerView = ClassicDrawerView(context, hostFragment) { animated ->
-            if (drawerLayout.isDrawerOpen(GravityCompat.START) || drawerLayout.isDrawerVisible(GravityCompat.START)) {
-                drawerLayout.closeDrawer(GravityCompat.START, animated)
+            if (!animated) {
+                drawerLayout.forceCloseImmediately(drawerLayout.drawerChild)
+            } else if (drawerLayout.isDrawerOpen(GravityCompat.START) || drawerLayout.isDrawerVisible(GravityCompat.START)) {
+                drawerLayout.closeDrawer(GravityCompat.START, true)
             }
         }
         drawerLayout.bindChildren(contentView, drawerView)
@@ -720,6 +1064,7 @@ object ClassicDrawerHelper {
                 drawerLayout.setHardwareLayers(moving)
                 if (newState == DrawerLayout.STATE_IDLE && PureUiStyleHelper.isOldClassic()) {
                     if (drawerLayout.getDrawerLockMode(GravityCompat.START) != DrawerLayout.LOCK_MODE_UNLOCKED) {
+                        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
                     }
                 }
@@ -731,7 +1076,10 @@ object ClassicDrawerHelper {
 
             override fun onDrawerClosed(drawerViewObj: View) {
                 drawerView.clearFocus()
+                drawerLayout.setHardwareLayers(false)
+                drawerLayout.lastDrawerState = DrawerLayout.STATE_IDLE
                 if (PureUiStyleHelper.isOldClassic()) {
+                    drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                     drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
                 }
             }
@@ -774,6 +1122,43 @@ object ClassicDrawerHelper {
     }
 
     @JvmStatic
+    fun onReturnedToRoot(anchorView: View?) {
+        val dl = resolveDrawerLayout(anchorView) ?: return
+        val dv = resolveDrawerView(dl)
+        if (PureUiStyleHelper.isOldClassic()) {
+            dl.isEnabled = true
+            dl.visibility = View.VISIBLE
+            dl.alpha = 1f
+            dl.translationX = 0f
+            dl.translationY = 0f
+            dl.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
+            dl.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
+            if (dl is ClassicDrawerLayout) {
+                dl.contentChild?.let {
+                    it.isEnabled = true
+                    it.alpha = 1f
+                }
+                if (dv != null) {
+                    dv.isEnabled = true
+                    dv.alpha = 1f
+                    if (!dl.isDrawerActuallyOpen(dv)) {
+                        dl.forceCloseImmediately(dv)
+                    } else {
+                        dl.resetDraggerAndState()
+                    }
+                } else {
+                    dl.resetDraggerAndState()
+                }
+            } else if (dv != null && dl.isDrawerOpen(dv) && !dl.isDrawerVisible(dv)) {
+                dl.closeDrawer(dv, false)
+            }
+            dv?.refreshIfNeeded()
+        } else {
+            syncLockState(dl)
+        }
+    }
+
+    @JvmStatic
     fun syncLockState() {
         syncLockState(null)
     }
@@ -787,12 +1172,22 @@ object ClassicDrawerHelper {
                 dl.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                 dl.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
             }
-            if (dv != null && dl.isDrawerOpen(dv) && !dl.isDrawerVisible(dv)) {
+            if (dl is ClassicDrawerLayout) {
+                dl.contentChild?.isEnabled = true
+                if (dv != null) {
+                    dv.isEnabled = true
+                    if (!dl.isDrawerActuallyOpen(dv) && (dl.isDrawerOpen(dv) || dl.isDrawerVisible(dv) || dl.lastDrawerState != DrawerLayout.STATE_IDLE)) {
+                        dl.forceCloseImmediately(dv)
+                    }
+                }
+            } else if (dv != null && dl.isDrawerOpen(dv) && !dl.isDrawerVisible(dv)) {
                 dl.closeDrawer(dv, false)
             }
             dv?.refreshIfNeeded()
         } else {
-            if (dl.isDrawerOpen(GravityCompat.START)) {
+            if (dl is ClassicDrawerLayout) {
+                dl.forceCloseImmediately(dv)
+            } else if (dl.isDrawerOpen(GravityCompat.START)) {
                 dl.closeDrawer(GravityCompat.START, false)
             }
             if (dl.getDrawerLockMode(GravityCompat.START) != DrawerLayout.LOCK_MODE_LOCKED_CLOSED) {
@@ -815,27 +1210,47 @@ object ClassicDrawerHelper {
         dl.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
         // Only apply lightweight style/text updates if signature changed; zero requestLayout on open!
         dv.refreshIfNeeded()
+        dv.alpha = 1f
+        dv.isEnabled = true
 
-        if (dl.isDrawerOpen(dv) && dl.isDrawerVisible(dv)) {
+        val isOpen = if (dl is ClassicDrawerLayout) {
+            dl.isDrawerActuallyOpen(dv)
+        } else {
+            dl.isDrawerOpen(dv) && dl.isDrawerVisible(dv)
+        }
+        if (isOpen) {
             dl.closeDrawer(dv, true)
         } else {
-            if (dl.isDrawerOpen(dv)) {
+            if (dl is ClassicDrawerLayout) {
+                dl.cancelOpenFallback()
+                dl.prepareForOpen(dv)
+                if (dl.isDrawerOpen(dv) || dl.isDrawerVisible(dv) || dv.visibility != View.INVISIBLE || dl.lastDrawerState != DrawerLayout.STATE_IDLE) {
+                    dl.forceCloseImmediately(dv)
+                    dl.prepareForOpen(dv)
+                }
+                dl.setHardwareLayers(true)
+            } else if (dl.isDrawerOpen(dv)) {
                 dl.closeDrawer(dv, false)
             }
-            if (dl is ClassicDrawerLayout) {
-                dl.setHardwareLayers(true)
-            }
             dl.openDrawer(dv, true)
-            dl.postDelayed({
-                if (PureUiStyleHelper.isOldClassic() &&
-                    dl.isAttachedToWindow &&
-                    !dl.isDrawerVisible(dv) &&
-                    !dl.isDrawerOpen(dv) &&
-                    (dl !is ClassicDrawerLayout || dl.lastDrawerState == DrawerLayout.STATE_IDLE)
-                ) {
-                    dl.openDrawer(dv, false)
+            if (dl is ClassicDrawerLayout) {
+                if (dl.lastDrawerState == DrawerLayout.STATE_IDLE && !dl.isDrawerActuallyOpen(dv)) {
+                    dl.forceOpenImmediately(dv)
+                } else {
+                    val fallback = Runnable {
+                        dl.openFallbackRunnable = null
+                        if (PureUiStyleHelper.isOldClassic() &&
+                            dl.isAttachedToWindow &&
+                            !dl.isDrawerActuallyOpen(dv) &&
+                            dl.lastDrawerState == DrawerLayout.STATE_IDLE
+                        ) {
+                            dl.forceOpenImmediately(dv)
+                        }
+                    }
+                    dl.openFallbackRunnable = fallback
+                    dl.postDelayed(fallback, 110L)
                 }
-            }, 90L)
+            }
         }
         return true
     }

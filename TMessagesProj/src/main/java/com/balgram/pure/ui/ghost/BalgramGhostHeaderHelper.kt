@@ -45,6 +45,8 @@ object BalgramGhostHeaderHelper {
     @JvmStatic
     fun shouldRefreshForKey(key: String?): Boolean {
         return key == BalgramConfig.KEY_AYU_GHOST_ENABLED ||
+            key == BalgramConfig.KEY_PRIVACY_SUBSYSTEM_DISABLED ||
+            key == BalgramConfig.KEY_PRIVACY_ENGINE_ENABLED ||
             key == BalgramConfig.KEY_DIALOGS_HEADER_TITLE ||
             key == BalgramConfig.KEY_ACCENT_COLOR ||
             key == BalgramConfig.KEY_PURE_THEME_MODE ||
@@ -80,7 +82,7 @@ object BalgramGhostHeaderHelper {
             LocaleController.getString(R.string.AppName)
         }
 
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAyuGhostEnabled()) {
+        if (!BalgramConfig.isInitialized() || BalgramConfig.isPrivacySubsystemDisabled() || !BalgramConfig.isAyuGhostEnabled()) {
             actionBar.setTitle(baseTitle, statusDrawable)
             return
         }
@@ -108,7 +110,7 @@ object BalgramGhostHeaderHelper {
         onScrollToTop: Runnable,
         onGhostChanged: Runnable
     ): Boolean {
-        if (fragment == null || !BalgramConfig.isInitialized() || !BalgramConfig.isAyuGhostEnabled()) {
+        if (fragment == null || !BalgramConfig.isInitialized() || BalgramConfig.isPrivacySubsystemDisabled() || !BalgramConfig.isAyuGhostEnabled()) {
             return false
         }
         val context = fragment.parentActivity ?: return false

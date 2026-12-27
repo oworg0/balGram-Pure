@@ -82,6 +82,18 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             }
 
             @Override
+            protected void drawCursor(Canvas canvas, android.graphics.drawable.GradientDrawable drawable) {
+                if (length() == 0) {
+                    canvas.save();
+                    canvas.translate(LocaleController.isRTL ? dp(4) : -dp(4), 0);
+                    drawable.draw(canvas);
+                    canvas.restore();
+                } else {
+                    drawable.draw(canvas);
+                }
+            }
+
+            @Override
             public boolean onKeyDown(int keyCode, KeyEvent event) {
                 if (keyCode == KeyEvent.KEYCODE_DEL && editText.length() == 0 && hasRemovableFilters()) {
                     if (hasRemovableFilters()) {
@@ -260,7 +272,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     private void checkUi_editTextPaddings() {
         final int filtersWidth = (int) animatorSearchFiltersWidth.getFactor() + dp(6); //searchFilterLayout.getWidth();
-        final int pStart = Math.max(filtersWidth, dp(48));
+        final int pStart = Math.max(filtersWidth, dp(52));
         final int overlayW = (endOverlayView != null && endOverlayView.getVisibility() == View.VISIBLE)
             ? (endOverlayView.getMeasuredWidth() > 0 ? endOverlayView.getMeasuredWidth() + dp(14) : dp(84))
             : 0;
@@ -270,8 +282,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         final int pRight = LocaleController.isRTL ? pStart : pEnd;
 
         AndroidUtilities.rectTmp2.set(
-            pLeft, 0,
-            editText.getMeasuredWidth() - pRight,
+            Math.max(0, pLeft - (LocaleController.isRTL ? 0 : dp(6))), 0,
+            editText.getMeasuredWidth() - Math.max(0, pRight - (LocaleController.isRTL ? dp(6) : 0)),
             editText.getMeasuredHeight()
         );
         editText.setClipBounds(AndroidUtilities.rectTmp2);
@@ -303,7 +315,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         closeIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(17)));
         editText.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.5f));
         editText.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-        editText.setCursorColor(getThemedColor(Theme.key_groupcreate_cursor));
+        editText.setCursorColor(getThemedColor(Theme.key_chat_messagePanelCursor));
+        editText.setHighlightColor(getThemedColor(Theme.key_chat_inTextSelectionHighlight));
+        editText.setHandlesColor(getThemedColor(Theme.key_chat_TextSelectionCursor));
         if (blurredBackgroundDrawable != null) {
             blurredBackgroundDrawable.updateColors();
         }
@@ -332,7 +346,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         colors.add(Theme.key_windowBackgroundWhite);
         colors.add(Theme.key_windowBackgroundWhiteBlackText);
         colors.add(Theme.key_listSelector);
-        colors.add(Theme.key_groupcreate_cursor);
+        colors.add(Theme.key_chat_messagePanelCursor);
+        colors.add(Theme.key_chat_inTextSelectionHighlight);
+        colors.add(Theme.key_chat_TextSelectionCursor);
     }
 
     private int getThemedColor(int key) {

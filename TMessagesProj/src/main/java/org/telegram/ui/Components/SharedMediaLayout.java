@@ -6864,7 +6864,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if ((hasMedia[6] <= 0) == scrollSlidingTextTabStrip.hasTab(TAB_COMMON_GROUPS)) {
                 changed++;
             }
-            hasRecommendations = !channelRecommendationsAdapter.chats.isEmpty();
+            hasRecommendations = !channelRecommendationsAdapter.chats.isEmpty() &&
+                !(dialog_id > 0 ? com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarBots() : com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarChannels());
             if (hasRecommendations != scrollSlidingTextTabStrip.hasTab(TAB_RECOMMENDED_CHANNELS)) {
                 changed++;
             }
@@ -10094,6 +10095,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     return;
                 }
             }
+            if (dialog_id > 0 ? com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarBots() : com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSimilarChannels()) {
+                chats.clear();
+                more = 0;
+                if (notify) {
+                    notifyDataSetChanged();
+                }
+                return;
+            }
             final MessagesController.ChannelRecommendations rec = MessagesController.getInstance(profileActivity.getCurrentAccount()).getChannelRecommendations(dialog_id);
             chats.clear();
             if (rec != null) {
@@ -11933,24 +11942,36 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     /** Another glass under the tabs, e.g. of the colours of a profile's cards. */
     public void setTabsGlass(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colors) {
         if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            final int bgColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             if (scrollSlidingTextTabStrip != null) {
                 scrollSlidingTextTabStrip.setBlurredBackground(null);
+                scrollSlidingTextTabStrip.setBackgroundColor(bgColor);
+                scrollSlidingTextTabStrip.invalidate();
+            }
+            if (topPanelLayout != null) {
+                topPanelLayout.setBlurredBackground(null);
+                topPanelLayout.setBackgroundColor(bgColor);
+                topPanelLayout.invalidate();
             }
             return;
         }
-        if (scrollSlidingTextTabStrip == null || customTabs()) {
+        if (scrollSlidingTextTabStrip == null || customTabs() || factory == null) {
             return;
         }
         final BlurredBackgroundDrawable background = factory.create(scrollSlidingTextTabStrip, colors);
-        background.setRadius(dp(18));
-        background.setPadding(dp(6.666f));
+        if (background != null) {
+            background.setRadius(dp(18));
+            background.setPadding(dp(6.666f));
+        }
         scrollSlidingTextTabStrip.setBlurredBackground(background);
         scrollSlidingTextTabStrip.invalidate();
         if (topPanelLayout != null) {
             // the player above the tabs is on the same glass
             final BlurredBackgroundDrawable panelBackground = factory.create(topPanelLayout, colors);
-            panelBackground.setRadius(dp(24));
-            panelBackground.setPadding(dp(7));
+            if (panelBackground != null) {
+                panelBackground.setRadius(dp(24));
+                panelBackground.setPadding(dp(7));
+            }
             topPanelLayout.setBlurredBackground(panelBackground);
             topPanelLayout.invalidate();
         }

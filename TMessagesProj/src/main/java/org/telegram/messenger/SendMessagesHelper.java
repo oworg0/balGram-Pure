@@ -3309,14 +3309,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (type == 11) {
                     inputMedia = pollToAddOptionMessageObject.input_media;
                 } else if (type == 1) {
-                    if ((newMsg.media == null || newMsg.media instanceof TLRPC.TL_messageMediaEmpty || newMsg.media != null && newMsg.media.webpage instanceof TLRPC.TL_webPageEmpty) && !messageObject.editingMessageSearchWebPage) {
+                    if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(newMsg != null ? newMsg.media : null)
+                            && !com.balgram.pure.premium.LocalPremiumEmojiSender.hasEncodedCustomEmoji(messageObject.editingMessageEntities)) {
+                        inputMedia = new TLRPC.TL_inputMediaEmpty();
+                    } else if ((newMsg.media == null || newMsg.media instanceof TLRPC.TL_messageMediaEmpty || newMsg.media != null && newMsg.media.webpage instanceof TLRPC.TL_webPageEmpty) && !messageObject.editingMessageSearchWebPage) {
                         inputMedia = new TLRPC.TL_inputMediaEmpty();
                     } else if (newMsg != null && newMsg.media != null && newMsg.media.webpage != null) {
-                        TLRPC.TL_inputMediaWebPage inputWebpage = new TLRPC.TL_inputMediaWebPage();
-                        inputWebpage.url = newMsg.media.webpage.url;
-                        inputWebpage.force_small_media = newMsg.media.force_small_media;
-                        inputWebpage.force_large_media = newMsg.media.force_large_media;
-                        inputMedia = inputWebpage;
+                        if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiWebPage(newMsg.media.webpage)) {
+                            inputMedia = new TLRPC.TL_inputMediaEmpty();
+                        } else {
+                            TLRPC.TL_inputMediaWebPage inputWebpage = new TLRPC.TL_inputMediaWebPage();
+                            inputWebpage.url = newMsg.media.webpage.url;
+                            inputWebpage.force_small_media = newMsg.media.force_small_media;
+                            inputWebpage.force_large_media = newMsg.media.force_large_media;
+                            inputMedia = inputWebpage;
+                        }
                     }
                 } else if (type == 2) {
                     TLRPC.TL_inputMediaUploadedPhoto uploadedPhoto = new TLRPC.TL_inputMediaUploadedPhoto();
@@ -3530,15 +3537,33 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         request.flags |= 2048;
                         request.no_webpage = !messageObject.editingMessageSearchWebPage;
                         if (messageObject.editingMessageEntities != null) {
-                            request.entities = messageObject.editingMessageEntities;
+                            request.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, messageObject.editingMessageEntities);
                             request.flags |= 8;
                         } else {
                             CharSequence[] message = new CharSequence[]{messageObject.editingMessage};
                             ArrayList<TLRPC.MessageEntity> entities = getMediaDataController().getEntities(message, supportsSendingNewEntities);
                             if (entities != null && !entities.isEmpty()) {
-                                request.entities = entities;
+                                request.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, entities);
                                 request.flags |= 8;
                             }
+                        }
+                        if (com.balgram.pure.premium.LocalPremiumEmojiSender.shouldSuppressWebPagePreview(request.message, request.entities)) {
+                            request.no_webpage = true;
+                            request.flags |= 2;
+                            if (inputMedia instanceof TLRPC.TL_inputMediaWebPage) {
+                                request.media = new TLRPC.TL_inputMediaEmpty();
+                                request.flags |= 16384;
+                            }
+                        } else if (!request.no_webpage) {
+                            String realUrl = com.balgram.pure.premium.LocalPremiumEmojiSender.resolveSafeRealUserUrlForPreview(request.message, request.entities);
+                            if (realUrl != null && (inputMedia == null || inputMedia instanceof TLRPC.TL_inputMediaEmpty
+                                    || (inputMedia instanceof TLRPC.TL_inputMediaWebPage && com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiUrl(((TLRPC.TL_inputMediaWebPage) inputMedia).url)))) {
+                                request.media = com.balgram.pure.premium.LocalPremiumEmojiSender.createOptionalInputWebPage(realUrl);
+                                request.flags |= 16384;
+                            }
+                        }
+                        if (request.no_webpage) {
+                            request.flags |= 2;
                         }
                         messageObject.editingMessage = null;
                         messageObject.editingMessageEntities = null;
@@ -3616,8 +3641,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 131072;
         }
         if (entities != null) {
-            req.entities = entities;
+            req.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, entities);
             req.flags |= 8;
+        }
+        if (com.balgram.pure.premium.LocalPremiumEmojiSender.shouldSuppressWebPagePreview(req.message, req.entities)) {
+            req.no_webpage = true;
+            req.flags |= 2;
+        } else if (!req.no_webpage) {
+            String realUrl = com.balgram.pure.premium.LocalPremiumEmojiSender.resolveSafeRealUserUrlForPreview(req.message, req.entities);
+            if (realUrl != null) {
+                req.media = com.balgram.pure.premium.LocalPremiumEmojiSender.createOptionalInputWebPage(realUrl);
+                req.flags |= 16384;
+            }
         }
         if (scheduleDate != 0) {
             req.schedule_date = scheduleDate;
@@ -4460,6 +4495,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TLRPC.WebPage webPage = sendMessageParams.webPage;
         TLRPC.TL_messageMediaWebPage mediaWebPage = sendMessageParams.mediaWebPage;
         boolean searchLinks = sendMessageParams.searchLinks;
+        if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiWebPage(webPage)) {
+            webPage = null;
+        }
+        if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(mediaWebPage)) {
+            mediaWebPage = null;
+        }
         MessageObject retryMessageObject = sendMessageParams.retryMessageObject;
         ArrayList<TLRPC.MessageEntity> entities = sendMessageParams.entities;
         TLRPC.ReplyMarkup replyMarkup = sendMessageParams.replyMarkup;
@@ -5429,7 +5470,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             reqSend.send_as = getMessagesController().getInputPeer(newMsg.from_id);
                         }
                         if (entities != null && !entities.isEmpty()) {
-                            reqSend.entities = entities;
+                            reqSend.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, entities);
                             reqSend.flags |= 8;
                         }
                         if (scheduleDate != 0) {
@@ -5496,8 +5537,45 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             reqSend.no_webpage = true;
                         }
                         if (entities != null && !entities.isEmpty()) {
-                            reqSend.entities = entities;
+                            reqSend.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, entities);
                             reqSend.flags |= 8;
+                        }
+                        if (com.balgram.pure.premium.LocalPremiumEmojiSender.shouldSuppressWebPagePreview(reqSend.message, reqSend.entities)) {
+                            reqSend.no_webpage = true;
+                            reqSend.flags |= 2;
+                        } else if (!reqSend.no_webpage) {
+                            String realUrl = com.balgram.pure.premium.LocalPremiumEmojiSender.resolveSafeRealUserUrlForPreview(reqSend.message, reqSend.entities);
+                            if (realUrl != null) {
+                                TLRPC.TL_messages_sendMedia reqMedia = new TLRPC.TL_messages_sendMedia();
+                                reqMedia.ephemeralReceiverBotId = reqSend.ephemeralReceiverBotId;
+                                reqMedia.message = reqSend.message;
+                                reqMedia.clear_draft = reqSend.clear_draft;
+                                reqMedia.silent = reqSend.silent;
+                                reqMedia.peer = reqSend.peer;
+                                reqMedia.random_id = reqSend.random_id;
+                                reqMedia.allow_paid_stars = reqSend.allow_paid_stars;
+                                reqMedia.reply_to = reqSend.reply_to;
+                                reqMedia.quick_reply_shortcut = reqSend.quick_reply_shortcut;
+                                reqMedia.update_stickersets_order = reqSend.update_stickersets_order;
+                                reqMedia.send_as = reqSend.send_as;
+                                reqMedia.entities = reqSend.entities;
+                                reqMedia.schedule_date = reqSend.schedule_date;
+                                reqMedia.schedule_repeat_period = reqSend.schedule_repeat_period;
+                                reqMedia.effect = reqSend.effect;
+                                reqMedia.suggested_post = reqSend.suggested_post;
+                                reqMedia.invert_media = reqSend.invert_media;
+                                reqMedia.flags = reqSend.flags & ~2;
+                                reqMedia.media = com.balgram.pure.premium.LocalPremiumEmojiSender.createOptionalInputWebPage(realUrl);
+                                applyMonoForumPeerId(reqMedia, sendMessageParams.monoForumPeer);
+                                if (retryMessageObject == null) {
+                                    StarsController.getInstance(currentAccount).beforeSendingMessage(newMsgObj);
+                                }
+                                performSendMessageRequest(reqMedia, newMsgObj, null, null, parentObject, params, scheduleDate != 0);
+                                if (retryMessageObject == null) {
+                                    getMediaDataController().cleanDraft(peer, replyToTopMsg != null ? replyToTopMsg.getId() : 0, false);
+                                }
+                                return;
+                            }
                         }
                         if (scheduleDate != 0) {
                             reqSend.schedule_date = scheduleDate;
@@ -5962,7 +6040,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             req.silent = newMsg.silent;
                             req.message = caption;
                             if (entities != null && !entities.isEmpty()) {
-                                req.entities = entities;
+                                req.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, entities);
                                 req.flags |= 8;
                             }
                             if (payStars > 0) {
@@ -6120,7 +6198,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         request.media = inputMedia;
                         request.message = caption;
                         if (entities != null && !entities.isEmpty()) {
-                            request.entities = entities;
+                            request.entities = com.balgram.pure.premium.LocalPremiumEmojiSender.encodeEntitiesForSend(currentAccount, entities);
                             request.flags |= 8;
                         }
                         if (scheduleDate != 0) {

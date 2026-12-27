@@ -4924,9 +4924,18 @@ public class RichMessageLayout {
 
             unsupportedBlockDrawable = new UnsupportedBlockDrawable(root.resourcesProvider);
             unsupportedBlockDrawable.setCallback(this);
-            unsupportedBlockDrawable.setTitle(LocaleController.getString(R.string.UnsupportedBlockTitle));
-            unsupportedBlockDrawable.setSubtitle(LocaleController.getString(R.string.UnsupportedBlockMessage));
-            unsupportedBlockDrawable.setButtonText(LocaleController.getString(R.string.UnsupportedUpdate));
+            unsupportedBlockDrawable.setTitle(com.balgram.pure.i18n.BalgramLocale.tr(
+                "Неподдерживаемый блок",
+                "Unsupported block"
+            ));
+            unsupportedBlockDrawable.setSubtitle(com.balgram.pure.i18n.BalgramLocale.tr(
+                "Обновите balGram Pure, чтобы просмотреть этот блок",
+                "Update balGram Pure to view this block"
+            ));
+            unsupportedBlockDrawable.setButtonText(com.balgram.pure.i18n.BalgramLocale.tr(
+                "Обновить balGram Pure",
+                "Update balGram Pure"
+            ));
             unsupportedBlockDrawable.setOnClickListener(() -> {
                 if (root.delegate != null) {
                     root.delegate.didPressAppUpdateButton();

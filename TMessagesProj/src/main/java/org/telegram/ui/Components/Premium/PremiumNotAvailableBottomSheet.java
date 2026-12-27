@@ -50,13 +50,10 @@ public class PremiumNotAvailableBottomSheet extends BottomSheet {
         buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         buttonTextView.setTypeface(AndroidUtilities.bold());
         buttonTextView.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 8));
-        buttonTextView.setText(LocaleController.getString(R.string.InstallOfficialApp));
+        buttonTextView.setText(com.balgram.pure.i18n.BalgramLocale.tr("Открыть обновления balGram Pure", "Open balGram Pure updates"));
         buttonTextView.setOnClickListener(v -> {
-            try {
-                v.getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=org.telegram.messenger")));
-            } catch (ActivityNotFoundException e) {
-                FileLog.e(e);
-            }
+            dismiss();
+            com.balgram.pure.ui.branding.BalgramBrandingHelper.openPureUpdateScreen(v.getContext(), null);
         });
 
         FrameLayout buttonContainer = new FrameLayout(context);

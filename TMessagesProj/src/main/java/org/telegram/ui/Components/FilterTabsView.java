@@ -1300,6 +1300,9 @@ public class FilterTabsView extends FrameLayout {
     BlurredBackgroundDrawable blurredBackgroundDrawable;
 
     public void setBlurredBackground(BlurredBackgroundDrawable drawable) {
+        if (blurredBackgroundDrawable != null) {
+            blurredBackgroundDrawable.setCallback(null);
+        }
         setBackground(blurredBackgroundDrawable = drawable);
     }
 

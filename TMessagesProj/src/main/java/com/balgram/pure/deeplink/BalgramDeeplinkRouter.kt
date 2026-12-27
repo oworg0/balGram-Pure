@@ -124,6 +124,7 @@ object BalgramDeeplinkRouter {
             "ai", "assistant" -> AiSettingsActivity()
             "speech", "stt", "tts" -> SpeechSettingsActivity()
             "premium" -> LocalPremiumSettingsActivity()
+            "business" -> com.balgram.pure.business.LocalBusinessSettingsActivity()
             "badges" -> BadgesSettingsActivity()
             "about", "update", "support" -> AboutBalgramActivity()
             "elements", "dock", "drawer" -> InterfaceElementsSettingsActivity()
@@ -135,6 +136,8 @@ object BalgramDeeplinkRouter {
             "wallet_card", "walletcard" -> com.balgram.pure.wallet.WalletCardCustomizerActivity()
             "media", "camera" -> MediaCameraSettingsActivity()
             "diagnostics", "stats", "logs" -> DiagnosticsSettingsActivity()
+            "noref", "noreferral" -> com.balgram.pure.noref.NoReferralSettingsActivity()
+            "reactions", "custom_reactions" -> com.balgram.pure.reactions.CustomReactionsSettingsActivity()
             else -> BalgramPureSettingsActivity()
         }
 

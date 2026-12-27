@@ -160,6 +160,20 @@ object BalgramSettingsSearchIndex {
                 { SwipeActionsSettingsActivity() }
             ),
             SearchItem(
+                "custom_reactions", "Панель реакций", "Custom Recent Reactions",
+                "Свой набор, порядок и 2 ряда до 14 реакций", "Order, custom set and 2-row panel",
+                "Сообщения и ввод", "Messages & input", R.drawable.msg_reactions2,
+                listOf("реакции", "панель реакций", "2 ряда", "reactions", "custom reactions", "two rows"),
+                { com.balgram.pure.reactions.CustomReactionsSettingsActivity() }
+            ),
+            SearchItem(
+                "no_referral", "Анти-рефералы", "No Referral",
+                "Подсветка и обход реферальных ссылок", "Referral link protection & highlighting",
+                "Сообщения и ввод", "Messages & input", R.drawable.msg_link,
+                listOf("реферал", "рефералки", "анти-рефералы", "noref", "referral", "start", "startapp", "bypass"),
+                { com.balgram.pure.noref.NoReferralSettingsActivity() }
+            ),
+            SearchItem(
                 "media_camera", "Медиа и камера", "Media & camera",
                 "Фото HD, видеоплеер, кружки, громкость", "HD photos, video player, round videos, volume",
                 "Чаты и медиа", "Chats & media", R.drawable.msg_camera,
@@ -296,6 +310,13 @@ object BalgramSettingsSearchIndex {
                 "Основные и возможности", "General & features", R.drawable.settings_premium,
                 listOf("premium", "премиум", "локальный", "реклама", "иконки", "статус", "лимиты", "local premium", "ads", "limits"),
                 { LocalPremiumSettingsActivity() }
+            ),
+            SearchItem(
+                "local_business", "Локальный Telegram Business", "Local Telegram Business",
+                "Быстрые ответы, автоответы, бизнес-ссылки и визитка", "Quick replies, auto-replies, chat links & business card",
+                "Основные и возможности", "General & features", R.drawable.settings_business,
+                listOf("бизнес", "business", "быстрые ответы", "quick replies", "приветствие", "greeting", "нет на месте", "away", "ссылки", "links", "визитка", "card", "часы работы", "hours", "автоответчик"),
+                { com.balgram.pure.business.LocalBusinessSettingsActivity() }
             ),
             SearchItem(
                 "speech", "Речь (STT и TTS)", "Speech (STT & TTS)",

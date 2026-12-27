@@ -5,11 +5,17 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import com.balgram.pure.about.BalgramSupportConfig
+import com.balgram.pure.about.BalgramUpdateChecker
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.ui.AboutBalgramActivity
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
+import org.telegram.messenger.browser.Browser
+import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.ui.LaunchActivity
 
 /**
  * Branded titles, descriptions, and icons for IntroActivity and LoginActivity.
@@ -114,4 +120,30 @@ object BalgramBrandingHelper {
             "Укажите имя и при желании добавьте фото.",
             "Enter your name and add a photo if you like."
         )
+
+    /**
+     * Opens balGram Pure's own update screen and starts a release check instead of
+     * redirecting users to Google Play or stock Telegram download links.
+     */
+    @JvmStatic
+    fun openPureUpdateScreen(context: Context?, fragment: BaseFragment?) {
+        val targetFragment = fragment ?: LaunchActivity.getLastFragment()
+        if (targetFragment != null) {
+            try {
+                targetFragment.presentFragment(AboutBalgramActivity())
+                BalgramUpdateChecker.checkNow(force = true, onComplete = null)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        val ctx = context ?: targetFragment?.parentActivity ?: return
+        try {
+            Browser.openUrl(ctx, BalgramSupportConfig.GITHUB_RELEASES_URL)
+        } catch (_: Throwable) {
+            try {
+                Browser.openUrl(ctx, BalgramSupportConfig.OFFICIAL_CHANNEL_URL)
+            } catch (_: Throwable) {
+            }
+        }
+    }
 }

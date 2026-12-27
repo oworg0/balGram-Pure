@@ -140,6 +140,8 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
         val nameLine = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         nameLine.addView(TextView(context).apply {
             text = selfName
@@ -155,8 +157,8 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
                 setImageDrawable(BalgramBadgeDrawable.create(previewBadge, sizeDp = 20f, context = context))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
             }
-            nameLine.addView(badgeView, LinearLayout.LayoutParams(AndroidUtilities.dp(22f), AndroidUtilities.dp(22f)).apply {
-                leftMargin = AndroidUtilities.dp(6f)
+            nameLine.addView(badgeView, LinearLayout.LayoutParams(AndroidUtilities.dp(26f), AndroidUtilities.dp(26f)).apply {
+                leftMargin = AndroidUtilities.dp(5f)
             })
         }
         previewTextCol.addView(nameLine, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
@@ -372,13 +374,15 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             minimumHeight = AndroidUtilities.dp(58f)
         }
         val iconCircle = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
             addView(ImageView(context).apply {
                 setImageDrawable(BalgramBadgeDrawable.create(badge, sizeDp = 34f, context = context))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }, FrameLayout.LayoutParams(AndroidUtilities.dp(36f), AndroidUtilities.dp(36f), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(AndroidUtilities.dp(40f), AndroidUtilities.dp(40f), Gravity.CENTER))
         }
-        row.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(38f), AndroidUtilities.dp(38f)).apply {
-            rightMargin = AndroidUtilities.dp(12f)
+        row.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(42f), AndroidUtilities.dp(42f)).apply {
+            rightMargin = AndroidUtilities.dp(10f)
         })
 
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }

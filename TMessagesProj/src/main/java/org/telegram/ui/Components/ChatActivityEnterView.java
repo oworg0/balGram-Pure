@@ -11963,6 +11963,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             return false;
         }
         final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
+        if (!isPremium && com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount)) {
+            return false;
+        }
         if (!isPremium && UserConfig.getInstance(currentAccount).getClientUserId() != dialogId && message instanceof Spanned) {
             AnimatedEmojiSpan[] animatedEmojis = ((Spanned) message).getSpans(0, message.length(), AnimatedEmojiSpan.class);
             if (animatedEmojis != null) {
@@ -12270,6 +12273,12 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public boolean processSendingText(CharSequence text, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars) {
+        if (com.balgram.pure.noref.NoReferralManager.handleChatCommand(parentFragment, dialog_id, text)) {
+            if (messageEditText != null) {
+                messageEditText.setText("");
+            }
+            return false;
+        }
         if (replyingQuote != null && parentFragment != null && replyingQuote.outdated) {
             parentFragment.showQuoteMessageUpdate();
             return false;
@@ -12385,6 +12394,33 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                     setWebPage(null, true);
                     parentFragment.fallbackFieldPanel();
+                }
+                if (start == 0 && end == text.length() && com.balgram.pure.premium.LocalPremiumEmojiSender.trySendSingleCustomEmojiAsSticker(
+                        currentAccount,
+                        dialog_id,
+                        part,
+                        entities,
+                        replyingMessageObject,
+                        replyToTopMsg,
+                        replyingQuote,
+                        messageWebPage,
+                        params.mediaWebPage,
+                        params.searchLinks,
+                        notify,
+                        scheduleDate,
+                        scheduleRepeatPeriod,
+                        params.effect_id,
+                        payStars,
+                        params.monoForumPeer,
+                        params.suggestionParams,
+                        params.sendMessageChatArguments,
+                        sendAnimationData,
+                        params.invert_media,
+                        params.replyToStoryItem,
+                        updateStickersOrder
+                )) {
+                    start = end + 1;
+                    continue;
                 }
                 SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
                 start = end + 1;
@@ -20391,8 +20427,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable blurredBackgroundDrawable) {
             this.blurredBackgroundDrawable = blurredBackgroundDrawable;
-            this.blurredBackgroundDrawable.setRadius(dp(22));
-            this.blurredBackgroundDrawable.setPadding(dp(4));
+            if (this.blurredBackgroundDrawable != null) {
+                this.blurredBackgroundDrawable.setRadius(dp(22));
+                this.blurredBackgroundDrawable.setPadding(dp(4));
+            }
         }
 
         public boolean newCounterPos;

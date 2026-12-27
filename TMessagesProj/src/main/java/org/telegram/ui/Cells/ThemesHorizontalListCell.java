@@ -376,7 +376,10 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             bitmapShader = null;
             backgroundDrawable = null;
             double[] hsv = null;
-            if (themeInfo.previewBackgroundGradientColor1 != 0 && themeInfo.previewBackgroundGradientColor2 != 0) {
+            if (com.balgram.pure.ui.theme.PureThemeManager.isEmeraldThemeName(themeInfo.name)) {
+                backgroundDrawable = com.balgram.pure.ui.theme.PureDrawableFactory.createEmeraldChatWallpaper(themeInfo.isDark(), 6f);
+                hsv = AndroidUtilities.rgbToHsv(Color.red(themeInfo.getPreviewBackgroundColor()), Color.green(themeInfo.getPreviewBackgroundColor()), Color.blue(themeInfo.getPreviewBackgroundColor()));
+            } else if (themeInfo.previewBackgroundGradientColor1 != 0 && themeInfo.previewBackgroundGradientColor2 != 0) {
                 final MotionBackgroundDrawable drawable = new MotionBackgroundDrawable(themeInfo.getPreviewBackgroundColor(), themeInfo.previewBackgroundGradientColor1, themeInfo.previewBackgroundGradientColor2, themeInfo.previewBackgroundGradientColor3, true);
                 drawable.setRoundRadius(AndroidUtilities.dp(6));
                 backgroundDrawable = drawable;
@@ -757,6 +760,7 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
             if (themeInfo == Theme.getCurrentTheme()) {
                 return;
             }
+            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
             Theme.switchThemeWithReveal(themeInfo, false, -1, from);
         }
         updateRows();

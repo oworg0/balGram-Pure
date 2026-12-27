@@ -1310,6 +1310,8 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_BALGRAM_PLAY_NEXT = 9009;
     public final static int OPTION_BALGRAM_ADD_QUEUE = 9010;
     public final static int OPTION_BALGRAM_ADD_PLAYLIST = 9011;
+    public final static int OPTION_BALGRAM_CUSTOM_REACTIONS = 9012;
+    public final static int OPTION_BALGRAM_SAVE_STICKER_EMOJI = 9013;
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
@@ -1730,6 +1732,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int translate = 62;
     private final static int balgram_ai_summary = 9004;
     private final static int balgram_scroll_to_first = 9009;
+    private final static int balgram_delete_all_my_messages = 9010;
     private final static int scheduled = 63;
     private final static int edit_quick_reply = 64;
 
@@ -2095,6 +2098,7 @@ public class ChatActivity extends BaseFragment implements
             if (mentionContainer != null && mentionContainer.getAdapter() != null) {
                 mentionContainer.getAdapter().addHashtagsFromMessage(message);
             }
+            com.balgram.pure.business.BalgramQuickReplyBar.hide(contentView);
             if (scheduleDate != 0) {
                 if (scheduledMessagesCount == -1) {
                     scheduledMessagesCount = 0;
@@ -2224,6 +2228,10 @@ public class ChatActivity extends BaseFragment implements
             if (mentionContainer != null && mentionContainer.getAdapter() != null) {
                 mentionContainer.getAdapter().searchUsernameOrHashtag(text, chatActivityEnterView.getCursorPosition(), messages, false, false);
             }
+            com.balgram.pure.business.BalgramQuickReplyBar.update(
+                contentView, chatActivityEnterView, mentionContainer, text,
+                !isQuickRepliesOrWelcomeMessagesMode() && chatMode != MODE_EDIT_BUSINESS_LINK
+            );
             if (waitingForCharaterEnterRunnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(waitingForCharaterEnterRunnable);
                 waitingForCharaterEnterRunnable = null;
@@ -3436,6 +3444,7 @@ public class ChatActivity extends BaseFragment implements
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         com.balgram.pure.data.filters.MessageFiltersManager.onChatDestroyed(hashCode());
+        com.balgram.pure.business.BalgramQuickReplyBar.release(contentView);
         super.onFragmentDestroy();
         if (messageMetricsView != null) {
             messageMetricsView.finish();
@@ -4124,6 +4133,8 @@ public class ChatActivity extends BaseFragment implements
                     });
                 } else if (id == balgram_scroll_to_first) {
                     com.balgram.pure.utils.BalgramChatUtils.scrollToFirstMessage(ChatActivity.this, currentAccount, dialog_id, threadMessageId);
+                } else if (id == balgram_delete_all_my_messages) {
+                    com.balgram.pure.utils.BalgramChatUtils.confirmAndDeleteAllMyMessages(ChatActivity.this, currentAccount, dialog_id, currentChat, currentUser);
                 } else if (id == call || id == video_call) {
                     if (currentUser != null && getParentActivity() != null) {
                         boolean isVideo = id == video_call;
@@ -4536,10 +4547,12 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
-            headerItem.lazilyAddSubItem(balgram_ai_summary, R.drawable.input_ai_star, "Пересказать последние сообщения");
+            headerItem.lazilyAddSubItem(balgram_ai_summary, R.drawable.input_ai_star, com.balgram.pure.i18n.BalgramLocale.tr("ИИ-сводка", "AI summary"));
             headerItem.setSubItemShown(balgram_ai_summary, com.balgram.pure.config.BalgramConfig.isAiEnabled());
-            headerItem.lazilyAddSubItem(balgram_scroll_to_first, R.drawable.msg_go_up, "К первому сообщению");
+            headerItem.lazilyAddSubItem(balgram_scroll_to_first, R.drawable.msg_go_up, com.balgram.pure.i18n.BalgramLocale.tr("К первому сообщению", "To first message"));
             headerItem.setSubItemShown(balgram_scroll_to_first, com.balgram.pure.utils.BalgramTweaksHelper.shouldShowScrollToFirstButton());
+            headerItem.lazilyAddSubItem(balgram_delete_all_my_messages, R.drawable.msg_delete, com.balgram.pure.i18n.BalgramLocale.tr("Удалить все мои сообщения", "Delete all my messages"));
+            headerItem.setSubItemShown(balgram_delete_all_my_messages, com.balgram.pure.utils.BalgramChatUtils.canDeleteAllMyMessages(currentAccount, dialog_id, currentChat, currentUser, currentEncryptedChat != null));
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }
@@ -12007,6 +12020,7 @@ public class ChatActivity extends BaseFragment implements
         if (headerItem != null) {
             headerItem.setSubItemShown(balgram_ai_summary, com.balgram.pure.config.BalgramConfig.isAiEnabled());
             headerItem.setSubItemShown(balgram_scroll_to_first, com.balgram.pure.utils.BalgramTweaksHelper.shouldShowScrollToFirstButton());
+            headerItem.setSubItemShown(balgram_delete_all_my_messages, com.balgram.pure.utils.BalgramChatUtils.canDeleteAllMyMessages(currentAccount, dialog_id, currentChat, currentUser, currentEncryptedChat != null));
         }
         if (translateItem == null) {
             return;
@@ -15006,19 +15020,27 @@ public class ChatActivity extends BaseFragment implements
                             continue;
                         }
                     }
+                    CharSequence foundUrl = charSequence.subSequence(m.start(), m.end());
+                    if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiUrl(foundUrl.toString())) {
+                        continue;
+                    }
                     if (urls == null) {
                         urls = new ArrayList<>();
                     }
-                    urls.add(charSequence.subSequence(m.start(), m.end()));
+                    urls.add(foundUrl);
                 }
                 if (charSequence instanceof Spannable) {
                     URLSpanReplacement[] spans = ((Spannable) charSequence).getSpans(0, charSequence.length(), URLSpanReplacement.class);
                     if (spans != null && spans.length > 0) {
-                        if (urls == null) {
-                            urls = new ArrayList<>();
-                        }
                         for (int a = 0; a < spans.length; a++) {
-                            urls.add(spans[a].getURL());
+                            String spanUrl = spans[a].getURL();
+                            if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiUrl(spanUrl)) {
+                                continue;
+                            }
+                            if (urls == null) {
+                                urls = new ArrayList<>();
+                            }
+                            urls.add(spanUrl);
                         }
                     }
                 }
@@ -15090,7 +15112,7 @@ public class ChatActivity extends BaseFragment implements
                 if (waitingForWebpageId != myId) {
                     return;
                 }
-                if (success) {
+                if (success && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiWebPage(webpage)) {
                     foundWebPage = webpage;
                     foundWebPage.display_url = req.message;
                     if (foundWebPage instanceof TLRPC.TL_webPage || foundWebPage instanceof TLRPC.TL_webPagePending) {
@@ -15837,7 +15859,8 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (wereNoEdit) {
-                    if (messageObjectToEdit.messageOwner != null && messageObjectToEdit.messageOwner.media != null && messageObjectToEdit.messageOwner.media.webpage != null) {
+                    if (messageObjectToEdit.messageOwner != null && messageObjectToEdit.messageOwner.media != null && messageObjectToEdit.messageOwner.media.webpage != null
+                            && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiWebPage(messageObjectToEdit.messageOwner.media.webpage)) {
                         foundWebPage = messageObjectToEdit.messageOwner.media.webpage;
                         chatActivityEnterView.setWebPage(foundWebPage, false);
                         showFieldPanelForWebPage(true, foundWebPage, false);
@@ -20228,6 +20251,7 @@ public class ChatActivity extends BaseFragment implements
         }
         if (headerItem != null) {
             headerItem.setSubItemShown(balgram_scroll_to_first, com.balgram.pure.utils.BalgramTweaksHelper.shouldShowScrollToFirstButton());
+            headerItem.setSubItemShown(balgram_delete_all_my_messages, com.balgram.pure.utils.BalgramChatUtils.canDeleteAllMyMessages(currentAccount, dialog_id, currentChat, currentUser, currentEncryptedChat != null));
             if (currentUser != null && audioCallIconItem != null) {
                 final boolean hideCall = com.balgram.pure.utils.BalgramTweaksHelper.shouldHideChatCallButton();
                 showAudioCallAsIcon = userInfo != null && userInfo.phone_calls_available && !inPreviewMode && !hideCall;
@@ -20977,9 +21001,10 @@ public class ChatActivity extends BaseFragment implements
             leftIcon = avatarContainer.getBotVerificationDrawable(DialogObject.getBotVerificationIcon(currentUser), false);
         }
         avatarContainer.setTitleIcons(leftIcon, rightIcon);
-        com.balgram.pure.data.gid.GidScamBaseManager.applyChatHeaderBadge(this, avatarContainer, currentUser);
-        com.balgram.pure.badges.BalgramBadgeManager.applyChatHeaderBadge(this, avatarContainer, currentUser, currentChat);
-        if (currentUser != null && currentChat == null) {
+        if (!com.balgram.pure.data.gid.GidScamBaseManager.applyChatHeaderBadge(this, avatarContainer, currentUser)) {
+            com.balgram.pure.badges.BalgramBadgeManager.applyChatHeaderBadge(this, avatarContainer, currentUser, currentChat);
+        }
+        if (currentUser != null && currentChat == null && dialog_id != getUserConfig().getClientUserId() && !UserObject.isUserSelf(currentUser)) {
             com.balgram.pure.premium.BalgramLocalPremium.applyChatHeaderBadge(avatarContainer, currentUser);
         }
         if (!forceToggleMuted && muteItem != null) {
@@ -24997,7 +25022,7 @@ public class ChatActivity extends BaseFragment implements
                 for (int a = 0; a < hashMap.size(); a++) {
                     TLRPC.WebPage webPage = hashMap.valueAt(a);
                     if (webPage.id == foundWebPage.id) {
-                        if (webPage instanceof TLRPC.TL_webPageEmpty) {
+                        if (webPage instanceof TLRPC.TL_webPageEmpty || com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiWebPage(webPage)) {
                             foundWebPage = null;
                             if (messagePreviewParams != null) {
                                 messagePreviewParams.updateLink(currentAccount, foundWebPage, chatActivityEnterView.getFieldText(), replyingMessageObject == threadMessageObject ? null : replyingMessageObject, replyingQuote, editingMessageObject);
@@ -31826,7 +31851,7 @@ public class ChatActivity extends BaseFragment implements
 
         ArrayList<TLRPC.MessageEntity> entities;
         final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
-        if (!isPremium && UserConfig.getInstance(currentAccount).getClientUserId() != dialog_id && resolvedChatLink.entities != null) {
+        if (!isPremium && !com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount) && UserConfig.getInstance(currentAccount).getClientUserId() != dialog_id && resolvedChatLink.entities != null) {
             entities = resolvedChatLink.entities.stream().filter(entity -> {
                 if (entity instanceof TLRPC.TL_messageEntityCustomEmoji) {
                     TLRPC.TL_messageEntityCustomEmoji emojiEntity = (TLRPC.TL_messageEntityCustomEmoji) entity;
@@ -33946,7 +33971,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     });
 
-                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, -20);
+                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (com.balgram.pure.reactions.CustomReactionsManager.computePopupReactionsHeightDp(52) + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, -20);
                     scrimPopupContainerLayout.addView(reactionsLayout, params);
                     scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
                     scrimPopupContainerLayout.setClipChildren(false);
@@ -36160,6 +36185,8 @@ public class ChatActivity extends BaseFragment implements
             case OPTION_BALGRAM_PLAY_NEXT:
             case OPTION_BALGRAM_ADD_QUEUE:
             case OPTION_BALGRAM_ADD_PLAYLIST:
+            case OPTION_BALGRAM_CUSTOM_REACTIONS:
+            case OPTION_BALGRAM_SAVE_STICKER_EMOJI:
                 com.balgram.pure.ui.chat.MessageMenuHelper.handleCustomOption(this, option, selectedObject, selectedObjectGroup);
                 break;
             case OPTION_SUGGESTION_ADD_OFFER:
@@ -38560,6 +38587,12 @@ public class ChatActivity extends BaseFragment implements
             }
         } else {
             final String urlFinal = ((URLSpan) url).getURL();
+            if (com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiUrl(urlFinal)) {
+                if (cell != null) {
+                    cell.resetPressedLink(-1);
+                }
+                return;
+            }
             if (urlFinal != null && urlFinal.startsWith("tel:")) {
                 didPressPhoneNumber(cell, url, urlFinal.substring(4));
             } else if (longPress) {
@@ -38571,6 +38604,17 @@ public class ChatActivity extends BaseFragment implements
                 logSponsoredClicked(messageObject, false, false);
                 if (Browser.isGetPremiumUrl(urlFinal)) {
                     Browser.openUrl(getParentActivity(), urlFinal.contains("://") ? urlFinal : "https://" + urlFinal);
+                    return;
+                }
+                final ChatMessageCell finalCellForNoRef = cell;
+                final CharacterStyle finalSpanForNoRef = url;
+                final int finalMsgIdForNoRef = messageObject != null ? messageObject.getId() : 0;
+                if (com.balgram.pure.noref.NoReferralManager.interceptUrlClick(this, urlFinal, dialog_id, () -> {
+                    boolean isForceAlert = finalSpanForNoRef instanceof URLSpanReplacement && !Browser.urlMustNotHaveConfirmation(urlFinal);
+                    if (!openLinkInternally(urlFinal, finalCellForNoRef, finalSpanForNoRef, finalMsgIdForNoRef)) {
+                        processExternalUrl(2, urlFinal, finalSpanForNoRef, finalCellForNoRef, isForceAlert, false);
+                    }
+                })) {
                     return;
                 }
                 boolean forceAlert = url instanceof URLSpanReplacement;
@@ -43601,36 +43645,7 @@ public class ChatActivity extends BaseFragment implements
         }
         
         private void didPressAppUpdateButtonInternal() {
-            if (ApplicationLoader.isStandaloneBuild()) {
-                if (LaunchActivity.instance != null) {
-                    /*
-                    if (progressDialogCurrent != null) {
-                        progressDialogCurrent.cancel(true);
-                    }
-                    progressDialogCurrent = cell == null || cell.getMessageObject() == null ? null : new Browser.Progress() {
-                        @Override
-                        public void init() {
-                            progressDialogAtMessageId = cell.getMessageObject().getId();
-                            progressDialogAtMessageType = PROGRESS_INSTANT;
-                            progressDialogLinkSpan = null;
-                            cell.invalidate();
-                        }
-
-                        @Override
-                        public void end(boolean replaced) {
-                            if (!replaced) {
-                                AndroidUtilities.runOnUIThread(ChatActivity.this::resetProgressDialogLoading, 250);
-                            }
-                        }
-                    };
-                    */
-                    LaunchActivity.instance.checkAppUpdate(true, null);
-                }
-            } else if (BuildVars.isHuaweiStoreApp()) {
-                Browser.openUrl(getContext(), BuildVars.HUAWEI_STORE_URL);
-            } else {
-                Browser.openUrl(getContext(), BuildVars.PLAYSTORE_APP_URL);
-            }
+            com.balgram.pure.ui.branding.BalgramBrandingHelper.openPureUpdateScreen(getContext(), ChatActivity.this);
         }
 
         @Override
@@ -45828,9 +45843,8 @@ public class ChatActivity extends BaseFragment implements
         if (contentView == null || parentThemeDelegate != null) {
             return;
         }
-        com.balgram.pure.ui.theme.PureThemePalette purePalette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
-        if (purePalette != null) {
-            contentView.setBackgroundImage(new ColorDrawable(purePalette.getBackground()), false);
+        if (com.balgram.pure.ui.theme.PureThemeManager.shouldUseTintedWallpaper()) {
+            contentView.setBackgroundImage(com.balgram.pure.ui.theme.PureThemeManager.getTintedWallpaper(), false);
             contentView.invalidateBackground();
             return;
         }
@@ -49093,6 +49107,9 @@ public class ChatActivity extends BaseFragment implements
             invalidateGlassSources();
             if (actionBarBackgroundPaint != null) {
                 actionBarBackgroundPaint.setColor(getThemedColor(Theme.key_actionBarDefault));
+            }
+            if (com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+                updateBackground();
             }
             if (progressBar != null) {
                 progressBar.setProgressColor(getThemedColor(isCompactMode() ? Theme.key_chat_compact_progress : Theme.key_chat_serviceText));

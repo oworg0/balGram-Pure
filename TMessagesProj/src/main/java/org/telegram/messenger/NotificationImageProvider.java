@@ -5,6 +5,8 @@ import android.content.ContentValues;
 import android.content.UriMatcher;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.text.TextUtils;
 
@@ -25,6 +27,41 @@ public class NotificationImageProvider extends ContentProvider implements Notifi
 	private HashSet<String> waitingForFiles = new HashSet<>();
 	private final Object sync = new Object();
 	private HashMap<String, Long> fileStartTimes = new HashMap<>();
+	private volatile boolean observersRegistered;
+
+	private void ensureObserversRegistered() {
+		if (observersRegistered) {
+			return;
+		}
+		if (Looper.myLooper() != Looper.getMainLooper()) {
+			new Handler(Looper.getMainLooper()).post(this::ensureObserversRegistered);
+			return;
+		}
+		if (observersRegistered) {
+			return;
+		}
+		observersRegistered = true;
+		for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+			NotificationCenter.getInstance(i).addObserver(this, NotificationCenter.fileLoaded);
+		}
+	}
+
+	private void unregisterObservers() {
+		if (!observersRegistered) {
+			return;
+		}
+		if (Looper.myLooper() != Looper.getMainLooper()) {
+			new Handler(Looper.getMainLooper()).post(this::unregisterObservers);
+			return;
+		}
+		if (!observersRegistered) {
+			return;
+		}
+		observersRegistered = false;
+		for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+			NotificationCenter.getInstance(i).removeObserver(this, NotificationCenter.fileLoaded);
+		}
+	}
 
 	public static String getAuthority() {
 		if (authority == null) {
@@ -43,17 +80,13 @@ public class NotificationImageProvider extends ContentProvider implements Notifi
 
 	@Override
 	public boolean onCreate() {
-		for (int i = 0; i < UserConfig.getActivatedAccountsCount(); i++) {
-			NotificationCenter.getInstance(i).addObserver(this, NotificationCenter.fileLoaded);
-		}
+		new Handler(Looper.getMainLooper()).post(this::ensureObserversRegistered);
 		return true;
 	}
 
 	@Override
 	public void shutdown() {
-		for (int i = 0; i < UserConfig.getActivatedAccountsCount(); i++) {
-			NotificationCenter.getInstance(i).removeObserver(this, NotificationCenter.fileLoaded);
-		}
+		unregisterObservers();
 	}
 
 	@Nullable
@@ -107,6 +140,7 @@ public class NotificationImageProvider extends ContentProvider implements Notifi
 			String fallbackPath = uri.getQueryParameter("fallback");
 			File finalFile = new File(finalPath);
 			ApplicationLoader.postInitApplication();
+			ensureObserversRegistered();
 			if (AndroidUtilities.isInternalUri(Uri.fromFile(finalFile))) {
 				throw new SecurityException("trying to read internal file");
 			}

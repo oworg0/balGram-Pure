@@ -126,8 +126,10 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
     private BlurredBackgroundDrawable backgroundDrawable;
     public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable drawable) {
         backgroundDrawable = drawable;
-        backgroundDrawable.setPadding(dp(CLICK_ZONE_MARGIN));
-        backgroundDrawable.setRadius(dp(BUTTON_SIZE / 2f));
+        if (backgroundDrawable != null) {
+            backgroundDrawable.setPadding(dp(CLICK_ZONE_MARGIN));
+            backgroundDrawable.setRadius(dp(BUTTON_SIZE / 2f));
+        }
     }
 
     public void showLoading(boolean loading, boolean animated) {

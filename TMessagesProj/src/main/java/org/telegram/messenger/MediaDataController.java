@@ -7036,6 +7036,7 @@ public class MediaDataController extends BaseController {
         if (!(messageText instanceof Spannable) || entities == null) {
             return;
         }
+        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
         Spannable spannable = (Spannable) messageText;
         AnimatedEmojiSpan[] emojiSpans = spannable.getSpans(0, spannable.length(), AnimatedEmojiSpan.class);
         for (int j = 0; j < emojiSpans.length; ++j) {
@@ -7077,6 +7078,7 @@ public class MediaDataController extends BaseController {
         if (entities == null || entities.isEmpty() || text == null || text.length() == 0 || entities.size() > MAX_STYLE_ENTITIES_COUNT) {
             return runs;
         }
+        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
 
         ArrayList<TLRPC.MessageEntity> entitiesCopy = new ArrayList<>(entities.size());
         for (int i = 0, size = entities.size(); i < size; i++) {
@@ -7209,6 +7211,7 @@ public class MediaDataController extends BaseController {
         if (entities == null || entities.isEmpty() || text == null || text.length() == 0 || entities.size() > MAX_STYLE_ENTITIES_COUNT) {
             return new ArrayList<>();
         }
+        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
 
         ArrayList<TLRPC.MessageEntity> entitiesCopy = new ArrayList<>(entities.size());
         for (int i = 0, size = entities.size(); i < size; i++) {

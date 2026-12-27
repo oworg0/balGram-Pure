@@ -4956,6 +4956,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                     openValueStats(gift.gift_id, gift.title, getGiftName(), value, gift.getDocument(), gift.slug);
                 });
             }
+            com.balgram.pure.utils.BalgramChatUtils.addGiftIdRowIfEnabled(tableView, gift.id, gift.num);
         }
         final TL_stars.starGiftAttributeOriginalDetails details = findAttribute(gift.attributes, TL_stars.starGiftAttributeOriginalDetails.class);
         if (details != null) {
@@ -5430,6 +5431,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             if (savedStarGift.gift.limited && !refunded) {
                 addAvailabilityRow(tableView, currentAccount, savedStarGift.gift, resourcesProvider);
             }
+            com.balgram.pure.utils.BalgramChatUtils.addGiftIdRowIfEnabled(tableView, savedStarGift.gift != null ? savedStarGift.gift.id : 0L, savedStarGift.gift_num);
 //            if (!refunded && savedStarGift.can_upgrade) {
 //                tableView.addRow(getString(R.string.Gift2Status), getString(R.string.Gift2StatusNonUnique), getString(R.string.Gift2StatusUpgrade), this::openUpgrade);
 //            }
@@ -5789,6 +5791,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             if (stargift != null && stargift.limited && !refunded) {
                 addAvailabilityRow(tableView, currentAccount, stargift, resourcesProvider);
             }
+            com.balgram.pure.utils.BalgramChatUtils.addGiftIdRowIfEnabled(tableView, stargift != null ? stargift.id : 0L, 0);
             if (message != null && !TextUtils.isEmpty(message.text) && !refunded) {
                 tableView.addFullRow(message.text, message.entities);
             }

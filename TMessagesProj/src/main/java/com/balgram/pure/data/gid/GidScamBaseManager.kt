@@ -708,47 +708,121 @@ object GidScamBaseManager {
         fragment.showDialog(dialog)
     }
 
+    @Volatile
+    private var cachedDialogGidPill: GidBadgeDrawable? = null
+
+    private fun getCachedDialogGidPill(): GidBadgeDrawable {
+        val existing = cachedDialogGidPill
+        if (existing != null) return existing
+        return GidBadgeDrawable(BADGE_COLOR_DEFAULT).also { cachedDialogGidPill = it }
+    }
+
+    @JvmStatic
+    fun getDialogGidBadgeWidthPx(): Int = getCachedDialogGidPill().intrinsicWidth
+
+    @JvmStatic
+    fun drawDialogGidBadge(canvas: Canvas, x: Float, centerY: Float): Float {
+        val d = getCachedDialogGidPill()
+        val w = d.intrinsicWidth
+        val h = d.intrinsicHeight
+        val left = x.toInt()
+        val top = (centerY - h / 2f).toInt()
+        d.setBounds(left, top, left + w, top + h)
+        d.draw(canvas)
+        return w.toFloat()
+    }
+
+    @JvmStatic
+    fun createBadgeDrawableForSlot(sizeDp: Float): Drawable {
+        return if (BalgramConfig.isMinimalBadgesEnabled()) {
+            PureNicknameBadgeDrawable.create(PureNicknameBadgeDrawable.Type.GID, sizeDp = sizeDp)
+        } else {
+            createBadgeDrawable()
+        }
+    }
+
+    @JvmStatic
+    fun createExtraBadgeIfScammer(user: TLRPC.User?, sizeDp: Float = 15f): Drawable? {
+        if (user == null || UserObject.isUserSelf(user) || !isScammer(user.id)) return null
+        return createBadgeDrawableForSlot(sizeDp)
+    }
+
+    private fun isGidDrawable(drawable: Drawable?): Boolean {
+        return drawable is GidBadgeDrawable ||
+            (drawable is PureNicknameBadgeDrawable && drawable.type == PureNicknameBadgeDrawable.Type.GID)
+    }
+
+    /**
+     * Attaches a single GiD badge into rightDrawable2 (never overwriting Premium/emoji status
+     * in rightDrawable) with a dedicated click handler opening only the GiD warning dialog.
+     */
     @JvmStatic
     fun applyChatHeaderBadge(
         fragment: BaseFragment?,
         avatarContainer: ChatAvatarContainer?,
         user: TLRPC.User?
-    ) {
-        if (avatarContainer == null || user == null || UserObject.isUserSelf(user)) return
-        val titleView = avatarContainer.titleTextView ?: return
-        if (isScammer(user.id)) {
-            val badge = if (BalgramConfig.isMinimalBadgesEnabled()) {
-                PureNicknameBadgeDrawable.create(PureNicknameBadgeDrawable.Type.GID, sizeDp = 15.5f)
-            } else {
-                createBadgeDrawable()
+    ): Boolean {
+        if (avatarContainer == null) return false
+        val titleView = avatarContainer.titleTextView ?: return false
+        if (user == null || UserObject.isUserSelf(user) || !isScammer(user.id)) {
+            if (isGidDrawable(titleView.rightDrawable2)) {
+                titleView.setRightDrawable2(null)
+                titleView.setRightDrawable2OnClick(null)
             }
-            titleView.setRightDrawable(badge)
-            titleView.setRightDrawableOutside(true)
-            titleView.setRightDrawableOnClick {
-                showDetailsDialog(fragment, user.id, UserObject.getUserName(user))
-            }
+            return false
         }
+        val useMinimal = BalgramConfig.isMinimalBadgesEnabled()
+        val existing = titleView.rightDrawable2
+        val matchesExisting = if (useMinimal) {
+            existing is PureNicknameBadgeDrawable && existing.type == PureNicknameBadgeDrawable.Type.GID
+        } else {
+            existing is GidBadgeDrawable
+        }
+        if (!matchesExisting) {
+            titleView.setRightDrawable2(createBadgeDrawableForSlot(15.5f))
+        }
+        titleView.setDrawablePadding(AndroidUtilities.dp(3.5f))
+        titleView.setRightDrawableOutside(true)
+        titleView.setRightDrawable2OnClick {
+            showDetailsDialog(fragment, user.id, UserObject.getUserName(user))
+        }
+        return true
     }
 
+    /**
+     * Attaches a single GiD badge into rightDrawable2 in ProfileActivity header (never overwriting
+     * Premium/emoji status in rightDrawable) with a dedicated click handler opening only the GiD dialog.
+     */
     @JvmStatic
     fun applyProfileHeaderBadge(
         fragment: BaseFragment?,
         nameTextView: SimpleTextView?,
         user: TLRPC.User?
-    ) {
-        if (nameTextView == null || user == null) return
-        if (isScammer(user.id)) {
-            val badge = if (BalgramConfig.isMinimalBadgesEnabled()) {
-                PureNicknameBadgeDrawable.create(PureNicknameBadgeDrawable.Type.GID, sizeDp = 16.5f)
-            } else {
-                createBadgeDrawable()
+    ): Boolean {
+        if (nameTextView == null) return false
+        if (user == null || UserObject.isUserSelf(user) || !isScammer(user.id)) {
+            if (isGidDrawable(nameTextView.rightDrawable2)) {
+                nameTextView.setRightDrawable2(null)
+                nameTextView.setRightDrawable2OnClick(null)
             }
-            nameTextView.setRightDrawable(badge)
-            nameTextView.setRightDrawableOutside(true)
-            nameTextView.setRightDrawableOnClick {
-                showDetailsDialog(fragment, user.id, UserObject.getUserName(user))
-            }
+            return false
         }
+        val useMinimal = BalgramConfig.isMinimalBadgesEnabled()
+        val existing = nameTextView.rightDrawable2
+        val matchesExisting = if (useMinimal) {
+            existing is PureNicknameBadgeDrawable && existing.type == PureNicknameBadgeDrawable.Type.GID
+        } else {
+            existing is GidBadgeDrawable
+        }
+        if (!matchesExisting) {
+            nameTextView.setRightDrawable2(createBadgeDrawableForSlot(16.5f))
+        }
+        nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
+        nameTextView.setRightDrawableOutside(true)
+        nameTextView.setRightDrawable2OnClick {
+            showDetailsDialog(fragment, user.id, UserObject.getUserName(user))
+        }
+        return true
     }
 
     @JvmStatic

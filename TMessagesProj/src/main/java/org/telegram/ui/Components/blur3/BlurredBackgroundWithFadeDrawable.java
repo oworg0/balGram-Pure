@@ -76,7 +76,9 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         maskFadeGradientPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
         bitmapPaint.setFilterBitmap(true);
         setFadeHeight(dp(40), false);
-        drawable.setCallback(callback);
+        if (drawable != null) {
+            drawable.setCallback(callback);
+        }
     }
 
     public void setFadeHeight(int fadeHeight, boolean opacity) {

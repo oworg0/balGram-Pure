@@ -1251,6 +1251,10 @@ public class Theme {
                 return getString(R.string.ThemeDay);
             } else if ("Night".equals(name)) {
                 return getString(R.string.ThemeNight);
+            } else if (com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_LIGHT_NAME.equals(name)) {
+                return com.balgram.pure.i18n.BalgramLocale.tr("Изумруд", "Emerald");
+            } else if (com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_DARK_NAME.equals(name)) {
+                return com.balgram.pure.i18n.BalgramLocale.tr("Изумруд тёмн.", "Emerald Dark");
             }
             return info != null ? info.title : name;
         }
@@ -1367,9 +1371,9 @@ public class Theme {
             if (isDark != UNKNOWN) {
                 return isDark == DARK;
             }
-            if ("Dark Blue".equals(name) || "Night".equals(name)) {
+            if ("Dark Blue".equals(name) || "Night".equals(name) || com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_DARK_NAME.equals(name)) {
                 isDark = DARK;
-            } else if ("Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name)) {
+            } else if ("Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name) || com.balgram.pure.ui.theme.PureThemeManager.NATIVE_EMERALD_LIGHT_NAME.equals(name)) {
                 isDark = LIGHT;
             }
             if (isDark == UNKNOWN) {
@@ -3810,6 +3814,8 @@ public class Theme {
         sortAccents(themeInfo);
         themes.add(themeInfo);
         themesDict.put("Night", themeInfo);
+        com.balgram.pure.ui.theme.PureThemeManager.registerNativeEmeraldTheme(new ThemeInfo(), new ThemeAccent(), false, themes, themesDict);
+        com.balgram.pure.ui.theme.PureThemeManager.registerNativeEmeraldTheme(new ThemeInfo(), new ThemeAccent(), true, themes, themesDict);
 
         String themesString = themeConfig.getString("themes2", null);
 
@@ -5546,6 +5552,7 @@ public class Theme {
                 }
             }
             currentTheme = themeInfo;
+            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
             refreshThemeColors();
         } catch (Exception e) {
             FileLog.e(e);
@@ -5657,6 +5664,7 @@ public class Theme {
                             }
                         }
                         currentTheme = themeInfo;
+                        com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
                         refreshThemeColors();
                     } catch (Exception e) {
                         FileLog.e(e);
@@ -5710,6 +5718,7 @@ public class Theme {
                 }
             }
             currentTheme = themeInfo;
+            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
             refreshThemeColors();
         } catch (Exception e) {
             FileLog.e(e);
@@ -7305,6 +7314,12 @@ public class Theme {
     }
 
     public static SparseIntArray getThemeFileValues(File file, String assetName, String[] wallpaperLink) {
+        if (assetName != null && com.balgram.pure.ui.theme.PureThemeManager.isEmeraldAssetName(assetName)) {
+            return com.balgram.pure.ui.theme.PureThemeManager.buildNativeEmeraldColors(
+                assetName,
+                getThemeFileValues(null, com.balgram.pure.ui.theme.PureThemeManager.getEmeraldBaseAssetName(assetName), wallpaperLink)
+            );
+        }
         FileInputStream stream = null;
         SparseIntArray stringMap = new SparseIntArray();
         try {
@@ -9628,6 +9643,9 @@ public class Theme {
     }
 
     public static Drawable getCachedWallpaperNonBlocking() {
+        if (com.balgram.pure.ui.theme.PureThemeManager.shouldUseTintedWallpaper()) {
+            return com.balgram.pure.ui.theme.PureThemeManager.getTintedWallpaper();
+        }
         if (themedWallpaper != null) {
             return themedWallpaper;
         } else {

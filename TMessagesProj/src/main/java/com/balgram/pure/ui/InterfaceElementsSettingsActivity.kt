@@ -1,17 +1,22 @@
 package com.balgram.pure.ui
 
 import android.content.Context
+import android.graphics.Color
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
-import com.balgram.pure.pillstack.PillStackManager
 import com.balgram.pure.pillstack.PillStackSettingsActivity
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.ClassicDrawerHelper
+import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureGraphicsHelper
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.BaseFragment
@@ -153,10 +158,105 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         BalgramConfig.setHideSettingsFeatures(mask[8])
     }
 
-    private fun idDcLabel(mode: Int): String = when (mode) {
-        BalgramConfig.ID_DC_TELEGRAM_API -> "Telegram API"
-        BalgramConfig.ID_DC_BOT_API -> "Bot API"
-        else -> BalgramLocale.tr("Выкл.", "Off")
+    private fun createOrderMoveBtn(
+        context: Context,
+        symbol: String,
+        enabled: Boolean,
+        accent: Int,
+        onClick: () -> Unit
+    ): TextView = TextView(context).apply {
+        text = symbol
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+        typeface = AndroidUtilities.bold()
+        gravity = Gravity.CENTER
+        setTextColor(if (enabled) accent else BalgramSettingsUi.textHint())
+        alpha = if (enabled) 1f else 0.32f
+        isEnabled = enabled
+        isClickable = enabled
+        background = if (enabled) {
+            PureDrawableFactory.createRoundedRect(
+                Color.argb(24, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                8f
+            )
+        } else null
+        setOnClickListener { if (enabled) onClick() }
+    }
+
+    private data class ReorderToggleItem(
+        val key: String,
+        val label: String,
+        val checked: Boolean,
+        val lockedOn: Boolean = false,
+        val onToggle: (Boolean) -> Unit = {}
+    )
+
+    private fun populateReorderableList(
+        context: Context,
+        body: LinearLayout,
+        items: List<ReorderToggleItem>,
+        accent: Int,
+        onSwap: (Int, Int) -> Unit,
+        onResetOrder: () -> Unit
+    ) {
+        items.forEachIndexed { idx, item ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(2f), AndroidUtilities.dp(12f), AndroidUtilities.dp(2f))
+            }
+
+            val controlsCol = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            controlsCol.addView(
+                createOrderMoveBtn(context, "↑", idx > 0, accent) { onSwap(idx, idx - 1) },
+                LinearLayout.LayoutParams(AndroidUtilities.dp(28f), AndroidUtilities.dp(28f)).apply {
+                    rightMargin = AndroidUtilities.dp(3f)
+                }
+            )
+            controlsCol.addView(
+                createOrderMoveBtn(context, "↓", idx < items.lastIndex, accent) { onSwap(idx, idx + 1) },
+                LinearLayout.LayoutParams(AndroidUtilities.dp(28f), AndroidUtilities.dp(28f))
+            )
+            row.addView(controlsCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = AndroidUtilities.dp(4f)
+            })
+
+            val switchRow = BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = item.label,
+                checked = item.checked,
+                showDivider = false
+            ) { on ->
+                if (!item.lockedOn) {
+                    item.onToggle(on)
+                }
+            }
+            if (item.lockedOn) {
+                BalgramSettingsUi.setSectionEnabled(switchRow, false, disabledAlpha = 0.65f)
+            }
+            row.addView(switchRow, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(row)
+            body.addView(BalgramSettingsUi.createDivider(context, 16f))
+        }
+
+        body.addView(
+            BalgramSettingsUi.createActionRow(
+                context = context,
+                title = BalgramLocale.tr("Сбросить порядок", "Reset order"),
+                titleColor = accent,
+                showDivider = false
+            ) { onResetOrder() }
+        )
+    }
+
+    private fun swapKeys(order: List<String>, fromIdx: Int, toIdx: Int): List<String> {
+        val m = order.toMutableList()
+        val tmp = m[fromIdx]
+        m[fromIdx] = m[toIdx]
+        m[toIdx] = tmp
+        return m
     }
 
     private fun rebuildUi(context: Context) {
@@ -169,12 +269,6 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
 
         // 0. Pill Stack quick link
         val pillCard = BalgramSettingsUi.createCard(context)
-        val pillCount = PillStackManager.getActiveWidgets().size
-        val pillStatus = if (PillStackManager.isEnabled()) {
-            BalgramLocale.trFmt("Вкл. (%d)", "On (%d)", pillCount)
-        } else {
-            BalgramLocale.tr("Выкл.", "Off")
-        }
         val pillRow = BalgramSettingsUi.createNavRow(
             context = context,
             title = "Pill Stack",
@@ -182,8 +276,6 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
                 "Виджеты в строке поиска",
                 "Widgets inside the search bar"
             ),
-            value = pillStatus,
-            valueColor = accent,
             showDivider = false
         ) { presentFragment(PillStackSettingsActivity()) }
         if (BalgramConfig.isHideSearchBar()) {
@@ -202,49 +294,97 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
             title = BalgramLocale.tr("Нижняя док-панель", "Bottom dock bar"),
             counterText = "${countDockActiveTabs()}",
             subtitle = BalgramLocale.tr(
-                "Чаты всегда видны · лучше до 5 вкладок",
-                "Chats is always shown · up to 5 tabs best"
+                "Чаты всегда видны · порядок ↑/↓ · лучше до 5 вкладок",
+                "Chats always shown · order ↑/↓ · up to 5 tabs best"
             ),
             expandedInitial = dockExpanded,
             showDivider = true,
             onToggle = { dockExpanded = it }
         ) { body ->
-            val items = listOf(
-                Triple(BalgramLocale.tr("Контакты", "Contacts"), BalgramConfig.isDockShowContacts()) { v: Boolean -> BalgramConfig.setDockShowContacts(v) },
-                Triple(BalgramLocale.tr("Музыка", "Music"), BalgramConfig.isDockShowMusic()) { v: Boolean -> BalgramConfig.setDockShowMusic(v) },
-                Triple(BalgramLocale.tr("Избранное", "Saved Messages"), BalgramConfig.isDockShowSaved()) { v: Boolean -> BalgramConfig.setDockShowSaved(v) },
-                Triple(BalgramLocale.tr("Звонки", "Calls"), BalgramConfig.isDockShowCalls()) { v: Boolean -> BalgramConfig.setDockShowCalls(v) },
-                Triple(BalgramLocale.tr("Настройки", "Settings"), BalgramConfig.isDockShowSettings()) { v: Boolean -> BalgramConfig.setDockShowSettings(v) },
-                Triple("balGram Pure", BalgramConfig.isDockShowPure()) { v: Boolean -> BalgramConfig.setDockShowPure(v) },
-                Triple(BalgramLocale.tr("Профиль", "Profile"), BalgramConfig.isDockShowProfile()) { v: Boolean -> BalgramConfig.setDockShowProfile(v) },
-                Triple(BalgramLocale.tr("Только иконки (без подписей)", "Icons only (no labels)"), BalgramConfig.isDockIconOnly()) { v: Boolean -> BalgramConfig.setDockIconOnly(v) },
-                Triple(BalgramLocale.tr("Компактная док-панель", "Compact dock bar"), BalgramConfig.isDockCompact()) { v: Boolean -> BalgramConfig.setDockCompact(v) }
+            val dockOrder = BalgramConfig.getDockOrder().filter { it != "news" }
+            val dockMeta = mapOf(
+                "chats" to Triple(BalgramLocale.tr("Чаты", "Chats"), true, true),
+                "contacts" to Triple(BalgramLocale.tr("Контакты", "Contacts"), BalgramConfig.isDockShowContacts(), false),
+                "music" to Triple(BalgramLocale.tr("Музыка", "Music"), BalgramConfig.isDockShowMusic(), false),
+                "saved" to Triple(BalgramLocale.tr("Избранное", "Saved Messages"), BalgramConfig.isDockShowSaved(), false),
+                "calls" to Triple(BalgramLocale.tr("Звонки", "Calls"), BalgramConfig.isDockShowCalls(), false),
+                "settings" to Triple(BalgramLocale.tr("Настройки", "Settings"), BalgramConfig.isDockShowSettings(), false),
+                "pure" to Triple("balGram Pure", BalgramConfig.isDockShowPure(), false),
+                "profile" to Triple(BalgramLocale.tr("Профиль", "Profile"), BalgramConfig.isDockShowProfile(), false)
             )
-            items.forEachIndexed { idx, (label, checked, setter) ->
-                body.addView(
-                    BalgramSettingsUi.createSwitchRow(
-                        context = context,
-                        title = label,
-                        checked = checked,
-                        showDivider = idx < items.lastIndex
-                    ) { on ->
-                        setter(on)
-                        val activeTabs = countDockActiveTabs()
-                        dockCounterRef?.text = "$activeTabs"
-                        if (on && idx < 7 && activeTabs > 5) {
-                            android.widget.Toast.makeText(
-                                context,
-                                BalgramLocale.tr(
-                                    "Рекомендуется не более 5 вкладок, чтобы не сжимать док",
-                                    "Up to 5 tabs recommended to avoid crowding the dock"
-                                ),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                        PureGraphicsHelper.notifyUiReload(false)
+            val dockItems = dockOrder.mapNotNull { key ->
+                val (label, checked, locked) = dockMeta[key] ?: return@mapNotNull null
+                ReorderToggleItem(key, label, checked, lockedOn = locked) { on ->
+                    when (key) {
+                        "contacts" -> BalgramConfig.setDockShowContacts(on)
+                        "music" -> BalgramConfig.setDockShowMusic(on)
+                        "saved" -> BalgramConfig.setDockShowSaved(on)
+                        "calls" -> BalgramConfig.setDockShowCalls(on)
+                        "settings" -> BalgramConfig.setDockShowSettings(on)
+                        "pure" -> BalgramConfig.setDockShowPure(on)
+                        "profile" -> BalgramConfig.setDockShowProfile(on)
                     }
-                )
+                    val activeTabs = countDockActiveTabs()
+                    dockCounterRef?.text = "$activeTabs"
+                    if (on && activeTabs > 5) {
+                        android.widget.Toast.makeText(
+                            context,
+                            BalgramLocale.tr(
+                                "Рекомендуется не более 5 вкладок, чтобы не сжимать док",
+                                "Up to 5 tabs recommended to avoid crowding the dock"
+                            ),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    PureGraphicsHelper.notifyUiReload(false)
+                }
             }
+            populateReorderableList(
+                context = context,
+                body = body,
+                items = dockItems,
+                accent = accent,
+                onSwap = { from, to ->
+                    val fullOrder = BalgramConfig.getDockOrder().toMutableList()
+                    val kFrom = dockItems[from].key
+                    val kTo = dockItems[to].key
+                    val i1 = fullOrder.indexOf(kFrom)
+                    val i2 = fullOrder.indexOf(kTo)
+                    if (i1 >= 0 && i2 >= 0) {
+                        BalgramConfig.setDockOrder(swapKeys(fullOrder, i1, i2))
+                        PureGraphicsHelper.notifyUiReload(false)
+                        rebuildUi(context)
+                    }
+                },
+                onResetOrder = {
+                    BalgramConfig.resetDockOrder()
+                    PureGraphicsHelper.notifyUiReload(false)
+                    rebuildUi(context)
+                }
+            )
+            body.addView(BalgramSettingsUi.createDivider(context, 16f))
+            body.addView(
+                BalgramSettingsUi.createSwitchRow(
+                    context = context,
+                    title = BalgramLocale.tr("Только иконки (без подписей)", "Icons only (no labels)"),
+                    checked = BalgramConfig.isDockIconOnly(),
+                    showDivider = true
+                ) { on ->
+                    BalgramConfig.setDockIconOnly(on)
+                    PureGraphicsHelper.notifyUiReload(false)
+                }
+            )
+            body.addView(
+                BalgramSettingsUi.createSwitchRow(
+                    context = context,
+                    title = BalgramLocale.tr("Компактная док-панель", "Compact dock bar"),
+                    checked = BalgramConfig.isDockCompact(),
+                    showDivider = false
+                ) { on ->
+                    BalgramConfig.setDockCompact(on)
+                    PureGraphicsHelper.notifyUiReload(false)
+                }
+            )
         }
         dockCounterRef = dockCounterTv
         navCard.addView(dockRow)
@@ -253,39 +393,83 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         val (drawerRow, drawerCounterTv) = BalgramSettingsUi.createCollapsibleRow(
             context = context,
             title = BalgramLocale.tr("Боковое меню", "Side drawer"),
-            subtitle = BalgramLocale.tr("Только для Old Classic", "Old Classic only"),
+            subtitle = BalgramLocale.tr("Только для Old Classic · порядок ↑/↓", "Old Classic only · order ↑/↓"),
             counterText = "${countDrawerActive()}/11",
             expandedInitial = drawerExpanded,
             showDivider = true,
             onToggle = { drawerExpanded = it }
         ) { body ->
-            val items = listOf(
-                Triple(BalgramLocale.tr("Мой профиль", "My Profile"), BalgramConfig.isDrawerShowProfile()) { v: Boolean -> BalgramConfig.setDrawerShowProfile(v) },
-                Triple(BalgramLocale.tr("Новая группа", "New Group"), BalgramConfig.isDrawerShowNewGroup()) { v: Boolean -> BalgramConfig.setDrawerShowNewGroup(v) },
-                Triple(BalgramLocale.tr("Контакты", "Contacts"), BalgramConfig.isDrawerShowContacts()) { v: Boolean -> BalgramConfig.setDrawerShowContacts(v) },
-                Triple(BalgramLocale.tr("Звонки", "Calls"), BalgramConfig.isDrawerShowCalls()) { v: Boolean -> BalgramConfig.setDrawerShowCalls(v) },
-                Triple(BalgramLocale.tr("Избранное", "Saved Messages"), BalgramConfig.isDrawerShowSaved()) { v: Boolean -> BalgramConfig.setDrawerShowSaved(v) },
-                Triple(BalgramLocale.tr("Настройки", "Settings"), BalgramConfig.isDrawerShowSettings()) { v: Boolean -> BalgramConfig.setDrawerShowSettings(v) },
-                Triple(BalgramLocale.tr("Пригласить друзей", "Invite Friends"), BalgramConfig.isDrawerShowInvite()) { v: Boolean -> BalgramConfig.setDrawerShowInvite(v) },
-                Triple(BalgramLocale.tr("Возможности Telegram", "Telegram Features"), BalgramConfig.isDrawerShowFeatures()) { v: Boolean -> BalgramConfig.setDrawerShowFeatures(v) },
-                Triple("balGram Pure", BalgramConfig.isDrawerShowBalgram()) { v: Boolean -> BalgramConfig.setDrawerShowBalgram(v) },
-                Triple(BalgramLocale.tr("Переключатель темы", "Theme toggle"), BalgramConfig.isDrawerShowThemeToggle()) { v: Boolean -> BalgramConfig.setDrawerShowThemeToggle(v) },
-                Triple(BalgramLocale.tr("Смена аккаунта", "Account switcher"), BalgramConfig.isDrawerShowAccountSwitch()) { v: Boolean -> BalgramConfig.setDrawerShowAccountSwitch(v) }
+            val drawerOrder = BalgramConfig.getDrawerOrder()
+            val drawerMeta = mapOf(
+                "profile" to (BalgramLocale.tr("Мой профиль", "My Profile") to BalgramConfig.isDrawerShowProfile()),
+                "new_group" to (BalgramLocale.tr("Новая группа", "New Group") to BalgramConfig.isDrawerShowNewGroup()),
+                "contacts" to (BalgramLocale.tr("Контакты", "Contacts") to BalgramConfig.isDrawerShowContacts()),
+                "calls" to (BalgramLocale.tr("Звонки", "Calls") to BalgramConfig.isDrawerShowCalls()),
+                "saved" to (BalgramLocale.tr("Избранное", "Saved Messages") to BalgramConfig.isDrawerShowSaved()),
+                "settings" to (BalgramLocale.tr("Настройки", "Settings") to BalgramConfig.isDrawerShowSettings()),
+                "invite" to (BalgramLocale.tr("Пригласить друзей", "Invite Friends") to BalgramConfig.isDrawerShowInvite()),
+                "features" to (BalgramLocale.tr("Возможности Telegram", "Telegram Features") to BalgramConfig.isDrawerShowFeatures()),
+                "balgram" to ("balGram Pure" to BalgramConfig.isDrawerShowBalgram())
             )
-            items.forEachIndexed { idx, (label, checked, setter) ->
-                body.addView(
-                    BalgramSettingsUi.createSwitchRow(
-                        context = context,
-                        title = label,
-                        checked = checked,
-                        showDivider = idx < items.lastIndex
-                    ) { on ->
-                        setter(on)
-                        drawerCounterRef?.text = "${countDrawerActive()}/11"
-                        ClassicDrawerHelper.refreshDrawer()
+            val drawerItems = drawerOrder.mapNotNull { key ->
+                val (label, checked) = drawerMeta[key] ?: return@mapNotNull null
+                ReorderToggleItem(key, label, checked) { on ->
+                    when (key) {
+                        "profile" -> BalgramConfig.setDrawerShowProfile(on)
+                        "new_group" -> BalgramConfig.setDrawerShowNewGroup(on)
+                        "contacts" -> BalgramConfig.setDrawerShowContacts(on)
+                        "calls" -> BalgramConfig.setDrawerShowCalls(on)
+                        "saved" -> BalgramConfig.setDrawerShowSaved(on)
+                        "settings" -> BalgramConfig.setDrawerShowSettings(on)
+                        "invite" -> BalgramConfig.setDrawerShowInvite(on)
+                        "features" -> BalgramConfig.setDrawerShowFeatures(on)
+                        "balgram" -> BalgramConfig.setDrawerShowBalgram(on)
                     }
-                )
+                    drawerCounterRef?.text = "${countDrawerActive()}/11"
+                    ClassicDrawerHelper.refreshDrawer()
+                }
             }
+            populateReorderableList(
+                context = context,
+                body = body,
+                items = drawerItems,
+                accent = accent,
+                onSwap = { from, to ->
+                    BalgramConfig.setDrawerOrder(swapKeys(drawerOrder, from, to))
+                    ClassicDrawerHelper.refreshDrawer()
+                    rebuildUi(context)
+                },
+                onResetOrder = {
+                    BalgramConfig.resetDrawerOrder()
+                    ClassicDrawerHelper.refreshDrawer()
+                    rebuildUi(context)
+                }
+            )
+            body.addView(BalgramSettingsUi.createDivider(context, 16f))
+            body.addView(
+                BalgramSettingsUi.createSwitchRow(
+                    context = context,
+                    title = BalgramLocale.tr("Переключатель темы", "Theme toggle"),
+                    checked = BalgramConfig.isDrawerShowThemeToggle(),
+                    showDivider = true
+                ) { on ->
+                    BalgramConfig.setDrawerShowThemeToggle(on)
+                    drawerCounterRef?.text = "${countDrawerActive()}/11"
+                    ClassicDrawerHelper.refreshDrawer()
+                }
+            )
+            body.addView(
+                BalgramSettingsUi.createSwitchRow(
+                    context = context,
+                    title = BalgramLocale.tr("Смена аккаунта", "Account switcher"),
+                    checked = BalgramConfig.isDrawerShowAccountSwitch(),
+                    showDivider = false
+                ) { on ->
+                    BalgramConfig.setDrawerShowAccountSwitch(on)
+                    drawerCounterRef?.text = "${countDrawerActive()}/11"
+                    ClassicDrawerHelper.refreshDrawer()
+                }
+            )
         }
         drawerCounterRef = drawerCounterTv
         navCard.addView(drawerRow)
@@ -294,32 +478,51 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         val (menuRow, menuCounterTv) = BalgramSettingsUi.createCollapsibleRow(
             context = context,
             title = BalgramLocale.tr("Меню ⋮ списка чатов", "Chat list ⋮ menu"),
+            subtitle = BalgramLocale.tr("Порядок пунктов и быстрых кнопок ↑/↓", "Order of items & quick buttons ↑/↓"),
             counterText = "${countMenuActive()}/6",
             expandedInitial = menuExpanded,
             showDivider = false,
             onToggle = { menuExpanded = it }
         ) { body ->
-            val items = listOf(
-                Triple(BalgramLocale.tr("Настройки balGram Pure", "balGram Pure settings"), BalgramConfig.isMenuAddBalgram()) { v: Boolean -> BalgramConfig.setMenuAddBalgram(v) },
-                Triple(BalgramLocale.tr("Переключить тему", "Toggle theme"), BalgramConfig.isMenuAddThemeToggle()) { v: Boolean -> BalgramConfig.setMenuAddThemeToggle(v) },
-                Triple(BalgramLocale.tr("Переключить обход блокировок", "Toggle proxy bypass"), BalgramConfig.isMenuAddProxyToggle()) { v: Boolean -> BalgramConfig.setMenuAddProxyToggle(v) },
-                Triple(BalgramLocale.tr("Режим призрака", "Ghost mode"), BalgramConfig.isMenuAddGhostToggle()) { v: Boolean -> BalgramConfig.setMenuAddGhostToggle(v) },
-                Triple(BalgramLocale.tr("Избранное", "Saved Messages"), BalgramConfig.isMenuAddSaved()) { v: Boolean -> BalgramConfig.setMenuAddSaved(v) },
-                Triple(BalgramLocale.tr("Прочитать все чаты", "Mark all as read"), BalgramConfig.isMenuAddReadAll()) { v: Boolean -> BalgramConfig.setMenuAddReadAll(v) }
+            val menuOrder = BalgramConfig.getDialogsMenuOrder()
+            val menuMeta = mapOf(
+                "balgram" to (BalgramLocale.tr("Настройки balGram Pure", "balGram Pure settings") to BalgramConfig.isMenuAddBalgram()),
+                "theme" to (BalgramLocale.tr("Переключить тему", "Toggle theme") to BalgramConfig.isMenuAddThemeToggle()),
+                "proxy" to (BalgramLocale.tr("Переключить обход блокировок", "Toggle proxy bypass") to BalgramConfig.isMenuAddProxyToggle()),
+                "ghost" to (BalgramLocale.tr("Режим призрака", "Ghost mode") to BalgramConfig.isMenuAddGhostToggle()),
+                "saved" to (BalgramLocale.tr("Избранное", "Saved Messages") to BalgramConfig.isMenuAddSaved()),
+                "read_all" to (BalgramLocale.tr("Прочитать все чаты", "Mark all as read") to BalgramConfig.isMenuAddReadAll())
             )
-            items.forEachIndexed { idx, (label, checked, setter) ->
-                body.addView(
-                    BalgramSettingsUi.createSwitchRow(
-                        context = context,
-                        title = label,
-                        checked = checked,
-                        showDivider = idx < items.lastIndex
-                    ) { on ->
-                        setter(on)
-                        menuCounterRef?.text = "${countMenuActive()}/6"
+            val menuItems = menuOrder.mapNotNull { key ->
+                val (label, checked) = menuMeta[key] ?: return@mapNotNull null
+                ReorderToggleItem(key, label, checked) { on ->
+                    when (key) {
+                        "balgram" -> BalgramConfig.setMenuAddBalgram(on)
+                        "theme" -> BalgramConfig.setMenuAddThemeToggle(on)
+                        "proxy" -> BalgramConfig.setMenuAddProxyToggle(on)
+                        "ghost" -> BalgramConfig.setMenuAddGhostToggle(on)
+                        "saved" -> BalgramConfig.setMenuAddSaved(on)
+                        "read_all" -> BalgramConfig.setMenuAddReadAll(on)
                     }
-                )
+                    menuCounterRef?.text = "${countMenuActive()}/6"
+                }
             }
+            populateReorderableList(
+                context = context,
+                body = body,
+                items = menuItems,
+                accent = accent,
+                onSwap = { from, to ->
+                    BalgramConfig.setDialogsMenuOrder(swapKeys(menuOrder, from, to))
+                    PureGraphicsHelper.notifyUiReload(false)
+                    rebuildUi(context)
+                },
+                onResetOrder = {
+                    BalgramConfig.resetDialogsMenuOrder()
+                    PureGraphicsHelper.notifyUiReload(false)
+                    rebuildUi(context)
+                }
+            )
         }
         menuCounterRef = menuCounterTv
         navCard.addView(menuRow)
@@ -466,6 +669,21 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
         chatsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
+                title = BalgramLocale.tr("Скрывать похожих ботов", "Hide similar bots"),
+                subtitle = BalgramLocale.tr(
+                    "Не запрашивает и не показывает вкладку похожих ботов",
+                    "Stops loading and hides the similar bots tab"
+                ),
+                checked = BalgramConfig.isHideSimilarBots(),
+                showDivider = true
+            ) {
+                BalgramConfig.setHideSimilarBots(it)
+                PureGraphicsHelper.notifyUiReload(false)
+            }
+        )
+        chatsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
                 title = BalgramLocale.tr("Кнопка «К первому сообщению»", "“Go to first message” button"),
                 subtitle = BalgramLocale.tr("В меню чата", "In chat menu"),
                 checked = BalgramConfig.isAddScrollToFirstButton(),
@@ -483,40 +701,21 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Показывать ID и DC в профиле", "Show ID & DC in profile"),
+                subtitle = BalgramLocale.tr(
+                    "Две строки: ID и DC, город, страна",
+                    "Two lines: ID and DC, city, country"
+                ),
                 checked = idDcOn,
                 showDivider = true
             ) { on ->
                 BalgramConfig.setShowIdAndDcMode(
-                    if (on) BalgramConfig.ID_DC_TELEGRAM_API else BalgramConfig.ID_DC_OFF
+                    if (on) BalgramConfig.ID_DC_BOT_API else BalgramConfig.ID_DC_OFF
                 )
                 BalgramSettingsUi.setSectionEnabled(idDcExtras, on)
                 PureGraphicsHelper.notifyUiReload(false)
             }
         )
         idDcExtras = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        idDcExtras.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Формат ID и DC", "ID & DC format"),
-                value = idDcLabel(idDcMode),
-                valueColor = accent,
-                showDivider = true
-            ) {
-                val labels = arrayOf("Telegram API", "Bot API")
-                val cur = if (BalgramConfig.getShowIdAndDcMode() == BalgramConfig.ID_DC_BOT_API) 1 else 0
-                BalgramSettingsUi.showSingleChoiceDialog(
-                    context,
-                    BalgramLocale.tr("Формат ID и DC", "ID & DC format"),
-                    labels,
-                    cur
-                ) { which ->
-                    BalgramConfig.setShowIdAndDcMode(
-                        if (which == 1) BalgramConfig.ID_DC_BOT_API else BalgramConfig.ID_DC_TELEGRAM_API
-                    )
-                    rebuildUi(context)
-                }
-            }
-        )
         idDcExtras.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
@@ -728,8 +927,8 @@ class InterfaceElementsSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Дублирующие разделы", "Duplicate sections"),
                 subtitle = BalgramLocale.tr(
-                    "В настройках чатов: темы, вид списка, иконки и ночная тема",
-                    "In Chat Settings: themes, list view, icons & night mode"
+                    "В настройках чатов: вид списка и иконки",
+                    "In Chat Settings: list view & icons"
                 ),
                 checked = BalgramConfig.isHideSubThemeDuplicates(),
                 showDivider = true

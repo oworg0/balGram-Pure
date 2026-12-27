@@ -484,6 +484,9 @@ public class ConnectionsManager extends BaseController {
                     }
                     final TLObject finalResponse = resp;
                     final TLRPC.TL_error finalError = error;
+                    if (finalError == null) {
+                        com.balgram.pure.data.ayu.AyuGhostManager.onOutgoingRequestSucceeded(currentAccount, object);
+                    }
                     Utilities.stageQueue.postRunnable(() -> {
                         if (onComplete != null) {
                             onComplete.run(finalResponse, finalError);

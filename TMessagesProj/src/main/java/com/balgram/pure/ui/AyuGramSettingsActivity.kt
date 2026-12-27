@@ -52,43 +52,46 @@ class AyuGramSettingsActivity : BaseFragment() {
     private var editedTagView: TextView? = null
     private var statsTextView: TextView? = null
 
+    private fun rawBool(key: String, default: Boolean): Boolean =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getBoolean(key, default) else default
+
     private fun countGhostActive(): Int {
         var c = 0
-        if (BalgramConfig.isAyuGhostDontReadMessages()) c++
-        if (BalgramConfig.isAyuGhostDontSendTyping()) c++
-        if (BalgramConfig.isAyuGhostDontSendOnline()) c++
-        if (BalgramConfig.isAyuGhostDontReadStories()) c++
-        if (BalgramConfig.isAyuGhostAskBeforeStory()) c++
-        if (BalgramConfig.isAyuGhostMarkReadOnInteract()) c++
+        if (rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_READ_MESSAGES, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_SEND_TYPING, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_SEND_ONLINE, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_READ_STORIES, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_GHOST_ASK_BEFORE_STORY, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_GHOST_MARK_READ_ON_INTERACT, true)) c++
         return c
     }
 
     private fun countDeletedTypesActive(): Int {
         var c = 0
-        if (BalgramConfig.isAyuSaveDeletedPrivate()) c++
-        if (BalgramConfig.isAyuSaveDeletedGroups()) c++
-        if (BalgramConfig.isAyuSaveDeletedChannels()) c++
-        if (BalgramConfig.isAyuSaveDeletedBotMessages()) c++
-        if (BalgramConfig.isAyuSaveDeletedBotChats()) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_PRIVATE, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_GROUPS, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_CHANNELS, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_BOT_MESSAGES, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_BOT_CHATS, true)) c++
         return c
     }
 
     private fun countEditedTypesActive(): Int {
         var c = 0
-        if (BalgramConfig.isAyuSaveEditedPrivate()) c++
-        if (BalgramConfig.isAyuSaveEditedGroups()) c++
-        if (BalgramConfig.isAyuSaveEditedChannels()) c++
-        if (BalgramConfig.isAyuSaveEditedBotMessages()) c++
-        if (BalgramConfig.isAyuSaveEditedBotChats()) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_PRIVATE, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_GROUPS, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_CHANNELS, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_BOT_MESSAGES, true)) c++
+        if (rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_BOT_CHATS, true)) c++
         return c
     }
 
     private fun currentMediaMask(): BooleanArray = booleanArrayOf(
-        BalgramConfig.isAyuSaveMediaPrivate(),
-        BalgramConfig.isAyuSaveMediaPublicChannels(),
-        BalgramConfig.isAyuSaveMediaPrivateChannels(),
-        BalgramConfig.isAyuSaveMediaPublicGroups(),
-        BalgramConfig.isAyuSaveMediaPrivateGroups()
+        rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PRIVATE, true),
+        rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, false),
+        rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, true),
+        rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, false),
+        rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, true)
     )
 
     private fun applyMediaMask(mask: BooleanArray) {
@@ -373,9 +376,32 @@ class AyuGramSettingsActivity : BaseFragment() {
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
+        val masterEnabled = BalgramConfig.isPrivacyEngineEnabled()
+
+        // Master kill-switch card (top item)
+        val masterCard = BalgramSettingsUi.createCard(context)
+        masterCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Приватность и история сообщений", "Privacy & message history"),
+                subtitle = BalgramLocale.tr(
+                    "Включает режим призрака, сохранение удалённых сообщений и историю правок. Отключение полностью останавливает все перехваты.",
+                    "Enables ghost mode, deleted messages saving, and edit history. Turning off completely disables all hooks."
+                ),
+                checked = masterEnabled,
+                showDivider = false
+            ) { on ->
+                BalgramConfig.setPrivacyEngineEnabled(on)
+                AyuMessageManager.notifyPhoneVisibilityChanged()
+                rebuildUi(context)
+            }
+        )
+        BalgramSettingsUi.addCardWithEdges(container, masterCard, topDp = 10f, bottomDp = 4f)
 
         // Live preview card
-        BalgramSettingsUi.addCardWithEdges(container, createLivePreviewCard(context), topDp = 8f, bottomDp = 2f)
+        val previewCard = createLivePreviewCard(context)
+        BalgramSettingsUi.setSectionEnabled(previewCard, masterEnabled)
+        BalgramSettingsUi.addCardWithEdges(container, previewCard, topDp = 6f, bottomDp = 2f)
 
         // Dependent view refs for instant hard-locking on master toggle changes
         lateinit var mediaExpandable: BalgramSettingsUi.ExpandableSwitchRow
@@ -384,8 +410,8 @@ class AyuGramSettingsActivity : BaseFragment() {
         lateinit var appearCard: LinearLayout
 
         fun syncHistoryLocks() {
-            val saveDel = BalgramConfig.isAyuSaveDeleted()
-            val saveEd = BalgramConfig.isAyuSaveEdited()
+            val saveDel = masterEnabled && rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED, true)
+            val saveEd = masterEnabled && rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED, true)
             BalgramSettingsUi.setSectionEnabled(mediaExpandable.root, saveDel)
             BalgramSettingsUi.setSectionEnabled(archiveSwitchRow, saveDel || saveEd)
             BalgramSettingsUi.setSectionEnabled(appearHeader, saveDel)
@@ -393,7 +419,9 @@ class AyuGramSettingsActivity : BaseFragment() {
         }
 
         // 1. Призрак (accordion + standalone Silent / Scheduled)
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Призрак", "Ghost")))
+        val ghostHeader = BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Призрак", "Ghost"))
+        container.addView(ghostHeader)
+        BalgramSettingsUi.setSectionEnabled(ghostHeader, masterEnabled)
         val ghostCard = BalgramSettingsUi.createCard(context)
 
         var ghostRowRef: BalgramSettingsUi.ExpandableSwitchRow? = null
@@ -401,7 +429,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             context = context,
             title = BalgramLocale.tr("Режим призрака", "Ghost mode"),
             counterText = "${countGhostActive()}/6",
-            checked = BalgramConfig.isAyuGhostEnabled(),
+            checked = rawBool(BalgramConfig.KEY_AYU_GHOST_ENABLED, false),
             expandedInitial = ghostExpanded,
             showDivider = true,
             onExpandedChanged = { ghostExpanded = it },
@@ -414,7 +442,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Не отмечать прочитанным", "Don't send read receipts"),
-                    checked = BalgramConfig.isAyuGhostDontReadMessages(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_READ_MESSAGES, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuGhostDontReadMessages(it)
@@ -425,7 +453,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Не показывать «печатает»", "Don't send typing"),
-                    checked = BalgramConfig.isAyuGhostDontSendTyping(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_SEND_TYPING, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuGhostDontSendTyping(it)
@@ -436,7 +464,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Не отправлять «в сети»", "Don't send online"),
-                    checked = BalgramConfig.isAyuGhostDontSendOnline(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_SEND_ONLINE, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuGhostDontSendOnline(it)
@@ -447,7 +475,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Не читать истории", "Don't read stories"),
-                    checked = BalgramConfig.isAyuGhostDontReadStories(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_GHOST_DONT_READ_STORIES, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuGhostDontReadStories(it)
@@ -458,7 +486,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Подтверждать просмотр историй", "Confirm before viewing stories"),
-                    checked = BalgramConfig.isAyuGhostAskBeforeStory(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_GHOST_ASK_BEFORE_STORY, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuGhostAskBeforeStory(it)
@@ -469,7 +497,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Отмечать при ответе", "Mark read on reply"),
-                    checked = BalgramConfig.isAyuGhostMarkReadOnInteract(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_GHOST_MARK_READ_ON_INTERACT, true),
                     showDivider = false
                 ) {
                     BalgramConfig.setAyuGhostMarkReadOnInteract(it)
@@ -485,7 +513,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Отправлять без звука", "Send silently"),
-                checked = BalgramConfig.isAyuGhostSendSilent(),
+                checked = rawBool(BalgramConfig.KEY_AYU_GHOST_SEND_SILENT, false),
                 showDivider = true
             ) { BalgramConfig.setAyuGhostSendSilent(it) }
         )
@@ -494,14 +522,17 @@ class AyuGramSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Отправлять отложкой", "Send scheduled"),
                 subtitle = BalgramLocale.tr("+10 сек.", "+10 sec"),
-                checked = BalgramConfig.isAyuGhostSendScheduled(),
+                checked = rawBool(BalgramConfig.KEY_AYU_GHOST_SEND_SCHEDULED, false),
                 showDivider = false
             ) { BalgramConfig.setAyuGhostSendScheduled(it) }
         )
+        BalgramSettingsUi.setSectionEnabled(ghostCard, masterEnabled)
         BalgramSettingsUi.addCardWithEdges(container, ghostCard)
 
         // 2. История сообщений (3 accordions + archive toggle)
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("История сообщений", "Message history")))
+        val historyHeader = BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("История сообщений", "Message history"))
+        container.addView(historyHeader)
+        BalgramSettingsUi.setSectionEnabled(historyHeader, masterEnabled)
         val historyCard = BalgramSettingsUi.createCard(context)
 
         var deletedRowRef: BalgramSettingsUi.ExpandableSwitchRow? = null
@@ -509,7 +540,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             context = context,
             title = BalgramLocale.tr("Сохранять удалённые", "Save deleted messages"),
             counterText = "${countDeletedTypesActive()}/5",
-            checked = BalgramConfig.isAyuSaveDeleted(),
+            checked = rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED, true),
             expandedInitial = deletedExpanded,
             showDivider = true,
             onExpandedChanged = { deletedExpanded = it },
@@ -523,7 +554,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Личные чаты", "Private chats"),
-                    checked = BalgramConfig.isAyuSaveDeletedPrivate(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_PRIVATE, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveDeletedPrivate(it)
@@ -534,7 +565,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Группы", "Groups"),
-                    checked = BalgramConfig.isAyuSaveDeletedGroups(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_GROUPS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveDeletedGroups(it)
@@ -545,7 +576,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Каналы", "Channels"),
-                    checked = BalgramConfig.isAyuSaveDeletedChannels(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_CHANNELS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveDeletedChannels(it)
@@ -556,7 +587,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Сообщения ботов", "Bot messages"),
-                    checked = BalgramConfig.isAyuSaveDeletedBotMessages(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_BOT_MESSAGES, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveDeletedBotMessages(it)
@@ -567,7 +598,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Чаты с ботами", "Bot chats"),
-                    checked = BalgramConfig.isAyuSaveDeletedBotChats(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_DELETED_BOT_CHATS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveDeletedBotChats(it)
@@ -609,7 +640,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             context = context,
             title = BalgramLocale.tr("История правок", "Edit history"),
             counterText = "${countEditedTypesActive()}/5",
-            checked = BalgramConfig.isAyuSaveEdited(),
+            checked = rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED, true),
             expandedInitial = editedExpanded,
             showDivider = true,
             onExpandedChanged = { editedExpanded = it },
@@ -623,7 +654,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Личные чаты", "Private chats"),
-                    checked = BalgramConfig.isAyuSaveEditedPrivate(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_PRIVATE, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveEditedPrivate(it)
@@ -634,7 +665,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Группы", "Groups"),
-                    checked = BalgramConfig.isAyuSaveEditedGroups(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_GROUPS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveEditedGroups(it)
@@ -645,7 +676,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Каналы", "Channels"),
-                    checked = BalgramConfig.isAyuSaveEditedChannels(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_CHANNELS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveEditedChannels(it)
@@ -656,7 +687,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Сообщения ботов", "Bot messages"),
-                    checked = BalgramConfig.isAyuSaveEditedBotMessages(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_BOT_MESSAGES, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveEditedBotMessages(it)
@@ -667,7 +698,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Чаты с ботами", "Bot chats"),
-                    checked = BalgramConfig.isAyuSaveEditedBotChats(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_EDITED_BOT_CHATS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveEditedBotChats(it)
@@ -731,7 +762,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Личные чаты", "Private chats"),
-                    checked = BalgramConfig.isAyuSaveMediaPrivate(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PRIVATE, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveMediaPrivate(it)
@@ -744,7 +775,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Публичные каналы", "Public channels"),
-                    checked = BalgramConfig.isAyuSaveMediaPublicChannels(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, false),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveMediaPublicChannels(it)
@@ -757,7 +788,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Частные каналы", "Private channels"),
-                    checked = BalgramConfig.isAyuSaveMediaPrivateChannels(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, true),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveMediaPrivateChannels(it)
@@ -770,7 +801,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Публичные группы", "Public groups"),
-                    checked = BalgramConfig.isAyuSaveMediaPublicGroups(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, false),
                     showDivider = true
                 ) {
                     BalgramConfig.setAyuSaveMediaPublicGroups(it)
@@ -783,7 +814,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
                     title = BalgramLocale.tr("Частные группы", "Private groups"),
-                    checked = BalgramConfig.isAyuSaveMediaPrivateGroups(),
+                    checked = rawBool(BalgramConfig.KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, true),
                     showDivider = false
                 ) {
                     BalgramConfig.setAyuSaveMediaPrivateGroups(it)
@@ -799,13 +830,14 @@ class AyuGramSettingsActivity : BaseFragment() {
         archiveSwitchRow = BalgramSettingsUi.createSwitchRow(
             context = context,
             title = BalgramLocale.tr("Сохранять в архиве", "Save in archived chats"),
-            checked = BalgramConfig.isAyuSaveInArchived(),
+            checked = rawBool(BalgramConfig.KEY_AYU_SAVE_IN_ARCHIVED, true),
             showDivider = false
         ) { BalgramConfig.setAyuSaveInArchived(it) }
         historyCard.addView(archiveSwitchRow)
+        BalgramSettingsUi.setSectionEnabled(historyCard, masterEnabled)
         BalgramSettingsUi.addCardWithEdges(container, historyCard)
 
-        // 3. Оформление удалённых (locked when saveDeleted is OFF)
+        // 3. Оформление удалённых (locked when saveDeleted or master is OFF)
         appearHeader = BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Оформление удалённых", "Deleted appearance"))
         container.addView(appearHeader)
         appearCard = BalgramSettingsUi.createCard(context)
@@ -813,7 +845,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Ответ цитатой", "Reply as quote"),
-                checked = BalgramConfig.isAyuReplyDeletedAsQuote(),
+                checked = rawBool(BalgramConfig.KEY_AYU_REPLY_DELETED_AS_QUOTE, true),
                 showDivider = true
             ) { BalgramConfig.setAyuReplyDeletedAsQuote(it) }
         )
@@ -870,13 +902,15 @@ class AyuGramSettingsActivity : BaseFragment() {
         syncHistoryLocks()
 
         // 4. Конфиденциальность
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Конфиденциальность", "Privacy")))
+        val privacyHeader = BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Конфиденциальность", "Privacy"))
+        container.addView(privacyHeader)
+        BalgramSettingsUi.setSectionEnabled(privacyHeader, masterEnabled)
         val privacyCard = BalgramSettingsUi.createCard(context)
         privacyCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Сохранять дату визита", "Save last seen date"),
-                checked = BalgramConfig.isAyuSaveLastSeen(),
+                checked = rawBool(BalgramConfig.KEY_AYU_SAVE_LAST_SEEN, true),
                 showDivider = true
             ) { BalgramConfig.setAyuSaveLastSeen(it) }
         )
@@ -884,7 +918,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Сохранять дату прочтения", "Save read date"),
-                checked = BalgramConfig.isAyuSaveReadDate(),
+                checked = rawBool(BalgramConfig.KEY_AYU_SAVE_READ_DATE, true),
                 showDivider = true
             ) { BalgramConfig.setAyuSaveReadDate(it) }
         )
@@ -893,7 +927,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Обход запрета пересылки", "Bypass forward restriction"),
                 subtitle = BalgramLocale.tr("Копирование из защищённых чатов", "Copy from protected chats"),
-                checked = BalgramConfig.isAyuBypassNoForwards(),
+                checked = rawBool(BalgramConfig.KEY_AYU_BYPASS_NO_FORWARDS, false),
                 showDivider = true
             ) { BalgramConfig.setAyuBypassNoForwards(it) }
         )
@@ -901,7 +935,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Скрыть номер телефона", "Hide phone number"),
-                checked = BalgramConfig.isAyuHidePhoneNumber(),
+                checked = rawBool(BalgramConfig.KEY_AYU_HIDE_PHONE_NUMBER, false),
                 showDivider = true
             ) {
                 BalgramConfig.setAyuHidePhoneNumber(it)
@@ -913,7 +947,7 @@ class AyuGramSettingsActivity : BaseFragment() {
             BalgramSettingsUi.createSwitchRow(
                 context = context,
                 title = BalgramLocale.tr("Скрывать ботов в чёрном списке", "Hide bots in blocked list"),
-                checked = BalgramConfig.isHideBotsInBlocked(),
+                checked = rawBool(BalgramConfig.KEY_HIDE_BOTS_IN_BLOCKED, false),
                 showDivider = true
             ) { BalgramConfig.setHideBotsInBlocked(it) }
         )
@@ -931,6 +965,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                 }
             }
         )
+        BalgramSettingsUi.setSectionEnabled(privacyCard, masterEnabled)
         BalgramSettingsUi.addCardWithEdges(container, privacyCard)
 
         // 5. Локальное хранилище
@@ -976,11 +1011,51 @@ class AyuGramSettingsActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Очистить кэш медиа", "Clear media cache"),
                 titleColor = BalgramSettingsUi.dangerColor(),
-                showDivider = false
+                showDivider = true
             ) {
                 AyuMediaManager.clearCache()
                 updateLivePreview(context)
                 Toast.makeText(context, BalgramLocale.tr("Кэш медиа очищен", "Media cache cleared"), Toast.LENGTH_SHORT).show()
+            }
+        )
+        storageCard.addView(
+            BalgramSettingsUi.createActionRow(
+                context = context,
+                title = BalgramLocale.tr(
+                    "Полностью отключить модуль приватности и истории",
+                    "Completely disable privacy & history module"
+                ),
+                subtitle = BalgramLocale.tr(
+                    "Удаляет локальную БД и медиа (0 байт), скрывает все элементы интерфейса. Можно вернуть в разделе «Дополнительно».",
+                    "Deletes local DB & media (0 bytes) and hides all UI elements. Can be restored in “More features”."
+                ),
+                titleColor = BalgramSettingsUi.dangerColor(),
+                showDivider = false
+            ) {
+                AlertDialog.Builder(context)
+                    .setTitle(
+                        BalgramLocale.tr(
+                            "Полностью отключить модуль?",
+                            "Completely disable module?"
+                        )
+                    )
+                    .setMessage(
+                        BalgramLocale.tr(
+                            "Все перехваты будут остановлены, локальные файлы БД удалённых сообщений и истории правок (вместе с кэшем медиа) будут полностью удалены с устройства. Раздел скроется из главного меню настроек.\n\nВы сможете включить его обратно в разделе «Дополнительно».",
+                            "All hooks will stop and local database files for deleted messages, edit history, and cached media will be permanently removed from disk. This section will be hidden from the main settings menu.\n\nYou can restore it anytime under “More features”."
+                        )
+                    )
+                    .setPositiveButton(BalgramLocale.tr("Отключить и удалить", "Disable & delete")) { _, _ ->
+                        AyuMessageManager.destroyAndPurgeAll(context)
+                        Toast.makeText(
+                            context,
+                            BalgramLocale.tr("Модуль приватности и истории полностью отключён", "Privacy & history module completely disabled"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        finishFragment()
+                    }
+                    .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+                    .show()
             }
         )
         BalgramSettingsUi.addCardWithEdges(container, storageCard)

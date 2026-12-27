@@ -89,7 +89,19 @@ class WalletCardCustomizerActivity : BaseFragment() {
             }
         })
 
-        val (scroll, content) = BalgramSettingsUi.createScrollRoot(context, actionBar, bottomExtraDp = 32)
+        val (scroll, content) = BalgramSettingsUi.createScrollRoot(context, actionBar, bottomExtraDp = 40)
+        scroll.clipToPadding = false
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
+            val navInset = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
+            val bottomPad = navInset + AndroidUtilities.dp(40f)
+            content.setPadding(
+                content.paddingLeft,
+                content.paddingTop,
+                content.paddingRight,
+                bottomPad
+            )
+            insets
+        }
         rootScroll = scroll
         contentLayout = content
         fragmentView = scroll
@@ -329,8 +341,9 @@ class WalletCardCustomizerActivity : BaseFragment() {
             setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(12f), AndroidUtilities.dp(10f), AndroidUtilities.dp(12f))
         }
         val palette = BalgramWalletCardConfig.STICKER_PALETTE
-        val cols = 6
+        val cols = 4
         var idx = 0
+        val iconTint = PureThemePalette.withAlpha(textPrimary, if (BalgramSettingsUi.isDark()) 0xE6 else 0xD9)
         while (idx < palette.size) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -338,16 +351,28 @@ class WalletCardCustomizerActivity : BaseFragment() {
             for (c in 0 until cols) {
                 if (idx < palette.size) {
                     val glyph = palette[idx]
-                    val tile = TextView(context).apply {
-                        text = glyph
-                        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22f)
-                        gravity = Gravity.CENTER
+                    val tile = object : FrameLayout(context) {
+                        override fun dispatchDraw(canvas: Canvas) {
+                            super.dispatchDraw(canvas)
+                            canvas.save()
+                            canvas.translate(width * 0.5f, height * 0.5f)
+                            BalgramWalletCardRenderer.drawVectorSticker(
+                                canvas,
+                                glyph,
+                                AndroidUtilities.dp(12.5f).toFloat(),
+                                iconTint
+                            )
+                            canvas.restore()
+                        }
+                    }.apply {
+                        setWillNotDraw(false)
+                        contentDescription = BalgramWalletCardConfig.stickerTitle(glyph)
                         background = PureDrawableFactory.createRoundedRipple(
                             PureThemePalette.withAlpha(textPrimary, if (BalgramSettingsUi.isDark()) 0x12 else 0x07),
                             BalgramSettingsUi.selectorColor(),
                             12f
                         )
-                        setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(8f))
+                        minimumHeight = AndroidUtilities.dp(48f)
                         setOnClickListener {
                             if (draftStickers.size >= 16) {
                                 Toast.makeText(
@@ -361,8 +386,8 @@ class WalletCardCustomizerActivity : BaseFragment() {
                             val newSticker = BalgramWalletCardConfig.CardSticker(
                                 id = UUID.randomUUID().toString(),
                                 glyph = glyph,
-                                xNorm = (0.5f + jitter).coerceIn(0.15f, 0.85f),
-                                yNorm = (0.48f - jitter * 0.6f).coerceIn(0.18f, 0.82f),
+                                xNorm = (0.42f + jitter).coerceIn(0.14f, 0.70f),
+                                yNorm = (0.36f - jitter * 0.5f).coerceIn(0.16f, 0.76f),
                                 scale = 1.0f,
                                 rotation = 0f
                             )
@@ -372,8 +397,8 @@ class WalletCardCustomizerActivity : BaseFragment() {
                             refreshPreview()
                         }
                     }
-                    row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        setMargins(AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f))
+                    row.addView(tile, LinearLayout.LayoutParams(0, AndroidUtilities.dp(48f), 1f).apply {
+                        setMargins(AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f))
                     })
                 } else {
                     row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
@@ -446,7 +471,11 @@ class WalletCardCustomizerActivity : BaseFragment() {
                     .show()
             }
         )
-        BalgramSettingsUi.addCardWithEdges(container, resetCard, topDp = 4f, bottomDp = 8f)
+        BalgramSettingsUi.addCardWithEdges(container, resetCard, topDp = 4f, bottomDp = 24f)
+        val navInset = androidx.core.view.ViewCompat.getRootWindowInsets(container)
+            ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val navPad = navInset + AndroidUtilities.dp(40f)
+        container.setPadding(container.paddingLeft, container.paddingTop, container.paddingRight, maxOf(container.paddingBottom, navPad))
     }
 
     private fun rebuildStickerControls(context: Context) {
@@ -466,7 +495,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
             setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(10f), AndroidUtilities.dp(12f), AndroidUtilities.dp(2f))
         }
         header.addView(TextView(context).apply {
-            text = BalgramLocale.trFmt("Стикер %s", "Sticker %s", selected.glyph)
+            text = BalgramLocale.trFmt("Символ: %s", "Symbol: %s", BalgramWalletCardConfig.stickerTitle(selected.glyph))
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
             typeface = AndroidUtilities.bold()
             setTextColor(BalgramSettingsUi.textPrimary())
@@ -603,7 +632,19 @@ class WalletCardCustomizerActivity : BaseFragment() {
         private var dragOffsetX = 0f
         private var dragOffsetY = 0f
 
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val qrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = AndroidUtilities.dpf2(1.2f)
+        }
         private val rect = RectF()
         private val qrRect = RectF()
         private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -703,20 +744,18 @@ class WalletCardCustomizerActivity : BaseFragment() {
             canvas.clipPath(clipPath)
             drawPreviewSurface(canvas, w, h, isLight)
 
-            // Stickers layer (drawn below crisp balance/holder ink, just like the real card!)
-            val baseSize = h * 0.17f
+            // Minimalist vector symbols layer (drawn below crisp balance/holder ink, just like the real card!)
+            val baseRadius = h * 0.088f
+            val stickerInk = if (isLight) 0xB80F172A.toInt() else 0xC8FFFFFF.toInt()
             for (s in style.stickers) {
                 val cx = s.xNorm * w
                 val cy = s.yNorm * h
                 canvas.save()
                 canvas.translate(cx, cy)
                 canvas.rotate(s.rotation)
-                stickerPaint.textSize = baseSize * s.scale
-                val fm = stickerPaint.fontMetrics
-                val baseline = -(fm.ascent + fm.descent) * 0.5f
-                canvas.drawText(s.glyph, 0f, baseline, stickerPaint)
+                BalgramWalletCardRenderer.drawVectorSticker(canvas, s.glyph, baseRadius * s.scale, stickerInk)
                 if (s.id == selectedId) {
-                    val boxR = baseSize * s.scale * 0.66f
+                    val boxR = (baseRadius * s.scale * 1.25f).coerceAtLeast(AndroidUtilities.dpf2(16f))
                     selectionPaint.color = if (isLight) 0xCC0F172A.toInt() else 0xE6FFFFFF.toInt()
                     canvas.drawRoundRect(-boxR, -boxR, boxR, boxR, AndroidUtilities.dpf2(8f), AndroidUtilities.dpf2(8f), selectionPaint)
                 }
@@ -742,21 +781,23 @@ class WalletCardCustomizerActivity : BaseFragment() {
 
             // Silver QR chip
             qrRect.set(w - 94f * scale, 74f * scale, w - 46f * scale, 110f * scale)
-            paint.shader = LinearGradient(
+            qrPaint.style = Paint.Style.FILL
+            qrPaint.alpha = 255
+            qrPaint.shader = LinearGradient(
                 qrRect.left, qrRect.top, qrRect.right, qrRect.bottom,
                 intArrayOf(0xFFE5E7EB.toInt(), 0xFF9CA3AF.toInt(), 0xFFF3F4F6.toInt()),
                 floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawRoundRect(qrRect, 8f * scale, 8f * scale, paint)
-            paint.shader = null
-            paint.color = 0xFF1F2937.toInt()
+            canvas.drawRoundRect(qrRect, 8f * scale, 8f * scale, qrPaint)
+            qrPaint.shader = null
+            qrPaint.color = 0xFF1F2937.toInt()
             val qm = 10f * scale
             val qb = 5.5f * scale
-            canvas.drawRect(qrRect.centerX() - qm, qrRect.centerY() - qm + 1f * scale, qrRect.centerX() - qm + qb, qrRect.centerY() - qm + qb + 1f * scale, paint)
-            canvas.drawRect(qrRect.centerX() + qm - qb, qrRect.centerY() - qm + 1f * scale, qrRect.centerX() + qm, qrRect.centerY() - qm + qb + 1f * scale, paint)
-            canvas.drawRect(qrRect.centerX() - qm, qrRect.centerY() + qm - qb - 1f * scale, qrRect.centerX() - qm + qb, qrRect.centerY() + qm - 1f * scale, paint)
-            canvas.drawRect(qrRect.centerX() + qm - qb, qrRect.centerY() + qm - qb - 1f * scale, qrRect.centerX() + qm, qrRect.centerY() + qm - 1f * scale, paint)
+            canvas.drawRect(qrRect.centerX() - qm, qrRect.centerY() - qm + 1f * scale, qrRect.centerX() - qm + qb, qrRect.centerY() - qm + qb + 1f * scale, qrPaint)
+            canvas.drawRect(qrRect.centerX() + qm - qb, qrRect.centerY() - qm + 1f * scale, qrRect.centerX() + qm, qrRect.centerY() - qm + qb + 1f * scale, qrPaint)
+            canvas.drawRect(qrRect.centerX() - qm, qrRect.centerY() + qm - qb - 1f * scale, qrRect.centerX() - qm + qb, qrRect.centerY() + qm - 1f * scale, qrPaint)
+            canvas.drawRect(qrRect.centerX() + qm - qb, qrRect.centerY() + qm - qb - 1f * scale, qrRect.centerX() + qm, qrRect.centerY() + qm - 1f * scale, qrPaint)
 
             // Subtle vertical engraved address
             val shortAddr = if (addressText.length >= 24) addressText.substring(0, 24) else addressText
@@ -774,29 +815,35 @@ class WalletCardCustomizerActivity : BaseFragment() {
             textPaint.textAlign = Paint.Align.LEFT
             canvas.restore()
 
-            // Crisp hairline bevel rim
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = AndroidUtilities.dpf2(1.2f)
-            paint.color = if (isLight) 0x24000000 else 0x33FFFFFF
+            // Crisp hairline bevel rim (dedicated stroke paint so alpha never leaks to base gradient)
+            rimPaint.color = if (isLight) 0x24000000 else 0x33FFFFFF
             rect.set(0.5f, 0.5f, w - 0.5f, h - 0.5f)
-            canvas.drawRoundRect(rect, radius, radius, paint)
-            paint.style = Paint.Style.FILL
+            canvas.drawRoundRect(rect, radius, radius, rimPaint)
             canvas.restoreToCount(save)
         }
 
         private fun drawPreviewSurface(canvas: Canvas, w: Float, h: Float, isLight: Boolean) {
-            paint.shader = LinearGradient(
+            // Base gradient layer (strictly independent from sheen toggle)
+            surfacePaint.style = Paint.Style.FILL
+            surfacePaint.alpha = 255
+            surfacePaint.color = Color.WHITE
+            surfacePaint.shader = LinearGradient(
                 0f, 0f, w, h,
                 intArrayOf(style.startColor, style.endColor),
                 null,
                 Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h, paint)
-            paint.shader = null
+            canvas.drawRect(0f, 0f, w, h, surfacePaint)
+            surfacePaint.shader = null
+
+            // Optional specular sheen overlay layer
             if (style.sheenEnabled) {
                 val cx = w * 0.56f
                 val cy = h * 0.56f
-                paint.shader = android.graphics.RadialGradient(
+                sheenPaint.style = Paint.Style.FILL
+                sheenPaint.alpha = 255
+                sheenPaint.color = Color.WHITE
+                sheenPaint.shader = android.graphics.RadialGradient(
                     cx, cy, w * 0.55f,
                     intArrayOf(
                         PureThemePalette.withAlpha(Color.WHITE, if (isLight) 0x55 else 0x42),
@@ -805,8 +852,8 @@ class WalletCardCustomizerActivity : BaseFragment() {
                     null,
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawRect(0f, 0f, w, h, paint)
-                paint.shader = null
+                canvas.drawRect(0f, 0f, w, h, sheenPaint)
+                sheenPaint.shader = null
             }
         }
     }

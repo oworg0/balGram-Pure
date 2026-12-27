@@ -87,6 +87,14 @@ data class PureThemePalette(
             mode: PureThemeMode,
             style: DesignStyle,
             accentOverride: Int
+        ): PureThemePalette? = resolve(mode, style, accentOverride, isDarkHint = true)
+
+        @JvmStatic
+        fun resolve(
+            mode: PureThemeMode,
+            style: DesignStyle,
+            accentOverride: Int,
+            isDarkHint: Boolean
         ): PureThemePalette? {
             if (mode == PureThemeMode.SYSTEM) return null
             val hasCustomAccent = accentOverride != 0
@@ -154,42 +162,82 @@ data class PureThemePalette(
                 }
 
                 PureThemeMode.EMERALD -> {
-                    // Emerald is a self-contained brand palette with a fixed #10B981 accent.
-                    val bg = 0xFF0B0F0E.toInt()
-                    val surface = 0xFF151D1A.toInt()
-                    val elevated = 0xFF1D2824.toInt()
-                    val accent = 0xFF10B981.toInt()
-                    val onAccent = 0xFF062018.toInt()
-                    val outBubble = 0xFF0F3D30.toInt()
+                    // Self-contained Emerald Day/Night palettes with zero olive or blue tint.
+                    if (isDarkHint) {
+                        val bg = 0xFF0A1F18.toInt()
+                        val surface = 0xFF142F26.toInt()
+                        val elevated = 0xFF18362C.toInt()
+                        val muted = 0xFF0E2820.toInt()
+                        val accent = 0xFF22C58B.toInt()
+                        val onAccent = 0xFF042117.toInt()
+                        val buttonBg = 0xFF1DB97F.toInt()
+                        val outBubble = 0xFF186F4E.toInt()
 
-                    PureThemePalette(
-                        mode = mode,
-                        isDark = true,
-                        background = bg,
-                        surface = surface,
-                        surfaceElevated = elevated,
-                        surfaceMuted = bg,
-                        divider = 0xFF21302A.toInt(),
-                        selector = 0x1F10B981,
-                        textPrimary = 0xFFECFDF5.toInt(),
-                        textSecondary = 0xFF9AB4AA.toInt(),
-                        textHint = 0xFF6B857B.toInt(),
-                        icon = 0xFFB5CEC4.toInt(),
-                        accent = accent,
-                        onAccent = onAccent,
-                        buttonBg = accent,
-                        buttonText = onAccent,
-                        inBubble = surface,
-                        inBubbleText = 0xFFECFDF5.toInt(),
-                        inBubbleSecondary = 0xFF9AB4AA.toInt(),
-                        outBubble = outBubble,
-                        outBubbleText = 0xFFFFFFFF.toInt(),
-                        outBubbleSecondary = 0xB8D1FAE5.toInt(),
-                        servicePill = surface,
-                        servicePillText = 0xFFD1FAE5.toInt(),
-                        inputPill = surface,
-                        switchUnchecked = 0xFF2D3E38.toInt()
-                    )
+                        PureThemePalette(
+                            mode = mode,
+                            isDark = true,
+                            background = bg,
+                            surface = surface,
+                            surfaceElevated = elevated,
+                            surfaceMuted = muted,
+                            divider = 0xFF1B3E33.toInt(),
+                            selector = 0x2222C58B,
+                            textPrimary = 0xFFECF6F2.toInt(),
+                            textSecondary = 0xFF8FB0A3.toInt(),
+                            textHint = 0xFF66887B.toInt(),
+                            icon = 0xFFA2C2B6.toInt(),
+                            accent = accent,
+                            onAccent = onAccent,
+                            buttonBg = buttonBg,
+                            buttonText = onAccent,
+                            inBubble = surface,
+                            inBubbleText = 0xFFECF6F2.toInt(),
+                            inBubbleSecondary = 0xFF8FB0A3.toInt(),
+                            outBubble = outBubble,
+                            outBubbleText = 0xFFFFFFFF.toInt(),
+                            outBubbleSecondary = 0xCCECF6F2.toInt(),
+                            servicePill = 0xD9142F26.toInt(),
+                            servicePillText = 0xFFECF6F2.toInt(),
+                            inputPill = surface,
+                            switchUnchecked = 0xFF224237.toInt()
+                        )
+                    } else {
+                        val bg = 0xFFC6E6D7.toInt()
+                        val surface = 0xFFFFFFFF.toInt()
+                        val accent = 0xFF107E56.toInt()
+                        val outBubble = 0xFF148A5E.toInt()
+                        val buttonBg = 0xFF107E56.toInt()
+                        val onAccent = 0xFFFFFFFF.toInt()
+
+                        PureThemePalette(
+                            mode = mode,
+                            isDark = false,
+                            background = bg,
+                            surface = surface,
+                            surfaceElevated = surface,
+                            surfaceMuted = 0xFFEAF5F0.toInt(),
+                            divider = 0xFFD4E8DF.toInt(),
+                            selector = 0x14148A5E,
+                            textPrimary = 0xFF16221D.toInt(),
+                            textSecondary = 0xFF5A756A.toInt(),
+                            textHint = 0xFF7B958A.toInt(),
+                            icon = 0xFF456257.toInt(),
+                            accent = accent,
+                            onAccent = onAccent,
+                            buttonBg = buttonBg,
+                            buttonText = onAccent,
+                            inBubble = surface,
+                            inBubbleText = 0xFF16221D.toInt(),
+                            inBubbleSecondary = 0xFF5A756A.toInt(),
+                            outBubble = outBubble,
+                            outBubbleText = 0xFFFFFFFF.toInt(),
+                            outBubbleSecondary = 0xCCFFFFFF.toInt(),
+                            servicePill = 0xD9FFFFFF.toInt(),
+                            servicePillText = 0xFF16221D.toInt(),
+                            inputPill = surface,
+                            switchUnchecked = 0xFFBFD3CA.toInt()
+                        )
+                    }
                 }
 
                 PureThemeMode.WHITE -> {

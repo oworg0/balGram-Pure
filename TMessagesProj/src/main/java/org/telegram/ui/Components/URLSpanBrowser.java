@@ -18,6 +18,7 @@ import org.telegram.messenger.browser.Browser;
 public class URLSpanBrowser extends URLSpan {
 
     private TextStyleSpan.TextStyleRun style;
+    private int pureHighlightColor;
 
     public URLSpanBrowser(String url) {
         this(url, null);
@@ -26,6 +27,10 @@ public class URLSpanBrowser extends URLSpan {
     public URLSpanBrowser(String url, TextStyleSpan.TextStyleRun run) {
         super(url != null ? url.replace('\u202E', ' ') : url);
         style = run;
+    }
+
+    public void setPureHighlightColor(int color) {
+        this.pureHighlightColor = color;
     }
 
     public TextStyleSpan.TextStyleRun getStyle() {
@@ -43,6 +48,9 @@ public class URLSpanBrowser extends URLSpan {
         super.updateDrawState(p);
         if (style != null) {
             style.applyStyle(p);
+        }
+        if (pureHighlightColor != 0) {
+            p.setColor(pureHighlightColor);
         }
         p.setUnderlineText(true);
     }

@@ -366,6 +366,10 @@ object PureUiStyleHelper {
     @JvmStatic
     fun shouldDisableActionBarGlass(): Boolean = isOldClassic()
 
+    @JvmStatic
+    fun shouldUseOpaqueFilterTabs(): Boolean =
+        !isClassic() || PureThemeManager.isOverrideActive()
+
     /**
      * Styles the bottom MainTabsLayout according to the active design mode and theme.
      * ALWAYS recreates the background drawable so no previous theme color ever sticks!

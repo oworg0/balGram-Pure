@@ -224,4 +224,26 @@ object AyuMediaManager {
             FileLog.e("AyuMedia clearCache error", t)
         }
     }
+
+    @JvmStatic
+    fun deleteAllStorage(context: Context?) {
+        try {
+            val dir = mediaDir ?: context?.applicationContext?.let { File(it.filesDir, MEDIA_DIR_NAME) }
+            if (dir != null && dir.exists()) {
+                dir.listFiles()?.forEach { file ->
+                    try {
+                        if (file.isDirectory) file.deleteRecursively() else file.delete()
+                    } catch (_: Throwable) {
+                    }
+                }
+                try {
+                    dir.delete()
+                } catch (_: Throwable) {
+                }
+            }
+            mediaDir = null
+        } catch (t: Throwable) {
+            FileLog.e("AyuMedia deleteAllStorage error", t)
+        }
+    }
 }

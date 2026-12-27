@@ -1843,8 +1843,10 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable d) {
             bgDrawable = d;
-            bgDrawable.setRadius(dp(11.5f));
-            bgDrawable.setPadding(dp(5));
+            if (bgDrawable != null) {
+                bgDrawable.setRadius(dp(11.5f));
+                bgDrawable.setPadding(dp(5));
+            }
         }
 
         public void setCustomDate(int date) {

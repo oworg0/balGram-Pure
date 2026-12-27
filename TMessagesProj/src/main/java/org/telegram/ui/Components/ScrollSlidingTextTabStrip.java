@@ -447,8 +447,14 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
 
     BlurredBackgroundDrawable backgroundDrawable;
     public void setBlurredBackground(BlurredBackgroundDrawable background) {
+        if (backgroundDrawable != null) {
+            backgroundDrawable.setCallback(null);
+        }
         backgroundDrawable = background;
-        backgroundDrawable.setCallback(this);
+        if (backgroundDrawable != null) {
+            backgroundDrawable.setCallback(this);
+        }
+        invalidate();
     }
 
     public final Path clipPath = new Path();
@@ -716,6 +722,8 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
             canvas.clipPath(clipPath);
             canvas.translate(-getScrollX(), 0);
             canvas.translate(left.set(0), 0);
+        } else if (getBackground() == null) {
+            canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         }
         super.dispatchDraw(canvas);
         canvas.restore();

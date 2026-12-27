@@ -470,6 +470,17 @@ class ChatsSettingsActivity : BaseFragment() {
         }
         stickerCounterRef = stickerCounterTv
         stickersCard.addView(stickerGroup)
+        stickersCard.addView(BalgramSettingsUi.createDivider(context, 16f))
+        stickersCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Панель реакций", "Custom Recent Reactions"),
+                subtitle = BalgramLocale.tr("Свой набор, порядок и 2 ряда до 14 реакций", "Order, custom set and 2-row panel"),
+                iconRes = R.drawable.msg_reactions2,
+                iconTint = accent,
+                showDivider = false
+            ) { presentFragment(com.balgram.pure.reactions.CustomReactionsSettingsActivity()) }
+        )
         BalgramSettingsUi.addCardWithEdges(container, stickersCard)
 
         // 3. Жесты
@@ -551,6 +562,19 @@ class ChatsSettingsActivity : BaseFragment() {
                 checked = BalgramConfig.isUnlimitedSelectionEnabled(),
                 showDivider = true
             ) { BalgramConfig.setUnlimitedSelectionEnabled(it) }
+        )
+
+        msgCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Показывать Gift ID", "Show Gift ID"),
+                subtitle = BalgramLocale.tr(
+                    "Отображает ID и номер подарка в карточке (копируется по нажатию)",
+                    "Displays gift ID and serial number in gift details (tap to copy)"
+                ),
+                checked = BalgramConfig.isShowGiftId(),
+                showDivider = true
+            ) { BalgramConfig.setShowGiftId(it) }
         )
 
         msgCard.addView(
@@ -721,6 +745,17 @@ class ChatsSettingsActivity : BaseFragment() {
         }
         behaviorCounterRef = behaviorCounterTv
         msgCard.addView(behaviorGroup)
+        msgCard.addView(BalgramSettingsUi.createDivider(context, 16f))
+        msgCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Анти-рефералы", "No Referral"),
+                subtitle = BalgramLocale.tr("Подсветка и обход реферальных ссылок", "Referral link protection & highlighting"),
+                iconRes = R.drawable.msg_link,
+                iconTint = 0xFF22C58B.toInt(),
+                showDivider = false
+            ) { presentFragment(com.balgram.pure.noref.NoReferralSettingsActivity()) }
+        )
         BalgramSettingsUi.addCardWithEdges(container, msgCard)
     }
 

@@ -3121,7 +3121,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
         }
 
         public Drawable getOrCreateFilledWithShadowNinePatch(int fillingColor, int shadowColor) {
-            if (filledWithShadowNinePatch == null || lastFillingWithShadowFillingColor != fillingColor && lastFillingWithShadowShadowColor != shadowColor) {
+            if (filledWithShadowNinePatch == null || lastFillingWithShadowFillingColor != fillingColor || lastFillingWithShadowShadowColor != shadowColor) {
                 lastFillingWithShadowFillingColor = fillingColor;
                 lastFillingWithShadowShadowColor = shadowColor;
                 filledWithShadowNinePatch = NinePatchBuilder.createNinePatch(filledWithShadowNinePatchBitmap,

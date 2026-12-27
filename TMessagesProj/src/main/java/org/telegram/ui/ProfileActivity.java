@@ -4929,18 +4929,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == usernameRow) {
                 processOnClickOrPress(position, view, x, y);
             } else if (position == idDcRow) {
-                if (com.balgram.pure.utils.BalgramTweaksHelper.isFastCopyIdInProfile()) {
-                    long rawId = userId != 0 ? userId : chatId;
-                    if (rawId != 0) {
-                        AndroidUtilities.addToClipboard(String.valueOf(rawId));
-                        BulletinFactory.of(this).createCopyBulletin("ID скопирован").show();
-                    }
-                } else {
-                    String val = com.balgram.pure.utils.BalgramChatUtils.getIdDcFormatted(userId, chatId, getMessagesController().getUser(userId), currentChat);
-                    if (val != null) {
-                        AndroidUtilities.addToClipboard(val);
-                        BulletinFactory.of(this).createCopyBulletin("ID и DC скопированы").show();
-                    }
+                String val = com.balgram.pure.utils.BalgramChatUtils.getIdDcFormatted(userId, chatId, getMessagesController().getUser(userId), currentChat);
+                if (val != null) {
+                    AndroidUtilities.addToClipboard(val);
+                    BulletinFactory.of(this).createCopyBulletin(com.balgram.pure.i18n.BalgramLocale.tr("ID скопирован", "ID copied")).show();
                 }
             } else if (position == linkedCommunityRow) {
                 if (currentChat != null) {
@@ -11969,7 +11961,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 sharedMediaRow = rowCount++;
             }
         } else if (chatId != 0) {
-            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLRPC.TL_channelLocation) || ChatObject.isPublic(currentChat)) {
+            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLRPC.TL_channelLocation) || ChatObject.isPublic(currentChat) || com.balgram.pure.config.BalgramConfig.getShowIdAndDcMode() != com.balgram.pure.config.BalgramConfig.ID_DC_OFF) {
                 if (emptyRow < 0 && emptyRow2 < 0) {
                     if (hasMusic || hasBalance || peerColor != null || actionsView == null) {
                         emptyRow2 = rowCount++;
@@ -12486,7 +12478,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        isOnline[0] = true;
+                        String ghostSelf = com.balgram.pure.data.ayu.AyuGhostManager.overrideOwnOnlineStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                        newString2 = ghostSelf != null ? ghostSelf : LocaleController.getString(R.string.Online);
+                        if (onlineTextView != null && !mediaHeaderVisible) {
+                            int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
+                            onlineTextView.setTag(key);
+                            if (!isPulledDown) {
+                                onlineTextView.setTextColor(applyPeerColor(getThemedColor(key), true, isOnline[0]));
+                            }
+                        }
                     }
                 }
             } else if (user.id == UserObject.VERIFY) {
@@ -12539,6 +12540,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 Drawable leftIcon = currentEncryptedChat != null ? getLockIconDrawable() : null;
                 boolean rightIconIsPremium = false, rightIconIsStatus = false;
                 nameTextView.setRightDrawableOutside(false);
+                nameTextView.setRightDrawableOnClick(null);
+                nameTextView.setRightDrawable2OnClick(null);
                 if (com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.applyProfileHeaderBadge(nameTextView, user, null)) {
                     nameTextViewRightDrawable2ContentDescription = (user.scam || user.fake) ? LocaleController.getString(R.string.ScamMessage) : user.verified ? LocaleController.getString(R.string.AccDescrVerified) : null;
                 } else if (user.scam || user.fake) {
@@ -12567,8 +12570,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     nameTextView.setRightDrawable(null);
                     nameTextViewRightDrawableContentDescription = null;
                 }
-                com.balgram.pure.data.gid.GidScamBaseManager.applyProfileHeaderBadge(this, nameTextView, user);
-                boolean balgramBadgeApplied = com.balgram.pure.badges.BalgramBadgeManager.applyProfileHeaderBadge(this, nameTextView, user, null);
+                boolean pureRight2Applied = com.balgram.pure.data.gid.GidScamBaseManager.applyProfileHeaderBadge(this, nameTextView, user);
+                if (!pureRight2Applied) {
+                    pureRight2Applied = com.balgram.pure.badges.BalgramBadgeManager.applyProfileHeaderBadge(this, nameTextView, user, null);
+                }
                 if (leftIcon == null && currentEncryptedChat == null && user.bot_verification_icon != 0) {
                     nameTextView.setLeftDrawableOutside(true);
                     leftIcon = getBotVerificationDrawable(user.bot_verification_icon, false);
@@ -12576,15 +12581,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     nameTextView.setLeftDrawableOutside(false);
                 }
                 nameTextView.setLeftDrawable(leftIcon);
-                if (rightIconIsStatus || rightIconIsPremium || balgramBadgeApplied) {
+                if (rightIconIsStatus || rightIconIsPremium || pureRight2Applied) {
                     nameTextView.setRightDrawableOutside(true);
                 }
-                if (!balgramBadgeApplied && user.self && (getMessagesController().isPremiumUser(user) || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview())) {
+                if (user.self && (getMessagesController().isPremiumUser(user) || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview())) {
                     nameTextView.setRightDrawableOnClick(v -> {
                         showStatusSelect();
                     });
                 }
-                if (!balgramBadgeApplied && !user.self && getMessagesController().isPremiumUser(user)) {
+                if (!user.self && getMessagesController().isPremiumUser(user)) {
                     final SimpleTextView textView = nameTextView;
                     nameTextView.setRightDrawableOnClick(v -> {
                         if (emojiStatus instanceof TLRPC.TL_emojiStatusCollectible) {
@@ -12650,7 +12655,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        isOnline[0] = true;
+                        String ghostSelf = com.balgram.pure.data.ayu.AyuGhostManager.overrideOwnOnlineStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                        newString2 = ghostSelf != null ? ghostSelf : LocaleController.getString(R.string.Online);
                     }
                 }
                 photoDescriptionText = LocaleController.getString(R.string.FallbackTooltip);
@@ -12811,6 +12818,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 nameTextView.setLeftDrawable(null);
                 nameTextView.setRightDrawableOutside(false);
                 nameTextView.setRightDrawableOnClick(null);
+                nameTextView.setRightDrawable2OnClick(null);
                 nameTextViewRightDrawable2ContentDescription = null;
                 if (com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.applyProfileHeaderBadge(nameTextView, null, chat)) {
                     nameTextViewRightDrawable2ContentDescription = (chat.scam || chat.fake) ? LocaleController.getString(R.string.ScamMessage) : chat.verified ? LocaleController.getString(R.string.AccDescrVerified) : null;
@@ -14406,6 +14414,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     TextDetailCell detailCell = (TextDetailCell) holder.itemView;
                     boolean containsQr = false;
                     boolean containsGift = false;
+                    boolean containsRegDate = false;
                     if (position == birthdayRow) {
                         TLRPC.UserFull userFull = getMessagesController().getUserFull(userId);
                         if (userFull != null && userFull.birthday != null) {
@@ -14532,8 +14541,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             detailCell.setTextAndValue(location.address, LocaleController.getString(R.string.AttachLocation), false);
                         }
                     } else if (position == idDcRow) {
-                        String idDcVal = com.balgram.pure.utils.BalgramChatUtils.getIdDcFormatted(userId, chatId, getMessagesController().getUser(userId), currentChat);
-                        detailCell.setTextAndValue(idDcVal != null ? idDcVal : "", com.balgram.pure.utils.BalgramChatUtils.getIdDcLabel(), true);
+                        TLRPC.User idUser = getMessagesController().getUser(userId);
+                        String idDcVal = com.balgram.pure.utils.BalgramChatUtils.getIdDcFormatted(userId, chatId, idUser, currentChat);
+                        String idDcSub = com.balgram.pure.utils.BalgramChatUtils.getIdDcSubtitle(userId, chatId, idUser, currentChat);
+                        detailCell.setTextAndValue(idDcVal != null ? idDcVal : "", idDcSub, true);
+                        containsRegDate = (userId > 0 && currentChat == null && idUser != null);
                     } else if (position == numberRow) {
                         TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                         String value;
@@ -14593,6 +14605,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         drawable.setColorFilter(new PorterDuffColorFilter(dontApplyPeerColor(getContentColor(Theme.key_actionBarDefaultIcon), false), PorterDuff.Mode.MULTIPLY));
                         qrRowIconDrawable = drawable;
                         detailCell.setImage(drawable, LocaleController.getString(R.string.GetQRCode));
+                        detailCell.setImageClickListener(ProfileActivity.this::onTextDetailCellImageClicked);
+                    } else if (containsRegDate) {
+                        int calColor = dontApplyPeerColor(com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor(), false);
+                        Drawable drawable = com.balgram.pure.profile.BalgramRegDateEstimator.createCalendarDrawable(calColor);
+                        detailCell.setImage(drawable, com.balgram.pure.i18n.BalgramLocale.tr("Примерная дата регистрации", "Approximate registration date"));
                         detailCell.setImageClickListener(ProfileActivity.this::onTextDetailCellImageClicked);
                     } else {
                         detailCell.setImage(null);
@@ -16459,6 +16476,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             args.putLong("chat_id", chatId);
             args.putLong("user_id", userId);
             presentFragment(new QrShareActivity(args));
+        } else if (parent.getTag() != null && ((int) parent.getTag()) == idDcRow) {
+            FrameLayout parentFrame = fragmentView instanceof FrameLayout ? (FrameLayout) fragmentView : null;
+            com.balgram.pure.profile.BalgramRegDateEstimator.showRegDateTooltip(
+                this, view, parentFrame, listView, getMessagesController().getUser(userId), myProfile, getResourceProvider()
+            );
         } else if (parent.getTag() != null && ((int) parent.getTag()) == birthdayRow) {
             if (userId == getUserConfig().getClientUserId()) {
                 presentFragment(new PremiumPreviewFragment("my_profile_gift"));
@@ -16674,6 +16696,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, userInfoRow, sparseIntArray);
             put(++pointer, channelInfoRow, sparseIntArray);
             put(++pointer, usernameRow, sparseIntArray);
+            put(++pointer, idDcRow, sparseIntArray);
             put(++pointer, notificationsDividerRow, sparseIntArray);
             put(++pointer, reportDividerRow, sparseIntArray);
             put(++pointer, notificationsRow, sparseIntArray);

@@ -486,5 +486,32 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 instance ?: AyuDatabaseHelper(context).also { instance = it }
             }
         }
+
+        @JvmStatic
+        fun deleteDatabaseFiles(context: Context) {
+            synchronized(this) {
+                try {
+                    instance?.close()
+                } catch (_: Throwable) {
+                }
+                instance = null
+                try {
+                    val appCtx = context.applicationContext
+                    appCtx.deleteDatabase(DB_NAME)
+                    val dbFile = appCtx.getDatabasePath(DB_NAME)
+                    for (suffix in arrayOf("", "-wal", "-shm", "-journal")) {
+                        val f = java.io.File(dbFile.absolutePath + suffix)
+                        if (f.exists()) {
+                            try {
+                                f.delete()
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    FileLog.e("AyuDB deleteDatabaseFiles error", t)
+                }
+            }
+        }
     }
 }

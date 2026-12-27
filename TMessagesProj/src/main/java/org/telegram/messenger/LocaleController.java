@@ -2971,6 +2971,10 @@ public class LocaleController {
                 user.status.expires = user.status.by_me ? -1002 : -102;
             }
         }
+        String ghostSelfStatus = com.balgram.pure.data.ayu.AyuGhostManager.overrideOwnOnlineStatus(currentAccount, user, isOnline, madeShorter);
+        if (ghostSelfStatus != null) {
+            return ghostSelfStatus;
+        }
         if (user != null && user.status != null && user.status.expires <= 0) {
             if (MessagesController.getInstance(currentAccount).onlinePrivacy.containsKey(user.id)) {
                 if (isOnline != null) {

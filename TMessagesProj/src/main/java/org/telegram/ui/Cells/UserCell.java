@@ -159,7 +159,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
         this.padding = padding;
 
         statusColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-        statusOnlineColor = Theme.getColor(Theme.key_telegram_color_text, resourcesProvider);
+        statusOnlineColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
 
         avatarDrawable = new AvatarDrawable();
 
@@ -508,7 +508,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             return;
         }
         statusColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-        statusOnlineColor = Theme.getColor(Theme.key_telegram_color_text, resourcesProvider);
+        statusOnlineColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
     }
 
     public void setStatusColors(int color, int onlineColor) {
@@ -686,13 +686,21 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             botVerification.setColor(com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.resolveBotVerificationColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider)));
             nameTextView.setLeftDrawable(botVerification);
         }
-        boolean balgramBadgeApplied = com.balgram.pure.badges.BalgramBadgeManager.applyUserCellBadge(nameTextView, currentUser, currentChat);
-        if (!balgramBadgeApplied) {
-            com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.applyUserCellBadge(nameTextView, currentUser, currentChat);
+        Drawable pureGidBadge = com.balgram.pure.data.gid.GidScamBaseManager.createExtraBadgeIfScammer(currentUser, 15f);
+        boolean pureSideBadgeApplied;
+        if (pureGidBadge != null) {
+            nameTextView.setRightDrawable2(pureGidBadge);
+            pureSideBadgeApplied = true;
+        } else {
+            pureSideBadgeApplied = com.balgram.pure.badges.BalgramBadgeManager.applyUserCellBadge(nameTextView, currentUser, currentChat);
+            if (!pureSideBadgeApplied) {
+                pureSideBadgeApplied = com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.applyUserCellBadge(nameTextView, currentUser, currentChat);
+            }
+            if (!pureSideBadgeApplied) {
+                nameTextView.setRightDrawable2(null);
+            }
         }
-        if (balgramBadgeApplied) {
-            nameTextView.setRightDrawableTopPadding(0);
-        } else if (currentUser != null && MessagesController.getInstance(currentAccount).isPremiumUser(currentUser) && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
+        if (currentUser != null && MessagesController.getInstance(currentAccount).isPremiumUser(currentUser) && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
             if (DialogObject.getEmojiStatusDocumentId(currentUser.emoji_status) != 0) {
                 emojiStatus.set(DialogObject.getEmojiStatusDocumentId(currentUser.emoji_status), false);
                 emojiStatus.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
@@ -714,9 +722,11 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                 nameTextView.setRightDrawable(premiumDrawable);
             }
             nameTextView.setRightDrawableTopPadding(-dp(0.5f));
+            nameTextView.setRightDrawableOutside(true);
         } else {
             nameTextView.setRightDrawable(null);
             nameTextView.setRightDrawableTopPadding(0);
+            nameTextView.setRightDrawableOutside(pureSideBadgeApplied);
         }
         if (currentStatus != null) {
             statusTextView.setTextColor(statusColor);
@@ -734,7 +744,17 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     statusTextView.setText(getString(R.string.BotStatusCantRead));
                 }
             } else {
-                if (currentUser.id == UserConfig.getInstance(currentAccount).getClientUserId() || currentUser.status != null && currentUser.status.expires > ConnectionsManager.getInstance(currentAccount).getCurrentTime() || MessagesController.getInstance(currentAccount).onlinePrivacy.containsKey(currentUser.id)) {
+                if (currentUser.id == UserConfig.getInstance(currentAccount).getClientUserId()) {
+                    boolean[] ghostOnline = new boolean[]{true};
+                    String ghostSelf = com.balgram.pure.data.ayu.AyuGhostManager.overrideOwnOnlineStatus(currentAccount, currentUser, ghostOnline, null);
+                    if (ghostSelf != null) {
+                        statusTextView.setTextColor(ghostOnline[0] ? statusOnlineColor : statusColor);
+                        statusTextView.setText(ghostSelf);
+                    } else {
+                        statusTextView.setTextColor(statusOnlineColor);
+                        statusTextView.setText(getString(R.string.Online));
+                    }
+                } else if (currentUser.status != null && currentUser.status.expires > ConnectionsManager.getInstance(currentAccount).getCurrentTime() || MessagesController.getInstance(currentAccount).onlinePrivacy.containsKey(currentUser.id)) {
                     statusTextView.setTextColor(statusOnlineColor);
                     statusTextView.setText(getString(R.string.Online));
                 } else {

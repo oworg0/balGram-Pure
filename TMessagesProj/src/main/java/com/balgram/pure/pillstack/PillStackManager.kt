@@ -66,8 +66,13 @@ object PillStackManager {
             reactiveHooksRegistered = true
             BalgramConfig.addListener { key ->
                 if (key == BalgramConfig.KEY_AYU_GHOST_ENABLED ||
+                    key == BalgramConfig.KEY_PRIVACY_SUBSYSTEM_DISABLED ||
+                    key == BalgramConfig.KEY_PRIVACY_ENGINE_ENABLED ||
                     key == BalgramConfig.KEY_TGWS_ENABLED ||
-                    key == BalgramConfig.KEY_PURE_THEME_MODE
+                    key == BalgramConfig.KEY_PURE_THEME_MODE ||
+                    key == BalgramConfig.KEY_PILL_STACK_PLACEMENT ||
+                    key == BalgramConfig.KEY_HIDE_SEARCH_BAR ||
+                    key == BalgramConfig.KEY_DESIGN_STYLE
                 ) {
                     notifyChanged()
                 }
@@ -123,6 +128,32 @@ object PillStackManager {
         BalgramConfig.setBoolean(KEY_INFINITE_LOOP, enabled)
         notifyChanged()
     }
+
+    @JvmStatic
+    fun isVerticalScroll(): Boolean =
+        if (BalgramConfig.isInitialized()) BalgramConfig.isPillStackVerticalScroll() else true
+
+    @JvmStatic
+    fun setVerticalScroll(enabled: Boolean) {
+        if (!BalgramConfig.isInitialized()) return
+        BalgramConfig.setPillStackVerticalScroll(enabled)
+        notifyChanged()
+    }
+
+    @JvmStatic
+    fun getPlacement(): BalgramConfig.PillStackPlacement =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getPillStackPlacement() else BalgramConfig.PillStackPlacement.SEARCH_BAR
+
+    @JvmStatic
+    fun setPlacement(placement: BalgramConfig.PillStackPlacement) {
+        if (!BalgramConfig.isInitialized()) return
+        BalgramConfig.setPillStackPlacement(placement)
+        notifyChanged()
+    }
+
+    @JvmStatic
+    fun isHeaderPlacementEffective(searchBarHidden: Boolean): Boolean =
+        searchBarHidden || getPlacement() == BalgramConfig.PillStackPlacement.HEADER
 
     @JvmStatic
     fun getSelectedIndex(): Int =
@@ -236,7 +267,8 @@ object PillStackManager {
     @Synchronized
     fun getActiveWidgets(): List<PillWidget> {
         ensureLoaded()
-        return widgetsCache.filter { it.active }
+        val privacyDisabled = BalgramConfig.isInitialized() && BalgramConfig.isPrivacySubsystemDisabled()
+        return widgetsCache.filter { it.active && !(privacyDisabled && it.presetKind == PillPresetKind.PURE_GHOST) }
     }
 
     @JvmStatic
@@ -429,7 +461,7 @@ object PillStackManager {
                     running -> BalgramLocale.tr("Вкл", "On")
                     else -> "…"
                 }
-                dynamicColor = if (on) 0xFF10B981.toInt() else 0xFF71717A.toInt()
+                dynamicColor = if (on) (if (widget.colorArgb != 0) widget.colorArgb else 0xFF10B981.toInt()) else 0xFF71717A.toInt()
                 values["proxy"] = label
                 values["latency"] = if (ping > 0L) ping.toString() else "—"
                 values["status_code"] = if (on && running) "200" else "0"
@@ -438,7 +470,7 @@ object PillStackManager {
             PillPresetKind.PURE_GHOST -> {
                 val on = BalgramConfig.isInitialized() && BalgramConfig.isAyuGhostEnabled()
                 val label = if (on) BalgramLocale.tr("Вкл", "On") else BalgramLocale.tr("Выкл", "Off")
-                dynamicColor = if (on) 0xFF8B5CF6.toInt() else 0xFF71717A.toInt()
+                dynamicColor = if (on) (if (widget.colorArgb != 0) widget.colorArgb else 0xFF8B5CF6.toInt()) else 0xFF71717A.toInt()
                 values["ghost"] = label
                 values["status_code"] = if (on) "200" else "0"
                 values["response"] = label
@@ -451,7 +483,7 @@ object PillStackManager {
                 } else {
                     BalgramLocale.tr("Актуально", "Up to date")
                 }
-                dynamicColor = if (upd != null) com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor() else 0xFF71717A.toInt()
+                dynamicColor = if (upd != null) (if (widget.colorArgb != 0) widget.colorArgb else com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor()) else 0xFF71717A.toInt()
                 values["update"] = label
                 values["version"] = upd?.tag ?: com.balgram.pure.about.BalgramSupportConfig.BALGRAM_VERSION_NAME
                 values["response"] = label
@@ -484,7 +516,7 @@ object PillStackManager {
                     playing -> BalgramLocale.tr("Играет", "Playing")
                     else -> BalgramLocale.tr("Сон", "Sleep")
                 }
-                dynamicColor = if (active) com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor() else if (playing) 0xFF6366F1.toInt() else 0xFF71717A.toInt()
+                dynamicColor = if (active || playing) (if (widget.colorArgb != 0) widget.colorArgb else if (active) com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor() else 0xFF6366F1.toInt()) else 0xFF71717A.toInt()
                 values["sleep"] = label
                 values["response"] = label
             }

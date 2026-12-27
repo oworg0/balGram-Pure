@@ -498,7 +498,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         if (Theme.wallpaperLoadTask != null) {
             invalidate();
         }
-        final boolean compact = overrideDrawable == null && SharedConfig.compactMode;
+        final boolean compact = overrideDrawable == null && SharedConfig.compactMode && !com.balgram.pure.ui.theme.PureThemeManager.shouldUseTintedWallpaper();
         if (compact) {
             newDrawable = getCompactBackground();
         }
