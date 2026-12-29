@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798572922435,
+  "updated_at": 1798572927226,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -59,10 +59,6 @@
     {
       "hash": "e29d53ac1ec36a57",
       "type": "emerald"
-    },
-    {
-      "hash": "2a3ea0e903d5c9cc",
-      "type": "gold"
     }
   ]
 }
