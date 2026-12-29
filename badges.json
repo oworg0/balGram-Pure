@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798572931559,
+  "updated_at": 1798572935369,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -51,10 +51,6 @@
       "hof": true,
       "hof_name": "Pavel Durov",
       "since": "2026-12"
-    },
-    {
-      "hash": "5218ddc8c6bf259a",
-      "type": "diamond"
     }
   ]
 }
