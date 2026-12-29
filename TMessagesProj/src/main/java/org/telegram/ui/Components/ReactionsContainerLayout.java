@@ -180,9 +180,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     public List<ReactionsLayoutInBubble.VisibleReaction> allReactionsList = new ArrayList<>(20);
 
     private LinearLayoutManager linearLayoutManager;
-    private androidx.recyclerview.widget.GridLayoutManager gridLayoutManager;
-    private boolean usingTwoRowsLayout;
-    private int twoRowsColumns;
     private Adapter listAdapter;
     RectF rectF = new RectF();
 
@@ -590,12 +587,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         if (showCustomEmojiReaction()) {
             int i = 0;
             int n = (AndroidUtilities.displaySize.x - dp(36)) / dp(34);
-            int maxCap = com.balgram.pure.reactions.CustomReactionsManager.getMaxVisibleReactions(type);
-            if (n > maxCap) {
-                n = maxCap;
-            }
-            if (maxCap > 7) {
-                n = Math.min(maxCap, Math.max(7, n * 2));
+            if (n > 7) {
+                n = 7;
             }
             if (n < 1) {
                 n = 1;
@@ -609,21 +602,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         } else {
             this.visibleReactionsList.addAll(visibleReactionsList);
         }
-        final int totalSlots = this.visibleReactionsList.size() + (showUnlockPremiumButton() ? 1 : 0) + (showCustomEmojiReaction() ? 1 : 0);
-        final boolean wantTwoRows = com.balgram.pure.reactions.CustomReactionsManager.shouldUseTwoRowsLayout(type, this.visibleReactionsList.size());
-        if (wantTwoRows) {
-            final int cols = Math.max(4, Math.min(8, (totalSlots + 1) / 2));
-            if (!usingTwoRowsLayout || twoRowsColumns != cols || gridLayoutManager == null) {
-                twoRowsColumns = cols;
-                gridLayoutManager = new androidx.recyclerview.widget.GridLayoutManager(getContext(), cols, RecyclerView.VERTICAL, false);
-                recyclerListView.setLayoutManager(gridLayoutManager);
-                usingTwoRowsLayout = true;
-            }
-        } else if (usingTwoRowsLayout) {
-            usingTwoRowsLayout = false;
-            twoRowsColumns = 0;
-            recyclerListView.setLayoutManager(linearLayoutManager);
-        }
         allReactionsIsDefault = true;
         for (int i = 0; i < this.visibleReactionsList.size(); i++) {
             if (this.visibleReactionsList.get(i).documentId != 0) {
@@ -633,10 +611,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         allReactionsList.clear();
         allReactionsList.addAll(visibleReactionsList);
         // checkPremiumReactions(this.visibleReactionsList);
-        int size = usingTwoRowsLayout ? dp(40) : (getLayoutParams().height - (int) getTopOffset() - getPaddingTop() - getPaddingBottom());
-        if (usingTwoRowsLayout) {
-            getLayoutParams().height = dp(90) + (int) getTopOffset() + getPaddingTop() + getPaddingBottom();
-        } else if (size * visibleReactionsList.size() < dp(200)) {
+        int size = getLayoutParams().height - (int) getTopOffset() - getPaddingTop() - getPaddingBottom();
+        if (size * visibleReactionsList.size() < dp(200)) {
             getLayoutParams().width = ViewGroup.LayoutParams.WRAP_CONTENT;
         }
         listAdapter.updateItems(animated);
@@ -738,9 +714,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         float hintHeight = getTopOffset();
         rect.set(getPaddingLeft() + transitionLeftOffset, getPaddingTop() + recyclerListView.getMeasuredHeight() * (1f - otherViewsScale) - expandSize, (getWidth() - getPaddingRight()) * rt, getHeight() - getPaddingBottom() + expandSize);
         radius = ((rect.height() - hintHeight) - expandSize * 2f) / 2f;
-        if (usingTwoRowsLayout) {
-            radius = Math.min(radius, dp(24));
-        }
 
         if (type != TYPE_STORY) {
             shadow.setAlpha((int) (Utilities.clamp(1f - (customEmojiReactionsEnterProgress / 0.05f), 1f, 0f) * 255));
@@ -901,14 +874,14 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
 
         boolean showCustomEmojiReaction = showCustomEmojiReaction();
-        if (!showCustomEmojiReaction && !usingTwoRowsLayout) {
+        if (!showCustomEmojiReaction) {
             canvas.clipPath(mPath);
         }
         canvas.translate((LocaleController.isRTL || mirrorX ? -1 : 1) * getWidth() * (1f - transitionProgress), 0);
         recyclerListView.setTranslationX(-transitionLeftOffset);
         super.dispatchDraw(canvas);
 
-        if (!showCustomEmojiReaction && !usingTwoRowsLayout) {
+        if (!showCustomEmojiReaction) {
             if (leftShadowPaint != null) {
                 float p = Utilities.clamp(leftAlpha * transitionProgress, 1f, 0f);
                 leftShadowPaint.setAlpha((int) (p * 0xFF));
@@ -1243,7 +1216,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             fillRecentReactionsList(visibleReactions);
         }
         filterReactions(visibleReactions);
-        com.balgram.pure.reactions.CustomReactionsManager.applyToVisibleReactions(currentAccount, type, visibleReactions, allReactionsAvailable);
         showExpandableReactions = !hitLimit && (!allReactionsAvailable && visibleReactions.size() > 16 || allReactionsAvailable && !UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners());
         if (type == TYPE_TAGS && !UserConfig.getInstance(currentAccount).isPremium()) {
             showExpandableReactions = false;
@@ -1578,9 +1550,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     }
 
     public int getTotalWidth() {
-        if (usingTwoRowsLayout) {
-            return dp(36) * twoRowsColumns + dp(16);
-        }
         int itemsCount = getItemsCount();
         int width;
         if (!showCustomEmojiReaction()) {
@@ -2662,8 +2631,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     break;
             }
 
-            int size = usingTwoRowsLayout ? dp(40) : (getLayoutParams().height - (int) getTopOffset() - getPaddingTop() - getPaddingBottom());
-            view.setLayoutParams(new RecyclerView.LayoutParams(usingTwoRowsLayout ? dp(36) : (size - dp(12)), size));
+            int size = getLayoutParams().height - (int) getTopOffset() - getPaddingTop() - getPaddingBottom();
+            view.setLayoutParams(new RecyclerView.LayoutParams(size - dp(12), size));
             return new RecyclerListView.Holder(view);
         }
 

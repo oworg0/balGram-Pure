@@ -104,16 +104,18 @@ class MoreFeaturesSettingsActivity : BaseFragment() {
                 showDivider = true
             ) { presentFragment(com.balgram.pure.player.PlayerSettingsActivity()) }
         )
-        mediaCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Карта кошелька", "Wallet card"),
-                subtitle = BalgramLocale.tr("Градиенты, блик и векторные символы", "Gradients, sheen, and vector symbols"),
-                iconRes = R.drawable.settings_wallet,
-                iconTint = 0xFF0EA5E9.toInt(),
-                showDivider = true
-            ) { presentFragment(com.balgram.pure.wallet.WalletCardCustomizerActivity()) }
-        )
+        if (com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) {
+            mediaCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Карта кошелька", "Wallet card"),
+                    subtitle = BalgramLocale.tr("Градиенты, блик и векторные символы", "Gradients, sheen, and vector symbols"),
+                    iconRes = R.drawable.settings_wallet,
+                    iconTint = 0xFF0EA5E9.toInt(),
+                    showDivider = true
+                ) { presentFragment(com.balgram.pure.wallet.WalletCardCustomizerActivity()) }
+            )
+        }
         mediaCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,

@@ -2378,6 +2378,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
 
         private long lastCommitedFrameTime;
         private long audioStartTime = -1;
+        private com.balgram.pure.media.BalgramNoiseSuppressionHelper.SessionHandle balgramNsHandle;
 
         private long currentTimestamp = 0;
         private long lastTimestamp = -1;
@@ -2498,6 +2499,8 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                     }
                 }
                 try {
+                    com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+                    balgramNsHandle = null;
                     audioRecorder.release();
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -2966,7 +2969,9 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
                 for (int a = 0; a < 3; a++) {
                     buffers.add(new AudioBufferInfo());
                 }
-                audioRecorder = new AudioRecord(MediaRecorder.AudioSource.DEFAULT, audioSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize);
+                audioRecorder = com.balgram.pure.media.BalgramNoiseSuppressionHelper.createAudioRecord(
+                        MediaRecorder.AudioSource.DEFAULT, audioSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize);
+                balgramNsHandle = com.balgram.pure.media.BalgramNoiseSuppressionHelper.attach(audioRecorder);
                 audioRecorder.startRecording();
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("CameraView " + "initied audio record with channels " + audioRecorder.getChannelCount() + " sample rate = " + audioRecorder.getSampleRate() + " bufferSize = " + bufferSize);

@@ -48,7 +48,8 @@ object BalgramSettingsSearchIndex {
         val iconRes: Int,
         val keywords: List<String>,
         val fragmentFactory: () -> BaseFragment,
-        val action: ((BaseFragment) -> Unit)? = null
+        val action: ((BaseFragment) -> Unit)? = null,
+        val isVisible: () -> Boolean = { true }
     ) {
         val title: String get() = BalgramLocale.tr(titleRu, titleEn)
         val subtitle: String get() = BalgramLocale.tr(subtitleRu, subtitleEn)
@@ -82,9 +83,9 @@ object BalgramSettingsSearchIndex {
             ),
             SearchItem(
                 "appearance_icons", "Иконки приложения", "App icons",
-                "13 иконок: balGram, Winter, RDR2, GTA VI, NASA…", "13 icons: balGram, Winter, RDR2, GTA VI, NASA…",
+                "16 иконок: balGram, Winter, RDR2, GTA VI, Gold…", "16 icons: balGram, Winter, RDR2, GTA VI, Gold…",
                 "Оформление и шрифты", "Appearance & fonts", R.drawable.msg_palette,
-                listOf("иконка", "иконки", "ярлык", "лаунчер", "icon", "icons", "launcher", "winter", "summer", "spring", "autumn", "rdr2", "gta", "nasa", "sunset", "among", "cyberpunk", "github", "amethyst"),
+                listOf("иконка", "иконки", "ярлык", "лаунчер", "icon", "icons", "launcher", "winter", "summer", "spring", "autumn", "rdr2", "gta", "nasa", "sunset", "among", "cyberpunk", "github", "amethyst", "gold", "diamond", "emerald"),
                 { AppearanceSettingsActivity() }
             ),
             SearchItem(
@@ -160,13 +161,6 @@ object BalgramSettingsSearchIndex {
                 { SwipeActionsSettingsActivity() }
             ),
             SearchItem(
-                "custom_reactions", "Панель реакций", "Custom Recent Reactions",
-                "Свой набор, порядок и 2 ряда до 14 реакций", "Order, custom set and 2-row panel",
-                "Сообщения и ввод", "Messages & input", R.drawable.msg_reactions2,
-                listOf("реакции", "панель реакций", "2 ряда", "reactions", "custom reactions", "two rows"),
-                { com.balgram.pure.reactions.CustomReactionsSettingsActivity() }
-            ),
-            SearchItem(
                 "no_referral", "Анти-рефералы", "No Referral",
                 "Подсветка и обход реферальных ссылок", "Referral link protection & highlighting",
                 "Сообщения и ввод", "Messages & input", R.drawable.msg_link,
@@ -175,9 +169,9 @@ object BalgramSettingsSearchIndex {
             ),
             SearchItem(
                 "media_camera", "Медиа и камера", "Media & camera",
-                "Фото HD, видеоплеер, кружки, громкость", "HD photos, video player, round videos, volume",
+                "Фото HD, видео, шумоподавление, свечение кружков", "HD photos, video, noise suppression, round glow",
                 "Чаты и медиа", "Chats & media", R.drawable.msg_camera,
-                listOf("медиа", "камера", "фото", "hd", "видео", "кружки", "pip", "зум", "media", "camera", "photo", "video", "zoom"),
+                listOf("медиа", "камера", "фото", "hd", "видео", "кружки", "pip", "зум", "шумоподавление", "микрофон", "свечение", "ореол", "радуга", "media", "camera", "photo", "video", "zoom", "noise", "suppression", "glow", "round"),
                 { MediaCameraSettingsActivity() }
             ),
             SearchItem(
@@ -206,7 +200,8 @@ object BalgramSettingsSearchIndex {
                 "10 градиентов, HEX-цвета, металлический блик и стикеры", "10 gradients, HEX colors, metallic sheen & stickers",
                 "Внешний вид", "Appearance", R.drawable.msg_palette,
                 listOf("карта", "кошелек", "кошелёк", "wallet", "ton", "gram", "стикеры", "градиент", "card", "gradient", "stickers"),
-                { com.balgram.pure.wallet.WalletCardCustomizerActivity() }
+                { com.balgram.pure.wallet.WalletCardCustomizerActivity() },
+                isVisible = { com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher() }
             ),
             SearchItem(
                 "chat_mgmt", "Управление чатами", "Chat management",
@@ -378,7 +373,7 @@ object BalgramSettingsSearchIndex {
         val q = query.trim().lowercase(Locale.ROOT)
         if (q.isEmpty()) return emptyList()
         val tokens = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
-        return entries.mapNotNull { item ->
+        return entries.filter { it.isVisible() }.mapNotNull { item ->
             val titleRuL = item.titleRu.lowercase(Locale.ROOT)
             val titleEnL = item.titleEn.lowercase(Locale.ROOT)
             val subRuL = item.subtitleRu.lowercase(Locale.ROOT)

@@ -37,11 +37,39 @@ object BalgramWalletCardConfig {
     data class WalletCardStyle(
         val enabled: Boolean = false,
         val presetId: String = "ton_blue",
+        val skinId: String = "",
         val startColor: Int = 0xFF006EDB.toInt(),
         val endColor: Int = 0xFF008AF5.toInt(),
         val sheenEnabled: Boolean = true,
         val stickers: List<CardSticker> = emptyList()
     )
+
+    data class ExclusiveSkin(
+        val id: String,
+        private val titleRu: String,
+        private val titleEn: String,
+        val startColor: Int,
+        val endColor: Int,
+        val accentColor: Int,
+        val isLight: Boolean = false
+    ) {
+        val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
+    }
+
+    @JvmField
+    val EXCLUSIVE_SKINS: List<ExclusiveSkin> = listOf(
+        ExclusiveSkin("skin_emerald_waves", "Изумрудные волны", "Emerald Waves", 0xFF052E24.toInt(), 0xFF0B6E52.toInt(), 0xFFD4AF37.toInt()),
+        ExclusiveSkin("skin_golden_constellation", "Золотое созвездие", "Golden Constellation", 0xFF0B0C10.toInt(), 0xFF1A1826.toInt(), 0xFFE5B84B.toInt()),
+        ExclusiveSkin("skin_diamond_prism", "Алмазная призма", "Diamond Prism", 0xFF0B253A.toInt(), 0xFF164E75.toInt(), 0xFF7DD3FC.toInt()),
+        ExclusiveSkin("skin_cyber_horizon", "Кибер-сетка", "Cyber Horizon", 0xFF140826.toInt(), 0xFF3B0D5C.toInt(), 0xFFFF4D9E.toInt()),
+        ExclusiveSkin("skin_obsidian_crown", "Корона Pure", "Obsidian Crown", 0xFF09090B.toInt(), 0xFF1C1C22.toInt(), 0xFFA78BFA.toInt())
+    )
+
+    @JvmStatic
+    fun findExclusiveSkin(skinId: String?): ExclusiveSkin? {
+        if (skinId.isNullOrBlank()) return null
+        return EXCLUSIVE_SKINS.firstOrNull { it.id == skinId }
+    }
 
     fun interface Listener {
         fun onWalletCardStyleChanged()
@@ -149,6 +177,7 @@ object BalgramWalletCardConfig {
             val obj = JSONObject().apply {
                 put("enabled", style.enabled)
                 put("presetId", style.presetId)
+                put("skinId", style.skinId)
                 put("startColor", style.startColor)
                 put("endColor", style.endColor)
                 put("sheen", style.sheenEnabled)
@@ -182,6 +211,8 @@ object BalgramWalletCardConfig {
 
     @JvmStatic
     fun isLightSurface(style: WalletCardStyle): Boolean {
+        val skin = findExclusiveSkin(style.skinId)
+        if (skin != null) return skin.isLight
         val avgLum = (ColorUtils.calculateLuminance(style.startColor) +
             ColorUtils.calculateLuminance(style.endColor)) * 0.5
         return avgLum > 0.62
@@ -222,6 +253,7 @@ object BalgramWalletCardConfig {
             WalletCardStyle(
                 enabled = obj.optBoolean("enabled", false),
                 presetId = obj.optString("presetId", "ton_blue"),
+                skinId = obj.optString("skinId", ""),
                 startColor = obj.optInt("startColor", 0xFF006EDB.toInt()),
                 endColor = obj.optInt("endColor", 0xFF008AF5.toInt()),
                 sheenEnabled = obj.optBoolean("sheen", true),

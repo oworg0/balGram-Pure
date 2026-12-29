@@ -423,7 +423,7 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        if (child == container && containerDrawable != null && !centerMenuVisible) {
+        if (child == container && containerDrawable != null && !centerMenuVisible && !com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
             tmpRect.set(
                 totalWidthLeft + dp(1), 0,
                 getMeasuredWidth() - dp(1) - totalWidthRight,
@@ -439,17 +439,42 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        if (oldClassic && totalVisibilityFactor > 0) {
+            final int panelBg = Theme.getColor(Theme.key_chat_messagePanelBackground, resourcesProvider) | 0xFF000000;
+            final int barTop = dp(6);
+            final int barBottom = getMeasuredHeight() - dp(6);
+            backgroundAccentPaint.setColor(panelBg);
+            backgroundAccentPaint.setAlpha((int) (255 * totalVisibilityFactor));
+            canvas.drawRect(0, barTop, getMeasuredWidth(), barBottom, backgroundAccentPaint);
+            final int divColor = Theme.getColor(Theme.key_chat_messagePanelShadow, resourcesProvider);
+            backgroundAccentPaint.setColor(divColor);
+            backgroundAccentPaint.setAlpha((int) (android.graphics.Color.alpha(divColor) * totalVisibilityFactor));
+            canvas.drawRect(0, barTop, getMeasuredWidth(), barTop + Math.max(1, dp(0.5f)), backgroundAccentPaint);
+        }
         final int accentAlpha = (int) (255 * totalVisibilityFactor * animatorCenterAccentBackground.getFloatValue());
         if (accentAlpha > 0 && !centerMenuVisible) {
-            tmpRect.set(
-                totalWidthLeft + dp(10),
-                dp(9),
-                getMeasuredWidth() - dp(10) - totalWidthRight,
-                getMeasuredHeight() - dp(9)
-            );
-            backgroundAccentPaint.setColor(accentColor);
-            backgroundAccentPaint.setAlpha(accentAlpha);
-            canvas.drawRoundRect(tmpRect, dp(19), dp(19), backgroundAccentPaint);
+            if (oldClassic) {
+                tmpRect.set(
+                    totalWidthLeft,
+                    dp(6),
+                    getMeasuredWidth() - totalWidthRight,
+                    getMeasuredHeight() - dp(6)
+                );
+                backgroundAccentPaint.setColor(accentColor);
+                backgroundAccentPaint.setAlpha(accentAlpha);
+                canvas.drawRect(tmpRect, backgroundAccentPaint);
+            } else {
+                tmpRect.set(
+                    totalWidthLeft + dp(10),
+                    dp(9),
+                    getMeasuredWidth() - dp(10) - totalWidthRight,
+                    getMeasuredHeight() - dp(9)
+                );
+                backgroundAccentPaint.setColor(accentColor);
+                backgroundAccentPaint.setAlpha(accentAlpha);
+                canvas.drawRoundRect(tmpRect, dp(19), dp(19), backgroundAccentPaint);
+            }
         }
 
         super.dispatchDraw(canvas);

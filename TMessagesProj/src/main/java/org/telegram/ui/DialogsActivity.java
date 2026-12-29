@@ -1372,6 +1372,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
+            if (hasMainTabs && com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && ev != null && ev.getAction() == MotionEvent.ACTION_DOWN && ev.getX() <= dp(36)) {
+                return false;
+            }
             if (
                     parentLayout != null &&
                             filterTabsView != null && !filterTabsView.isEditing() &&
@@ -1457,7 +1460,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         float touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true);
                         int dxLocal = (int) (ev.getX() - startedTrackingX);
                         if (Math.abs(dxLocal) >= touchSlop && Math.abs(dxLocal) > dy) {
-                            prepareForMoving(ev, dx < 0);
+                            if (!prepareForMoving(ev, dx < 0) && dxLocal > 0 && hasMainTabs && com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                                maybeStartTracking = false;
+                                com.balgram.pure.ui.theme.ClassicDrawerHelper.openDrawer(actionBar);
+                                return false;
+                            }
                         }
                     } else if (startedTracking) {
                         viewPages[0].setTranslationX(dx);
@@ -2098,7 +2105,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float filterTabsVisibility = getFilterTabsVisibilityFactor(false);
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
 
-            final float filterTabsHeight = dp(36 + 14) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
+            final float filterTabsHeight = (filterTabsView != null ? (filterTabsView.getPaddingTop() + dp(36) + filterTabsView.getPaddingBottom()) : dp(36 + 14)) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
             t += (int) (filterTabsHeight * filterTabsVisibility);
             additionalPadding += (int) (filterTabsHeight * filterTabsVisibility);
 
@@ -2108,8 +2115,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 additionalPadding += h;
             }
 
-            t -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
-            additionalPadding -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
+            final float searchVisForTabs = (!actionModeFullyShowed && !com.balgram.pure.ui.theme.PureUiStyleHelper.shouldHideFloatingSearchField() && fragmentSearchField != null && fragmentSearchField.getVisibility() == View.VISIBLE) ? fragmentSearchField.getAlpha() : 0f;
+            final float tabsOverlapAdjust = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs()
+                    ? dp(4 * searchVisForTabs * filterTabsVisibility)
+                    : dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
+            t -= tabsOverlapAdjust;
+            additionalPadding -= tabsOverlapAdjust;
 
             final int b = calculateListViewPaddingBottom();
             if (t != topPadding || b != getPaddingBottom()) {
@@ -2780,7 +2791,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (com.balgram.pure.config.BalgramConfig.KEY_PILL_STACK_PLACEMENT.equals(key)
                         || com.balgram.pure.config.BalgramConfig.KEY_HIDE_SEARCH_BAR.equals(key)
                         || com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
-                    AndroidUtilities.runOnUIThread(this::updatePillStackPlacement);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        updatePillStackPlacement();
+                        if (com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
+                            applyPureDialogsStyle();
+                            updateExtraThemeColors();
+                        }
+                    });
                 }
                 if (com.balgram.pure.config.BalgramConfig.KEY_DIALOGS_MENU_ORDER.equals(key)) {
                     AndroidUtilities.runOnUIThread(this::checkUi_balgramHeaderItems);
@@ -4242,14 +4259,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     viewsH += viewPage.dialogsAdapter.getItemHeight(i);
                                 }
                                 int canScrollDy = -(view.getTop() - pTop) + viewsH;
-                                if (!rightSlidingDialogContainer.hasFragment() && !(actionBar != null && actionBar.isActionModeShowed())) {
+                                if (!com.balgram.pure.ui.theme.PureUiStyleHelper.shouldHideFloatingSearchField() && !rightSlidingDialogContainer.hasFragment() && !(actionBar != null && actionBar.isActionModeShowed()) && dialogStoriesCell != null && dialogStoriesCell.isExpanded()) {
                                     canScrollDy -= dp(SEARCH_FIELD_HEIGHT);
                                 }
                                 if (hasStories && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
                                     canScrollDy += dp(DialogStoriesCell.HEIGHT_IN_DP);
                                 }
-                                if ((viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened && !(actionBar != null && actionBar.isActionModeShowed())) {
+                                if (!com.balgram.pure.ui.theme.PureUiStyleHelper.shouldHideFloatingSearchField() && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened && !(actionBar != null && actionBar.isActionModeShowed())) {
                                     canScrollDy += dp(SEARCH_FIELD_HEIGHT);
+                                }
+                                if (canScrollDy < 0) {
+                                    canScrollDy = 0;
                                 }
                                 int positiveDy = Math.abs(dy);
                                 if (canScrollDy < positiveDy) {
@@ -4836,9 +4856,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .setColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider))
                 .setPadding(dp(7));
 
-            topPanelLayout.setPadding(dp(11), dp(21), dp(11), dp(21));
             topPanelLayout.setBlurredBackground(topPanelLayoutBackground);
-            topPanelLayout.setDefaultRadiusDp(communityId != 0 ? 18 : 24);
+            applyDialogsTopPanelStyle();
 
             fragmentLocationContextViewWrapper = new FrameLayout(context);
             topPanelLayout.addView(fragmentLocationContextViewWrapper);
@@ -5178,20 +5197,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (filterTabsView != null) {
-            final boolean pureOpaqueTabs = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs();
-            if (pureOpaqueTabs) {
-                filterTabsView.setPadding(0, dp(7), 0, dp(7));
-                filterTabsView.setBlurredBackground(null);
-                filterTabsView.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
-                contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 0, 0));
-            } else {
-                BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
-                filterTabsViewBackground.setRadius(dp(18));
-                filterTabsViewBackground.setPadding(dp(6.666f));
-                filterTabsView.setPadding(0, dp(7), 0, dp(7));
-                filterTabsView.setBlurredBackground(filterTabsViewBackground);
-                contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
-            }
+            contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 0, 0, 0));
+            applyFilterTabsStyle();
             filterTabsView.setOnUnreadOnlyBannerListeners(() -> {
                 getMessagesController().setFilterUnreadOnly(getUnreadOnlyBannerFilter(), false);
             }, () -> {
@@ -5651,6 +5658,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 checkUi_topPanelVisible();
                 checkUi_filterTabsVisible();
                 checkUi_searchFieldVisibility();
+                checkUi_mainTabsVisible();
                 if (viewPages[0] != null && viewPages[0].listView != null) {
                     viewPages[0].listView.requestLayout();
                 }
@@ -6671,7 +6679,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (filterTabsView != null) {
             filterTabsView.setTranslationY(totalOffset - searchOffset);
             filtersTabVisibility = filterTabsView.getAlpha();
-            filtersTabHeight = (dp(36 + 7) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
+            filtersTabHeight = (filterTabsView.getPaddingTop() + dp(36) + filterTabsView.getPaddingBottom() + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
             totalOffset += filtersTabHeight;
         }
 
@@ -7153,6 +7161,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 updateBalgramHeaderTitle();
             }
             com.balgram.pure.ui.theme.PureUiStyleHelper.applyActionBarStyle(actionBar);
+            applyPureDialogsStyle();
             if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
                 if (actionBar != null) {
                     actionBar.setEnabled(true);
@@ -7160,6 +7169,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
                 if (!searching && (actionBar == null || !actionBar.isActionModeShowed())) {
                     com.balgram.pure.ui.theme.ClassicDrawerHelper.restoreHamburgerButton(actionBar);
+                }
+            } else {
+                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
+                if (!searching && folderId == 0 && communityId == 0 && !onlySelect && actionBar != null && !actionBar.isActionModeShowed()) {
+                    if (actionBar.getBackButton() != null && actionBar.getBackButton().getDrawable() instanceof MenuDrawable) {
+                        actionBar.setBackButtonDrawable(null);
+                    }
                 }
             }
             if (dialogStoriesCell != null) {
@@ -14160,7 +14176,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = !searching && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
+        final boolean forumOpened = rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment();
+        final boolean mainTabsVisible = !searching && !forumOpened && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
         if (mainTabsActivityController != null) {
             mainTabsActivityController.setTabsVisible(mainTabsVisible);
         }
@@ -14234,7 +14251,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void checkUi_itemOptionsVisibility() {
         final float factor1 = 1f - animatorSearchVisible.getFloatValue();
-        final float factor2 = 1f - getRightSlidingProgress();
+        final float factor2 = Math.max(0f, 1f - getRightSlidingProgress() * 3f);
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
         final float factor = factor1 * factor2 * factor3;
         FragmentFloatingButton.setAnimatedVisibility(optionsItem, factor);
@@ -14333,7 +14350,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void checkUi_balgramHeaderItems() {
         final float searchInv = 1f - animatorSearchVisible.getFloatValue();
-        final float rightInv = 1f - getRightSlidingProgress();
+        final float rightInv = Math.max(0f, 1f - getRightSlidingProgress() * 3f);
         final float doneInv = 1f - animatorDoneButtonVisible.getFloatValue();
         final float baseFactor = searchInv * rightInv * doneInv;
         if (balgramQuickItem != null) {
@@ -14359,7 +14376,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor1 = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldHideFloatingSearchField()
                 ? (1f - animatorSearchVisible.getFloatValue())
                 : animatorSearchButtonVisible.getFloatValue();
-        final float factor2 = 1f - getRightSlidingProgress();
+        final float factor2 = Math.max(0f, 1f - getRightSlidingProgress() * 3f);
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
         final float factor = factor0 * factor1 * factor2 * factor3;
         FragmentFloatingButton.setAnimatedVisibility(searchItem, factor);
@@ -14679,10 +14696,91 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private void applyDialogsTopPanelStyle() {
+        if (topPanelLayout == null) {
+            return;
+        }
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            topPanelLayout.setPadding(0, 0, 0, 0);
+            topPanelLayout.setDefaultRadiusDp(0);
+        } else {
+            topPanelLayout.setPadding(dp(11), dp(21), dp(11), dp(21));
+            topPanelLayout.setDefaultRadiusDp(communityId != 0 ? 18 : 24);
+        }
+        topPanelLayout.updateColors();
+        topPanelLayout.invalidate();
+    }
+
+    private void applyFilterTabsStyle() {
+        if (filterTabsView == null) {
+            return;
+        }
+        final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        final boolean pureOpaqueTabs = com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs();
+        if (pureOpaqueTabs) {
+            final int vPad = oldClassic ? dp(4) : dp(7);
+            filterTabsView.setPadding(0, vPad, 0, vPad);
+            filterTabsView.setBlurredBackground(null);
+            filterTabsView.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+            if (filterTabsView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) filterTabsView.getLayoutParams();
+                if (flp.leftMargin != 0 || flp.rightMargin != 0) {
+                    flp.leftMargin = 0;
+                    flp.rightMargin = 0;
+                    filterTabsView.setLayoutParams(flp);
+                }
+            }
+        } else {
+            BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
+            filterTabsViewBackground.setRadius(dp(18));
+            filterTabsViewBackground.setPadding(dp(6.666f));
+            filterTabsView.setPadding(0, dp(7), 0, dp(7));
+            filterTabsView.setBlurredBackground(filterTabsViewBackground);
+            if (filterTabsView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) filterTabsView.getLayoutParams();
+                final int m = dp(4);
+                if (flp.leftMargin != m || flp.rightMargin != m) {
+                    flp.leftMargin = m;
+                    flp.rightMargin = m;
+                    filterTabsView.setLayoutParams(flp);
+                }
+            }
+        }
+        filterTabsView.updateStyle();
+    }
+
+    private void applyPureDialogsStyle() {
+        applyFilterTabsStyle();
+        applyDialogsTopPanelStyle();
+        if (fragmentSearchField != null) {
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                fragmentSearchField.setVisibility(View.GONE);
+            } else if (com.balgram.pure.ui.theme.PureUiStyleHelper.isClassic()) {
+                fragmentSearchField.setupBlurredBackground(iBlur3FactoryLiquidGlass.create(fragmentSearchField, BlurredBackgroundProviderImpl.topPanel(resourceProvider)));
+            } else if (getContext() != null) {
+                fragmentSearchField.setBackground(com.balgram.pure.ui.theme.PureUiStyleHelper.createSearchFieldBackground(getContext()));
+            }
+        }
+        if (dialogStoriesCell != null) {
+            dialogStoriesCell.setMenuItemsOffset((isArchive() || (hasMainTabs && com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic())) ? dp(68) : dpf2(16.66f));
+        }
+        updateContextViewPosition();
+        if (fragmentView != null) {
+            fragmentView.invalidate();
+        }
+    }
+
     private void updateExtraThemeColors() {
         try {
             if (fragmentView != null) {
-                fragmentView.setBackgroundColor(getThemedColor(com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive() ? Theme.key_actionBarDefault : Theme.key_windowBackgroundWhite));
+                int bg;
+                if (com.balgram.pure.ui.theme.PureGraphicsHelper.shouldDrawCustomSpacingCards()) {
+                    com.balgram.pure.ui.theme.PureThemePalette p = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
+                    bg = p != null ? p.getBackground() : getThemedColor(Theme.key_windowBackgroundGray);
+                } else {
+                    bg = getThemedColor(com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive() ? Theme.key_actionBarDefault : Theme.key_windowBackgroundWhite);
+                }
+                fragmentView.setBackgroundColor(bg);
             }
             if (fragmentSearchField != null) {
                 fragmentSearchField.updateColors();
@@ -14694,24 +14792,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 selectedDialogsCountTextView.setTextColor(getThemedColor(Theme.key_actionBarActionModeDefaultIcon));
             }
             if (filterTabsView != null) {
-                if (com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseOpaqueFilterTabs()) {
-                    filterTabsView.setBlurredBackground(null);
-                    filterTabsView.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
-                    if (filterTabsView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                        FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) filterTabsView.getLayoutParams();
-                        if (flp.leftMargin != 0 || flp.rightMargin != 0) {
-                            flp.leftMargin = 0;
-                            flp.rightMargin = 0;
-                            filterTabsView.setLayoutParams(flp);
-                        }
-                    }
-                }
+                applyFilterTabsStyle();
                 if (filterTabsView.getSelectorDrawable() instanceof GradientDrawable) {
                     final boolean actionMode = actionBar != null && actionBar.isActionModeShowed();
                     ((GradientDrawable) filterTabsView.getSelectorDrawable()).setColor(getThemedColor(actionMode ? Theme.key_profile_tabSelectedLine : Theme.key_actionBarTabLine));
                 }
                 filterTabsView.invalidate();
             }
+            applyDialogsTopPanelStyle();
             if (actionBar != null) {
                 actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
                 actionBar.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
@@ -14730,6 +14818,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && !searching && (actionBar == null || !actionBar.isActionModeShowed())) {
                     com.balgram.pure.ui.theme.ClassicDrawerHelper.restoreHamburgerButton(actionBar);
+                } else if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && !searching && folderId == 0 && communityId == 0 && !onlySelect && actionBar != null && !actionBar.isActionModeShowed()) {
+                    if (actionBar.getBackButton() != null && actionBar.getBackButton().getDrawable() instanceof MenuDrawable) {
+                        actionBar.setBackButtonDrawable(null);
+                    }
                 }
                 // items colors are lerped by the search progress: re-apply them over the plain key bindings
                 updateSearchActionBarItemsColors();

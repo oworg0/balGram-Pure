@@ -501,6 +501,31 @@ class BalgramPureSettingsActivity : BaseFragment(),
 
         BalgramSettingsUi.addCardWithEdges(container, mainCard)
 
+        if (com.balgram.pure.relay.CloudBackupManager.isEligible()) {
+            container.addView(
+                BalgramSettingsUi.createSectionHeader(
+                    context,
+                    BalgramLocale.tr("Облачный бэкап настроек", "Cloud settings backup")
+                )
+            )
+            val cloudCard = BalgramSettingsUi.createCard(context)
+            cloudCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Сохранить / восстановить в облаке", "Save / restore in cloud"),
+                    subtitle = BalgramLocale.trFmt(
+                        "Последняя копия: %s",
+                        "Last backup: %s",
+                        com.balgram.pure.relay.CloudBackupManager.formatLastBackup()
+                    ),
+                    iconRes = R.drawable.settings_data,
+                    iconTint = accent,
+                    showDivider = false
+                ) { presentFragment(AboutBalgramActivity()) }
+            )
+            BalgramSettingsUi.addCardWithEdges(container, cloudCard)
+        }
+
         container.addView(
             BalgramSettingsUi.createHintText(
                 context,

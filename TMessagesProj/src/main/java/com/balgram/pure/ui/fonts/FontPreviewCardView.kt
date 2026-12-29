@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
 import com.balgram.pure.ui.theme.PureDrawableFactory
@@ -32,6 +33,7 @@ class FontPreviewCardView(
     private val neutralMessages: Boolean = false
 ) : FrameLayout(context) {
 
+    private val outerCardFrame: FrameLayout
     private val cardContainer: LinearLayout
     private val datePill: TextView
     private val inBubble: LinearLayout
@@ -61,6 +63,7 @@ class FontPreviewCardView(
             AndroidUtilities.dp(vPad.toFloat())
         )
 
+        outerCardFrame = FrameLayout(context)
         cardContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
@@ -70,7 +73,8 @@ class FontPreviewCardView(
                 AndroidUtilities.dp(if (compact) 10f else 14f)
             )
         }
-        addView(cardContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+        outerCardFrame.addView(cardContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+        addView(outerCardFrame, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
 
         datePill = TextView(context).apply {
             text = BalgramLocale.tr("Сегодня", "Today")
@@ -182,7 +186,37 @@ class FontPreviewCardView(
         val serviceBg = palette?.servicePill ?: if (Theme.isCurrentThemeDark()) 0x5518222D else 0x55436350
         val serviceText = palette?.servicePillText ?: 0xFFFFFFFF.toInt()
 
-        cardContainer.background = PureDrawableFactory.createRoundedRect(effectiveChatBg, cardRadius)
+        val screenBg = PureUiStyleHelper.getScreenBackgroundColor()
+        val needsOuterContainer = style == BalgramConfig.DesignStyle.MINIMAL_PILL ||
+            ColorUtils.calculateContrast(effectiveChatBg, screenBg) < 1.18
+        if (needsOuterContainer) {
+            val containerBg = palette?.surface ?: run {
+                val baseCard = PureUiStyleHelper.getCardBackgroundColor()
+                if (ColorUtils.calculateContrast(baseCard, screenBg) >= 1.12) {
+                    baseCard
+                } else {
+                    if (Theme.isCurrentThemeDark()) 0xFF1A1A1D.toInt() else 0xFFFFFFFF.toInt()
+                }
+            }
+            val outerPad = AndroidUtilities.dp(if (style == BalgramConfig.DesignStyle.OLD_CLASSIC) 4f else 6f)
+            val outerRadius = when (style) {
+                BalgramConfig.DesignStyle.OLD_CLASSIC -> 4f
+                BalgramConfig.DesignStyle.MINIMAL_PILL -> 20f
+                BalgramConfig.DesignStyle.CLASSIC -> 16f
+            }
+            val innerRadius = when (style) {
+                BalgramConfig.DesignStyle.OLD_CLASSIC -> 2f
+                BalgramConfig.DesignStyle.MINIMAL_PILL -> 14f
+                BalgramConfig.DesignStyle.CLASSIC -> 12f
+            }
+            outerCardFrame.setPadding(outerPad, outerPad, outerPad, outerPad)
+            outerCardFrame.background = PureDrawableFactory.createRoundedRect(containerBg, outerRadius)
+            cardContainer.background = PureDrawableFactory.createRoundedRect(effectiveChatBg, innerRadius)
+        } else {
+            outerCardFrame.setPadding(0, 0, 0, 0)
+            outerCardFrame.background = null
+            cardContainer.background = PureDrawableFactory.createRoundedRect(effectiveChatBg, cardRadius)
+        }
         datePill.background = PureDrawableFactory.createPill(serviceBg, 14f)
         datePill.setTextColor(serviceText)
 

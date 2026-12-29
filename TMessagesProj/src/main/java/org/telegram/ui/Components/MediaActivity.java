@@ -214,7 +214,11 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
 
         listTopOverlay = new View(context);
         sharedMediaLayout.addPagesOverlay(listTopOverlay, 0);
-        listTopOverlay.setBackground(glass.createActionBarFadeDrawable(listTopOverlay));
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            listTopOverlay.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        } else {
+            listTopOverlay.setBackground(glass.createActionBarFadeDrawable(listTopOverlay));
+        }
 
         navigationBarFadeView = new View(context);
         navigationBarFadeView.setBackground(glass.createNavigationBarFadeDrawable(navigationBarFadeView));
@@ -223,7 +227,11 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         glass.setViews(frameLayout, simpleActionBar, getResourceProvider());
         glass.setCapture((canvas, position) -> sharedMediaLayout.capturePages(canvas, position, frameLayout));
         sharedMediaLayout.setPagesGlassEngine(glassEngine);
-        simpleActionBar.setBackground(null);
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            simpleActionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        } else {
+            simpleActionBar.setBackground(null);
+        }
 
         updateTitle(false);
         if (type == TYPE_STORIES_SEARCH && storiesCount != -1) {

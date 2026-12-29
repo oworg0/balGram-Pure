@@ -470,17 +470,6 @@ class ChatsSettingsActivity : BaseFragment() {
         }
         stickerCounterRef = stickerCounterTv
         stickersCard.addView(stickerGroup)
-        stickersCard.addView(BalgramSettingsUi.createDivider(context, 16f))
-        stickersCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Панель реакций", "Custom Recent Reactions"),
-                subtitle = BalgramLocale.tr("Свой набор, порядок и 2 ряда до 14 реакций", "Order, custom set and 2-row panel"),
-                iconRes = R.drawable.msg_reactions2,
-                iconTint = accent,
-                showDivider = false
-            ) { presentFragment(com.balgram.pure.reactions.CustomReactionsSettingsActivity()) }
-        )
         BalgramSettingsUi.addCardWithEdges(container, stickersCard)
 
         // 3. Жесты

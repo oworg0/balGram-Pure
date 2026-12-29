@@ -36,25 +36,28 @@ object BalgramWalletCardRenderer {
     private val sweepMatrix = Matrix()
 
     @JvmStatic
-    fun isCustomEnabled(): Boolean = BalgramWalletCardConfig.getStyle().enabled
+    fun isCustomEnabled(): Boolean =
+        BalgramWalletCardConfig.getStyle().enabled &&
+            com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()
 
     @JvmStatic
     fun shouldDrawStars(): Boolean {
+        if (!isCustomEnabled()) return true
         val style = BalgramWalletCardConfig.getStyle()
-        return !style.enabled || style.sheenEnabled
+        return style.sheenEnabled
     }
 
     @JvmStatic
     fun getRimDarkColor(fallback: Int): Int {
+        if (!isCustomEnabled()) return fallback
         val style = BalgramWalletCardConfig.getStyle()
-        if (!style.enabled) return fallback
         return ColorUtils.blendARGB(style.startColor, Color.BLACK, 0.16f)
     }
 
     @JvmStatic
     fun getRimLightColor(fallback: Int): Int {
+        if (!isCustomEnabled()) return fallback
         val style = BalgramWalletCardConfig.getStyle()
-        if (!style.enabled) return fallback
         return if (BalgramWalletCardConfig.isLightSurface(style)) {
             0xFFFFFFFF.toInt()
         } else {
@@ -64,8 +67,8 @@ object BalgramWalletCardRenderer {
 
     @JvmStatic
     fun getSheetGradientColors(fallbackStart: Int, fallbackEnd: Int): IntArray {
+        if (!isCustomEnabled()) return intArrayOf(fallbackStart, fallbackEnd)
         val style = BalgramWalletCardConfig.getStyle()
-        if (!style.enabled) return intArrayOf(fallbackStart, fallbackEnd)
         return if (BalgramWalletCardConfig.isLightSurface(style)) {
             intArrayOf(0xFF1E293B.toInt(), 0xFF334155.toInt())
         } else {
@@ -78,8 +81,8 @@ object BalgramWalletCardRenderer {
 
     @JvmStatic
     fun getCardNumberColor(fallback: Int): Int {
+        if (!isCustomEnabled()) return fallback
         val style = BalgramWalletCardConfig.getStyle()
-        if (!style.enabled) return fallback
         return if (BalgramWalletCardConfig.isLightSurface(style)) {
             0x660F172A
         } else {
@@ -89,8 +92,8 @@ object BalgramWalletCardRenderer {
 
     @JvmStatic
     fun getUnitTextColor(fallback: Int): Int {
+        if (!isCustomEnabled()) return fallback
         val style = BalgramWalletCardConfig.getStyle()
-        if (!style.enabled) return fallback
         return if (BalgramWalletCardConfig.isLightSurface(style)) {
             0xFF0284C7.toInt()
         } else {
@@ -103,10 +106,14 @@ object BalgramWalletCardRenderer {
      */
     @JvmStatic
     fun drawCustomSurface(canvas: Canvas, width: Float, height: Float, shineRad: Float, lz: Float) {
+        if (!isCustomEnabled()) return
         val style = BalgramWalletCardConfig.getStyle()
-        if (!style.enabled) return
 
         val isLight = BalgramWalletCardConfig.isLightSurface(style)
+
+        if (style.skinId.isNotBlank() && drawExclusiveSkin(canvas, style.skinId, width, height, shineRad, lz)) {
+            return
+        }
 
         surfacePaint.style = Paint.Style.FILL
         surfacePaint.alpha = 255
@@ -174,6 +181,333 @@ object BalgramWalletCardRenderer {
         }
     }
 
+    private val skinPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val skinStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val skinPath = Path()
+
+    /**
+     * Draws one of the 5 exclusive illustrated Canvas skins (60fps, zero external images).
+     */
+    @JvmStatic
+    fun drawExclusiveSkin(
+        canvas: Canvas,
+        skinId: String,
+        w: Float,
+        h: Float,
+        shineRad: Float = 0.35f,
+        lz: Float = 0.6f
+    ): Boolean {
+        val skin = BalgramWalletCardConfig.findExclusiveSkin(skinId) ?: return false
+        val sx = w / 336f
+        val sy = h / 205f
+        val sc = minOf(sx, sy)
+
+        when (skin.id) {
+            "skin_emerald_waves" -> {
+                // Deep jade base gradient
+                skinPaint.style = Paint.Style.FILL
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0xFF031F19.toInt(), 0xFF084B39.toInt(), 0xFF0D7A5B.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Ambient golden-emerald glow
+                skinPaint.shader = RadialGradient(
+                    w * 0.78f, h * 0.22f, w * 0.58f,
+                    intArrayOf(0x5534D399, 0x22D4AF37, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Layered topographic liquid waves
+                val waveColors = intArrayOf(0x3010B981, 0x45059669, 0x38D4AF37, 0x5534D399, 0x66FBBF24)
+                for (i in 0 until 5) {
+                    val baseY = h * (0.28f + i * 0.145f)
+                    val amp = (14f + i * 3.5f) * sy
+                    skinPath.rewind()
+                    skinPath.moveTo(0f, baseY)
+                    skinPath.cubicTo(
+                        w * 0.26f, baseY - amp,
+                        w * 0.48f, baseY + amp * 1.15f,
+                        w * 0.74f, baseY - amp * 0.55f
+                    )
+                    skinPath.cubicTo(
+                        w * 0.88f, baseY - amp * 1.1f,
+                        w * 0.96f, baseY + amp * 0.4f,
+                        w, baseY + amp * 0.1f
+                    )
+                    skinStroke.strokeWidth = (if (i == 2 || i == 4) 1.55f else 1.05f) * sc
+                    skinStroke.color = waveColors[i]
+                    canvas.drawPath(skinPath, skinStroke)
+
+                    if (i % 2 == 0) {
+                        skinPath.lineTo(w, h)
+                        skinPath.lineTo(0f, h)
+                        skinPath.close()
+                        skinPaint.color = ColorUtils.setAlphaComponent(0xFF064E3B.toInt(), 0x38 - i * 6)
+                        canvas.drawPath(skinPath, skinPaint)
+                    }
+                }
+            }
+
+            "skin_golden_constellation" -> {
+                // Deep obsidian starfield
+                skinPaint.style = Paint.Style.FILL
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0xFF06070A.toInt(), 0xFF12131C.toInt(), 0xFF1E1929.toInt()),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Warm gold nebula
+                skinPaint.shader = RadialGradient(
+                    w * 0.65f, h * 0.35f, w * 0.52f,
+                    intArrayOf(0x38E5B84B, 0x16B45309, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Subtle celestial ring
+                skinStroke.strokeWidth = 0.9f * sc
+                skinStroke.color = 0x26E5B84B
+                canvas.drawCircle(w * 0.72f, h * 0.42f, 64f * sc, skinStroke)
+                skinStroke.color = 0x18FDE68A
+                canvas.drawCircle(w * 0.72f, h * 0.42f, 92f * sc, skinStroke)
+
+                // Constellation nodes & lines
+                val nx = floatArrayOf(0.14f, 0.28f, 0.41f, 0.56f, 0.68f, 0.80f, 0.90f, 0.52f, 0.74f, 0.22f, 0.84f)
+                val ny = floatArrayOf(0.24f, 0.16f, 0.34f, 0.22f, 0.40f, 0.26f, 0.48f, 0.74f, 0.78f, 0.66f, 0.70f)
+                val edges = arrayOf(
+                    intArrayOf(0, 1), intArrayOf(1, 2), intArrayOf(2, 3), intArrayOf(3, 4),
+                    intArrayOf(4, 5), intArrayOf(5, 6), intArrayOf(2, 7), intArrayOf(4, 7),
+                    intArrayOf(4, 8), intArrayOf(6, 10), intArrayOf(7, 8), intArrayOf(0, 9), intArrayOf(8, 10)
+                )
+                skinStroke.strokeWidth = 0.95f * sc
+                skinStroke.color = 0x55E5B84B
+                for (e in edges) {
+                    canvas.drawLine(nx[e[0]] * w, ny[e[0]] * h, nx[e[1]] * w, ny[e[1]] * h, skinStroke)
+                }
+                for (i in nx.indices) {
+                    val px = nx[i] * w
+                    val py = ny[i] * h
+                    val r = (if (i % 3 == 0) 2.8f else 1.9f) * sc
+                    skinPaint.color = 0x44FDE68A
+                    canvas.drawCircle(px, py, r * 2.5f, skinPaint)
+                    skinPaint.color = 0xFFFDE68A.toInt()
+                    canvas.drawCircle(px, py, r, skinPaint)
+                }
+            }
+
+            "skin_diamond_prism" -> {
+                // Deep sapphire crystalline base
+                skinPaint.style = Paint.Style.FILL
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0xFF071A2B.toInt(), 0xFF0E3757.toInt(), 0xFF1D628E.toInt()),
+                    floatArrayOf(0f, 0.50f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Faceted crystalline polygons with icy refraction highlights
+                val facets = listOf(
+                    floatArrayOf(0.55f, 0.0f, 0.85f, 0.0f, 0.72f, 0.44f) to 0x26BAE6FD,
+                    floatArrayOf(0.85f, 0.0f, 1.0f, 0.25f, 0.72f, 0.44f) to 0x1A7DD3FC,
+                    floatArrayOf(0.72f, 0.44f, 1.0f, 0.25f, 1.0f, 0.78f) to 0x2A38BDF8,
+                    floatArrayOf(0.72f, 0.44f, 1.0f, 0.78f, 0.64f, 1.0f) to 0x18E0F2FE,
+                    floatArrayOf(0.46f, 0.60f, 0.72f, 0.44f, 0.64f, 1.0f) to 0x24FFFFFF,
+                    floatArrayOf(0.32f, 0.26f, 0.55f, 0.0f, 0.72f, 0.44f) to 0x14E0F2FE,
+                    floatArrayOf(0.0f, 0.0f, 0.34f, 0.0f, 0.16f, 0.46f) to 0x1838BDF8,
+                    floatArrayOf(0.0f, 0.58f, 0.36f, 0.82f, 0.12f, 1.0f) to 0x227DD3FC
+                )
+                skinStroke.strokeWidth = 0.85f * sc
+                skinStroke.color = 0x45E0F2FE
+                for ((pts, fillCol) in facets) {
+                    skinPath.rewind()
+                    skinPath.moveTo(pts[0] * w, pts[1] * h)
+                    skinPath.lineTo(pts[2] * w, pts[3] * h)
+                    skinPath.lineTo(pts[4] * w, pts[5] * h)
+                    skinPath.close()
+                    skinPaint.color = fillCol
+                    canvas.drawPath(skinPath, skinPaint)
+                    canvas.drawPath(skinPath, skinStroke)
+                }
+
+                // Icy prism sheen
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, w, h * 0.8f,
+                    intArrayOf(Color.TRANSPARENT, 0x33BAE6FD, Color.TRANSPARENT),
+                    floatArrayOf(0.2f, 0.52f, 0.82f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+            }
+
+            "skin_cyber_horizon" -> {
+                // Deep twilight sky gradient
+                skinPaint.style = Paint.Style.FILL
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h,
+                    intArrayOf(0xFF0E051F.toInt(), 0xFF2B0A4C.toInt(), 0xFF5A1058.toInt(), 0xFF120624.toInt()),
+                    floatArrayOf(0f, 0.42f, 0.60f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                val horizonY = h * 0.60f
+                val sunCx = w * 0.72f
+                val sunR = 38f * sc
+
+                // Sunset neon disc
+                skinPaint.shader = LinearGradient(
+                    sunCx, horizonY - sunR, sunCx, horizonY + sunR * 0.1f,
+                    intArrayOf(0xFFFDE047.toInt(), 0xFFFB7185.toInt(), 0xFFEC4899.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.save()
+                canvas.clipRect(0f, 0f, w, horizonY)
+                canvas.drawCircle(sunCx, horizonY - sunR * 0.1f, sunR, skinPaint)
+                skinPaint.shader = null
+                // Horizontal retro scanlines across sun
+                skinPaint.color = 0xCC2B0A4C.toInt()
+                for (b in 0 until 4) {
+                    val syBar = horizonY - (b * 8f + 5f) * sy
+                    canvas.drawRect(sunCx - sunR, syBar, sunCx + sunR, syBar + (1.8f + b * 0.45f) * sy, skinPaint)
+                }
+                canvas.restore()
+
+                // Horizon glow line
+                skinStroke.strokeWidth = 2.0f * sc
+                skinStroke.color = 0xCCFF4D9E.toInt()
+                canvas.drawLine(0f, horizonY, w, horizonY, skinStroke)
+
+                // Perspective neon grid below horizon
+                skinStroke.strokeWidth = 0.95f * sc
+                skinStroke.color = 0x66EC4899
+                for (i in 1..6) {
+                    val t = (i / 6f)
+                    val gy = horizonY + t * t * (h - horizonY)
+                    canvas.drawLine(0f, gy, w, gy, skinStroke)
+                }
+                skinStroke.color = 0x5538BDF8
+                val vanishX = w * 0.58f
+                for (i in -6..8) {
+                    val botX = vanishX + i * 48f * sx
+                    canvas.drawLine(vanishX, horizonY, botX, h, skinStroke)
+                }
+            }
+
+            "skin_obsidian_crown" -> {
+                // Dark silk obsidian base
+                skinPaint.style = Paint.Style.FILL
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0xFF070709.toInt(), 0xFF14141A.toInt(), 0xFF0B0B0F.toInt()),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Subtle diamond silk lattice ornament
+                skinStroke.strokeWidth = 0.65f * sc
+                skinStroke.color = 0x16FFFFFF
+                val step = 28f * sc
+                var gx = -h
+                while (gx < w + h) {
+                    canvas.drawLine(gx, 0f, gx + h, h, skinStroke)
+                    canvas.drawLine(gx, h, gx + h, 0f, skinStroke)
+                    gx += step
+                }
+
+                // Soft violet/emerald holographic edge glow
+                skinPaint.shader = RadialGradient(
+                    w * 0.25f, h * 0.22f, w * 0.58f,
+                    intArrayOf(0x2E8B5CF6, Color.TRANSPARENT),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = RadialGradient(
+                    w * 0.85f, h * 0.82f, w * 0.52f,
+                    intArrayOf(0x2C10B981, Color.TRANSPARENT),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Subtle engraved crown emblem on upper-right area
+                canvas.save()
+                canvas.translate(w * 0.72f, h * 0.34f)
+                skinPath.rewind()
+                val cr = 20f * sc
+                skinPath.moveTo(-cr, cr * 0.55f)
+                skinPath.lineTo(-cr * 1.12f, -cr * 0.45f)
+                skinPath.lineTo(-cr * 0.42f, 0f)
+                skinPath.lineTo(0f, -cr * 0.72f)
+                skinPath.lineTo(cr * 0.42f, 0f)
+                skinPath.lineTo(cr * 1.12f, -cr * 0.45f)
+                skinPath.lineTo(cr, cr * 0.55f)
+                skinPath.close()
+                skinStroke.strokeWidth = 1.6f * sc
+                skinStroke.color = 0x77C4B5FD
+                canvas.drawPath(skinPath, skinStroke)
+                canvas.drawLine(-cr * 0.9f, cr * 0.82f, cr * 0.9f, cr * 0.82f, skinStroke)
+                canvas.restore()
+
+                // Holographic border sheen
+                skinStroke.strokeWidth = 2.0f * sc
+                skinStroke.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0x998B5CF6.toInt(), 0x8838BDF8.toInt(), 0x9910B981.toInt(), 0x88E5B84B.toInt()),
+                    floatArrayOf(0f, 0.33f, 0.66f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRoundRect(RectF(2f * sc, 2f * sc, w - 2f * sc, h - 2f * sc), 24f * sc, 24f * sc, skinStroke)
+                skinStroke.shader = null
+            }
+
+            else -> return false
+        }
+
+        // Dynamic tilt highlight sheen across all exclusive skins
+        val cx = w * (0.48f + 0.14f * cos(shineRad))
+        val cy = h * (0.42f + 0.14f * sin(shineRad))
+        skinPaint.style = Paint.Style.FILL
+        skinPaint.shader = RadialGradient(
+            cx, cy, w * 0.55f,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(Color.WHITE, (0x16 + 0x16 * lz.coerceIn(0f, 1f)).toInt()),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, skinPaint)
+        skinPaint.shader = null
+        return true
+    }
+
     /**
      * Attaches or refreshes the custom sticker overlay layer and adjusts text colors on WalletCardComponent.
      */
@@ -189,7 +523,7 @@ object BalgramWalletCardRenderer {
         val style = BalgramWalletCardConfig.getStyle()
         val existing = frontFace.findViewWithTag<View>(OVERLAY_TAG)
 
-        if (!style.enabled) {
+        if (!isCustomEnabled()) {
             if (existing != null) {
                 frontFace.removeView(existing)
             }

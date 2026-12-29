@@ -236,11 +236,6 @@ object BalgramConfig {
     const val KEY_NOREF_CHAT_IDS = "pure_noref_chat_ids"
     const val DEFAULT_NOREF_HIGHLIGHT_COLOR = 0xFF22C58B.toInt()
 
-    // --- Custom Recent Reactions keys ---
-    const val KEY_CUSTOM_REACTIONS_LIST = "pure_custom_reactions_list"
-    const val KEY_CUSTOM_REACTIONS_TWO_ROWS = "pure_custom_reactions_two_rows"
-    const val KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS = "pure_custom_reactions_append_defaults"
-
     const val KEY_DRAWER_SHOW_PROFILE = "pure_drawer_show_profile"
     const val KEY_DRAWER_SHOW_NEW_GROUP = "pure_drawer_show_new_group"
     const val KEY_DRAWER_SHOW_CONTACTS = "pure_drawer_show_contacts"
@@ -300,6 +295,10 @@ object BalgramConfig {
     const val KEY_BADGES_LAST_CHECK = "pure_badges_last_check"
     const val KEY_BADGES_LAST_STATUS = "pure_badges_last_status"
     const val KEY_BADGES_PREVIEW_KEY = "pure_badges_preview_key"
+    const val KEY_BADGE_PARTICLE_LOCAL_OVERRIDE = "pure_badge_particle_local_override"
+    const val KEY_BETA_UPDATES_ENABLED = "pure_beta_updates_enabled"
+    const val KEY_LAST_CLOUD_BACKUP_MS = "pure_last_cloud_backup_ms"
+    const val KEY_LAST_CLOUD_BACKUP_SIZE = "pure_last_cloud_backup_size"
 
     const val KEY_ANIM_SCREEN_TRANSITIONS = "pure_anim_screen_transitions"
     const val KEY_ANIM_TRANSITION_TYPE = "pure_anim_transition_type"
@@ -463,9 +462,39 @@ object BalgramConfig {
     const val KEY_ANALYTICS_ENABLED = "pure_analytics_enabled"
     const val KEY_ANALYTICS_INSTALL_ID = "pure_analytics_install_id"
     const val KEY_ANALYTICS_LAST_APP_START = "pure_analytics_last_app_start"
+    const val KEY_ANALYTICS_LAST_SENT_DATE = "pure_analytics_last_sent_date"
+    const val KEY_ANALYTICS_LAST_ATTEMPT_MS = "pure_analytics_last_attempt_ms"
+    const val KEY_ANALYTICS_LAST_ERROR = "pure_analytics_last_error"
+    const val KEY_ANALYTICS_LAST_SOURCE = "pure_analytics_last_source"
     const val KEY_ANALYTICS_LAST_STATUS = "pure_analytics_last_status"
     const val KEY_CRASH_UPLOAD_ENABLED = "pure_crash_upload_enabled"
     const val KEY_CRASH_LAST_SENT_FILE = "pure_crash_last_sent_file"
+
+    // --- Microphone Noise Suppression & Round Video Glow ---
+    const val KEY_NOISE_SUPPRESSION_ENABLED = "pure_noise_suppression_enabled"
+    const val KEY_ROUND_VIDEO_GLOW_ENABLED = "pure_round_video_glow_enabled"
+    const val KEY_ROUND_VIDEO_GLOW_COLOR_MODE = "pure_round_video_glow_color_mode"
+    const val KEY_ROUND_VIDEO_GLOW_CUSTOM_COLOR = "pure_round_video_glow_custom_color"
+    const val DEFAULT_ROUND_VIDEO_GLOW_CUSTOM_COLOR = 0xFF22C58B.toInt()
+
+    enum class RoundVideoGlowMode(val key: String, private val titleRu: String, private val titleEn: String, val presetColor: Int) {
+        ACCENT("accent", "Акцент", "Accent", 0),
+        EMERALD("emerald", "Изумруд", "Emerald", 0xFF10B981.toInt()),
+        CYAN("cyan", "Циан", "Cyan", 0xFF06B6D4.toInt()),
+        VIOLET("violet", "Фиолет", "Violet", 0xFF8B5CF6.toInt()),
+        GOLD("gold", "Золото", "Gold", 0xFFF59E0B.toInt()),
+        ROSE("rose", "Розовый", "Rose", 0xFFF43F5E.toInt()),
+        RAINBOW("rainbow", "Радуга", "Rainbow", 0),
+        CUSTOM("custom", "Свой HEX", "Custom HEX", 0);
+
+        val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
+
+        companion object {
+            @JvmStatic
+            fun fromKey(key: String?): RoundVideoGlowMode =
+                values().firstOrNull { it.key == key } ?: ACCENT
+        }
+    }
 
     // --- Run B: Advanced Music Player keys ---
     const val KEY_PLAYER_ADAPTIVE_BG = "pure_player_adaptive_bg"
@@ -2286,6 +2315,34 @@ object BalgramConfig {
     fun setBadgesPreviewKey(key: String) = setString(KEY_BADGES_PREVIEW_KEY, key.trim())
 
     @JvmStatic
+    fun getBadgeParticleLocalOverride(): Int =
+        if (isInitialized()) getInt(KEY_BADGE_PARTICLE_LOCAL_OVERRIDE, -1) else -1
+
+    @JvmStatic
+    fun setBadgeParticleLocalOverride(style: Int) = setInt(KEY_BADGE_PARTICLE_LOCAL_OVERRIDE, style)
+
+    @JvmStatic
+    fun isBetaUpdatesEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_BETA_UPDATES_ENABLED, false) else false
+
+    @JvmStatic
+    fun setBetaUpdatesEnabled(value: Boolean) = setBoolean(KEY_BETA_UPDATES_ENABLED, value)
+
+    @JvmStatic
+    fun getLastCloudBackupMs(): Long =
+        if (isInitialized()) getLong(KEY_LAST_CLOUD_BACKUP_MS, 0L) else 0L
+
+    @JvmStatic
+    fun setLastCloudBackupMs(ms: Long) = setLong(KEY_LAST_CLOUD_BACKUP_MS, ms)
+
+    @JvmStatic
+    fun getLastCloudBackupSize(): Long =
+        if (isInitialized()) getLong(KEY_LAST_CLOUD_BACKUP_SIZE, 0L) else 0L
+
+    @JvmStatic
+    fun setLastCloudBackupSize(bytes: Long) = setLong(KEY_LAST_CLOUD_BACKUP_SIZE, bytes)
+
+    @JvmStatic
     fun getDialogsHeaderTitle(): DialogsHeaderTitle {
         val raw = if (isInitialized()) getString(KEY_DIALOGS_HEADER_TITLE, DialogsHeaderTitle.TELEGRAM.key) else DialogsHeaderTitle.TELEGRAM.key
         return DialogsHeaderTitle.fromKey(raw)
@@ -3390,6 +3447,66 @@ object BalgramConfig {
     fun setAnalyticsLastAppStart(timestampMs: Long) = setLong(KEY_ANALYTICS_LAST_APP_START, timestampMs)
 
     @JvmStatic
+    fun getAnalyticsLastSentDate(): String =
+        if (isInitialized()) getString(KEY_ANALYTICS_LAST_SENT_DATE, "") else ""
+
+    @JvmStatic
+    fun setAnalyticsLastSentDate(utcDate: String) = setString(KEY_ANALYTICS_LAST_SENT_DATE, utcDate)
+
+    @JvmStatic
+    fun getAnalyticsLastAttemptMs(): Long =
+        if (isInitialized()) getLong(KEY_ANALYTICS_LAST_ATTEMPT_MS, 0L) else 0L
+
+    @JvmStatic
+    fun setAnalyticsLastAttemptMs(timestampMs: Long) = setLong(KEY_ANALYTICS_LAST_ATTEMPT_MS, timestampMs)
+
+    @JvmStatic
+    fun getAnalyticsLastError(): String =
+        if (isInitialized()) getString(KEY_ANALYTICS_LAST_ERROR, "") else ""
+
+    @JvmStatic
+    fun setAnalyticsLastError(error: String) = setString(KEY_ANALYTICS_LAST_ERROR, error)
+
+    @JvmStatic
+    fun getAnalyticsLastSource(): String =
+        if (isInitialized()) getString(KEY_ANALYTICS_LAST_SOURCE, "") else ""
+
+    @JvmStatic
+    fun setAnalyticsLastSource(source: String) = setString(KEY_ANALYTICS_LAST_SOURCE, source)
+
+    // --- Noise suppression ---
+    @JvmStatic
+    fun isNoiseSuppressionEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_NOISE_SUPPRESSION_ENABLED, false) else false
+
+    @JvmStatic
+    fun setNoiseSuppressionEnabled(enabled: Boolean) = setBoolean(KEY_NOISE_SUPPRESSION_ENABLED, enabled)
+
+    // --- Round video glow ---
+    @JvmStatic
+    fun isRoundVideoGlowEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_ROUND_VIDEO_GLOW_ENABLED, false) else false
+
+    @JvmStatic
+    fun setRoundVideoGlowEnabled(enabled: Boolean) = setBoolean(KEY_ROUND_VIDEO_GLOW_ENABLED, enabled)
+
+    @JvmStatic
+    fun getRoundVideoGlowColorMode(): RoundVideoGlowMode =
+        if (isInitialized()) RoundVideoGlowMode.fromKey(getString(KEY_ROUND_VIDEO_GLOW_COLOR_MODE, RoundVideoGlowMode.ACCENT.key))
+        else RoundVideoGlowMode.ACCENT
+
+    @JvmStatic
+    fun setRoundVideoGlowColorMode(mode: RoundVideoGlowMode) = setString(KEY_ROUND_VIDEO_GLOW_COLOR_MODE, mode.key)
+
+    @JvmStatic
+    fun getRoundVideoGlowCustomColor(): Int =
+        if (isInitialized()) getInt(KEY_ROUND_VIDEO_GLOW_CUSTOM_COLOR, DEFAULT_ROUND_VIDEO_GLOW_CUSTOM_COLOR)
+        else DEFAULT_ROUND_VIDEO_GLOW_CUSTOM_COLOR
+
+    @JvmStatic
+    fun setRoundVideoGlowCustomColor(color: Int) = setInt(KEY_ROUND_VIDEO_GLOW_CUSTOM_COLOR, color)
+
+    @JvmStatic
     fun getAnalyticsLastStatus(): String =
         if (isInitialized()) getString(KEY_ANALYTICS_LAST_STATUS, "") else ""
 
@@ -3593,34 +3710,4 @@ object BalgramConfig {
 
     @JvmStatic
     fun setNoRefChatIds(csv: String) = setString(KEY_NOREF_CHAT_IDS, csv.trim())
-
-    // --- Typed Custom Recent Reactions ---
-    @JvmStatic
-    fun getCustomReactionsCsv(): String =
-        if (isInitialized()) getString(KEY_CUSTOM_REACTIONS_LIST, "") else ""
-
-    @JvmStatic
-    fun setCustomReactionsCsv(csv: String) = setString(KEY_CUSTOM_REACTIONS_LIST, csv.trim())
-
-    @JvmStatic
-    fun isCustomReactionsTwoRows(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CUSTOM_REACTIONS_TWO_ROWS, false) else false
-
-    @JvmStatic
-    fun setCustomReactionsTwoRows(value: Boolean) = setBoolean(KEY_CUSTOM_REACTIONS_TWO_ROWS, value)
-
-    @JvmStatic
-    fun isCustomReactionsAppendDefaults(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS, true) else true
-
-    @JvmStatic
-    fun setCustomReactionsAppendDefaults(value: Boolean) =
-        setBoolean(KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS, value)
-
-    @JvmStatic
-    fun resetCustomReactions() {
-        setString(KEY_CUSTOM_REACTIONS_LIST, "")
-        setBoolean(KEY_CUSTOM_REACTIONS_TWO_ROWS, false)
-        setBoolean(KEY_CUSTOM_REACTIONS_APPEND_DEFAULTS, true)
-    }
 }

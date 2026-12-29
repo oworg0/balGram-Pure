@@ -694,6 +694,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private static final int DRAW_SCAM_SPAM = 3;
     private com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.Type pureMinBadge;
     private com.balgram.pure.badges.BalgramBadgeManager.BadgeType pureBrandBadge;
+    private int pureBrandBadgeParticle;
     private boolean pureDrawGidPill;
     private int pureSideBadgeLeft;
 
@@ -1627,10 +1628,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     pureMinBadge = com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.resolveForDialog(user, chat, encryptedChat != null, drawScam, drawVerified);
                     if (pureIsGid) {
                         pureBrandBadge = null;
+                        pureBrandBadgeParticle = 0;
                         pureDrawGidPill = pureMinBadge != com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.Type.GID;
                     } else {
                         pureDrawGidPill = false;
-                        pureBrandBadge = pureIsSavedMessages ? null : com.balgram.pure.badges.BalgramBadgeManager.getBadgeForDialog(user, chat);
+                        com.balgram.pure.badges.BalgramBadgeManager.BadgeEntry pureEntry = pureIsSavedMessages ? null : com.balgram.pure.badges.BalgramBadgeManager.getBadgeEntryForDialog(user, chat);
+                        pureBrandBadge = pureEntry != null ? pureEntry.getType() : null;
+                        pureBrandBadgeParticle = pureEntry != null ? pureEntry.getParticle() : 0;
                         if (pureBrandBadge != null && pureMinBadge != com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.Type.SCAM && pureMinBadge != com.balgram.pure.ui.theme.PureNicknameBadgeDrawable.Type.FAKE) {
                             pureMinBadge = null;
                         }
@@ -4718,7 +4722,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 } else if (pureDrawGidPill) {
                     com.balgram.pure.data.gid.GidScamBaseManager.drawDialogGidBadge(canvas, pureSideBadgeLeft, badgeCy);
                 } else if (pureBrandBadge != null) {
-                    com.balgram.pure.badges.BalgramBadgeDrawable.drawDialogBadge(canvas, pureBrandBadge, pureSideBadgeLeft, badgeCy, this);
+                    com.balgram.pure.badges.BalgramBadgeDrawable.drawDialogBadge(canvas, pureBrandBadge, pureSideBadgeLeft, badgeCy, this, pureBrandBadgeParticle);
                 }
             }
 

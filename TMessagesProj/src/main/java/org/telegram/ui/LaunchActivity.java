@@ -7263,6 +7263,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         LocationController.onAppResumed();
         com.balgram.pure.data.gid.GidScamBaseManager.scheduleAutoUpdateOnLaunch();
         com.balgram.pure.badges.BalgramBadgeManager.scheduleAutoRefreshOnLaunch();
+        com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(getApplicationContext(), com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_RESUME);
         com.balgram.pure.about.BalgramUpdateChecker.checkOnLaunchIfNeeded(getApplicationContext());
         checkWasMutedByAdmin(true);
         //FileLog.d("UI resume time = " + (SystemClock.elapsedRealtime() - ApplicationLoader.startTime));

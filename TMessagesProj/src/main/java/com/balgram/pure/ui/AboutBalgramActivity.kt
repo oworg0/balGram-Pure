@@ -22,6 +22,9 @@ import com.balgram.pure.about.BalgramSupportConfig
 import com.balgram.pure.about.BalgramUpdateChecker
 import com.balgram.pure.badges.BalgramBadgeManager
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.relay.BalgramRelayConfig
+import com.balgram.pure.relay.CloudBackupManager
+import com.balgram.pure.relay.DonorAuthManager
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.community.BalgramCommunityHelper
 import com.balgram.pure.ui.theme.PureDrawableFactory
@@ -44,28 +47,61 @@ import java.util.concurrent.Executors
  * Contains hero card, GitHub updater, community links, donation/support options,
  * settings backup/import, full local data export ("Запрос всех данных о себе"), and reset.
  */
-class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
+class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener, BalgramBadgeManager.Listener, DonorAuthManager.Listener {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
+    private var cloudMetaText: String = ""
     private val ioExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "balgram-about-io").apply { isDaemon = true }
     }
 
     override fun onFragmentCreate(): Boolean {
         BalgramUpdateChecker.addListener(this)
+        BalgramBadgeManager.addListener(this)
+        DonorAuthManager.addListener(this)
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
         BalgramUpdateChecker.removeListener(this)
+        BalgramBadgeManager.removeListener(this)
+        DonorAuthManager.removeListener(this)
         ioExecutor.shutdownNow()
         super.onFragmentDestroy()
     }
 
     override fun onResume() {
         super.onResume()
-        parentActivity?.let { rebuildUi(it) }
+        parentActivity?.let {
+            refreshCloudMeta(it)
+            rebuildUi(it)
+        }
+    }
+
+    override fun onRegistryUpdated() {
+        val ctx = parentActivity ?: return
+        refreshCloudMeta(ctx)
+        rebuildUi(ctx)
+    }
+
+    override fun onDonorAuthChanged() {
+        val ctx = parentActivity ?: return
+        refreshCloudMeta(ctx)
+        rebuildUi(ctx)
+    }
+
+    private fun refreshCloudMeta(context: Context) {
+        if (!DonorAuthManager.isLinked(context) || !CloudBackupManager.isEligible()) return
+        CloudBackupManager.fetchMeta(context) { meta ->
+            cloudMetaText = if (meta.exists) {
+                listOfNotNull(
+                    meta.updatedAtText.takeIf { it.isNotBlank() },
+                    CloudBackupManager.formatSizeBytes(meta.sizeBytes).takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
+            } else ""
+            parentActivity?.let { rebuildUi(it) }
+        }
     }
 
     override fun onUpdateStateChanged() {
@@ -295,6 +331,30 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
                 }
             }
         )
+        if (BalgramBadgeManager.isCurrentUserSupporterOrHigher()) {
+            updateCard.addView(
+                BalgramSettingsUi.createSwitchRow(
+                    context = context,
+                    title = BalgramLocale.tr("Ранний доступ (Beta)", "Early Beta Access"),
+                    subtitle = BalgramLocale.tr(
+                        "Включить пререлизы в проверке обновлений",
+                        "Include pre-releases in update checks"
+                    ),
+                    checked = BalgramUpdateChecker.isBetaChannelEnabled(),
+                    showDivider = true
+                ) { on ->
+                    BalgramUpdateChecker.setBetaChannelEnabled(on)
+                }
+            )
+            updateCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Бета-канал", "Beta channel"),
+                    subtitle = "@${BalgramRelayConfig.BETA_CHANNEL_USERNAME}",
+                    showDivider = true
+                ) { openTelegramUsername(BalgramRelayConfig.BETA_CHANNEL_USERNAME) }
+            )
+        }
         updateCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
@@ -336,6 +396,37 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
                 showDivider = true
             ) { presentFragment(BadgesSettingsActivity()) }
         )
+        communityCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Список славы", "Hall of Fame"),
+                subtitle = BalgramLocale.tr("Поддержавшие развитие проекта", "Supporters showcase"),
+                showDivider = true
+            ) { presentFragment(HallOfFameActivity()) }
+        )
+        communityCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Голосование за фичи", "Feature Voting"),
+                subtitle = BalgramLocale.tr("Опросы и результаты", "Polls and results"),
+                showDivider = true
+            ) { presentFragment(FeatureVotingActivity()) }
+        )
+        if (BalgramBadgeManager.isCurrentUserDeveloper()) {
+            communityCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Панель управления", "Admin panel"),
+                    subtitle = if (com.balgram.pure.relay.DevAdminAuth.isDeviceAuthorized(context)) {
+                        BalgramLocale.tr("Устройство авторизовано", "Device authorized")
+                    } else {
+                        BalgramLocale.tr("Требуется пароль разработчика", "Developer password required")
+                    },
+                    valueColor = accent,
+                    showDivider = true
+                ) { DevAdminUiHelper.openAdminPanel(this) }
+            )
+        }
         communityCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
@@ -410,6 +501,73 @@ class AboutBalgramActivity : BaseFragment(), BalgramUpdateChecker.Listener {
                 showDivider = true
             ) { showBackupDialog(context) }
         )
+        if (CloudBackupManager.isEligible()) {
+            val metaSub = cloudMetaText.ifBlank { CloudBackupManager.formatLastBackup() }
+            dataCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Облачный бэкап настроек", "Cloud settings backup"),
+                    subtitle = BalgramLocale.tr("Последняя копия · токены и API-ключи исключены", "Last backup · tokens & API keys excluded"),
+                    value = metaSub,
+                    valueColor = textSecondary,
+                    showChevron = false,
+                    showDivider = true
+                )
+            )
+            dataCard.addView(
+                BalgramSettingsUi.createActionRow(
+                    context = context,
+                    title = BalgramLocale.tr("Сохранить в облако", "Save to cloud"),
+                    titleColor = accent,
+                    showDivider = true
+                ) {
+                    if (!DonorAuthManager.isLinked(context)) {
+                        DonorAuthManager.startLinking(context)
+                        return@createActionRow
+                    }
+                    CloudBackupManager.uploadBackup(context) { ok, msg ->
+                        parentActivity?.let { act ->
+                            Toast.makeText(act, msg, Toast.LENGTH_SHORT).show()
+                            if (ok) refreshCloudMeta(act)
+                            rebuildUi(act)
+                        }
+                    }
+                }
+            )
+            dataCard.addView(
+                BalgramSettingsUi.createActionRow(
+                    context = context,
+                    title = BalgramLocale.tr("Восстановить из облака", "Restore from cloud"),
+                    titleColor = textPrimary,
+                    showDivider = true
+                ) {
+                    if (!DonorAuthManager.isLinked(context)) {
+                        DonorAuthManager.startLinking(context)
+                        return@createActionRow
+                    }
+                    showDialog(
+                        AlertDialog.Builder(context)
+                            .setTitle(BalgramLocale.tr("Восстановить настройки?", "Restore settings?"))
+                            .setMessage(
+                                BalgramLocale.tr(
+                                    "Текущие настройки оформления, тем, пресетов и приватности будут заменены облачной копией.",
+                                    "Current appearance, theme, presets, and privacy settings will be replaced with your cloud backup."
+                                )
+                            )
+                            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+                            .setPositiveButton(BalgramLocale.tr("Восстановить", "Restore")) { _, _ ->
+                                CloudBackupManager.downloadAndRestore(context) { _, msg ->
+                                    parentActivity?.let { act ->
+                                        Toast.makeText(act, msg, Toast.LENGTH_LONG).show()
+                                        rebuildUi(act)
+                                    }
+                                }
+                            }
+                            .create()
+                    )
+                }
+            )
+        }
         dataCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,

@@ -2654,6 +2654,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path progressClipPath = new android.graphics.Path();
+    private final RectF progressClipRect = new RectF();
 
     public int getCurrentStyle() {
         return currentStyle;
@@ -2686,14 +2688,30 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         if (currentStyle == STYLE_AUDIO_PLAYER) {
             MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
             if (playingMessageObject != null) {
-                final float left = -dpf2(1);
-                final float right = getMeasuredWidth() + dpf2(1);
-                final float p = lerp(left, right, playingMessageObject.audioProgress);
-                final float bottom = getMeasuredHeight();
+                final float w = getMeasuredWidth();
+                final float h = getMeasuredHeight();
+                final float bottom = h;
                 final float top = bottom - dpf2(2);
-
                 progressPaint.setColor(getThemedColor(Theme.key_telegram_color));
-                canvas.drawRoundRect(left, top, p, bottom, dpf2(1), dpf2(1), progressPaint);
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                    final float p = lerp(0f, w, playingMessageObject.audioProgress);
+                    canvas.drawRect(0f, top, p, bottom, progressPaint);
+                } else {
+                    final float r = Math.min(dpf2(18), h / 2f);
+                    final float inset = Math.min(r, w / 4f);
+                    final float left = inset;
+                    final float right = w - inset;
+                    final float p = lerp(left, right, playingMessageObject.audioProgress);
+                    if (p > left + 0.5f) {
+                        progressClipRect.set(0f, 0f, w, h);
+                        progressClipPath.rewind();
+                        progressClipPath.addRoundRect(progressClipRect, r, r, android.graphics.Path.Direction.CW);
+                        canvas.save();
+                        canvas.clipPath(progressClipPath);
+                        canvas.drawRoundRect(left, top, p, bottom, dpf2(1), dpf2(1), progressPaint);
+                        canvas.restore();
+                    }
+                }
             }
         }
         wasDraw = true;

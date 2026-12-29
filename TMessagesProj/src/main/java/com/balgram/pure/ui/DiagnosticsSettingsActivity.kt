@@ -19,6 +19,7 @@ import com.balgram.pure.analytics.BalgramAnalyticsManager
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.crash.BalgramCrashHandler
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.relay.ConnectionDiagnosticsChecker
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
@@ -39,6 +40,8 @@ class DiagnosticsSettingsActivity : BaseFragment() {
     private var contentLayout: LinearLayout? = null
     private var testStatusText: String? = null
     private var testingReport = false
+    private var checkingConnections = false
+    private var lastConnReport: ConnectionDiagnosticsChecker.DiagnosticsReport? = null
 
     override fun onResume() {
         super.onResume()
@@ -97,8 +100,9 @@ class DiagnosticsSettingsActivity : BaseFragment() {
                 showDivider = true
             ) { on ->
                 BalgramConfig.setAnalyticsEnabled(on)
+                BalgramAnalyticsManager.syncScheduler(context)
                 if (on) {
-                    BalgramAnalyticsManager.trackAppStartIfAllowed(context)
+                    BalgramAnalyticsManager.scheduleAndCheckDailyStats(context, BalgramAnalyticsManager.SOURCE_LAUNCH)
                 }
                 dependentAnalyticsViews.forEach { BalgramSettingsUi.setSectionEnabled(it, on) }
             }
@@ -184,6 +188,7 @@ class DiagnosticsSettingsActivity : BaseFragment() {
         dependentAnalyticsViews.add(installIdRow)
         BalgramSettingsUi.addCardWithEdges(container, analyticsCard)
 
+        val lastErr = BalgramAnalyticsManager.getLastErrorDetail()
         val statusHint = if (BalgramAnalyticsManager.ANALYTICS_ENDPOINT_URL.isBlank()) {
             BalgramLocale.trFmt(
                 "Сервер статистики не подключён. Последняя отправка: %s.",
@@ -191,19 +196,105 @@ class DiagnosticsSettingsActivity : BaseFragment() {
                 BalgramAnalyticsManager.getLastSentFormatted()
             )
         } else {
-            BalgramLocale.trFmt(
-                "Статус: %s · Последняя отправка: %s.",
-                "Status: %s · Last sent: %s.",
+            val base = BalgramLocale.trFmt(
+                "Статус: %s · Последняя успешная отправка: %s\nПоследняя попытка: %s (%s)",
+                "Status: %s · Last successful send: %s\nLast attempt: %s (%s)",
                 BalgramAnalyticsManager.getStatusSummary(),
-                BalgramAnalyticsManager.getLastSentFormatted()
+                BalgramAnalyticsManager.getLastSentFormatted(),
+                BalgramAnalyticsManager.getLastAttemptFormatted(),
+                BalgramAnalyticsManager.getLastSourceLabel()
             )
+            if (lastErr.isNotBlank()) {
+                base + BalgramLocale.trFmt("\nОшибка: %s", "\nError: %s", lastErr)
+            } else {
+                base
+            }
         }
         val hintView = BalgramSettingsUi.createHintText(context, statusHint, topDp = 6f, bottomDp = 2f)
         container.addView(hintView)
         dependentAnalyticsViews.add(hintView)
         dependentAnalyticsViews.forEach { BalgramSettingsUi.setSectionEnabled(it, analyticsOn) }
 
-        // 2. Crash logs
+        // 2. External connections check
+        container.addView(
+            BalgramSettingsUi.createSectionHeader(
+                context,
+                BalgramLocale.tr("Проверка соединений", "Connection checks")
+            )
+        )
+        val connCard = BalgramSettingsUi.createCard(context)
+        val report = lastConnReport
+        connCard.addView(
+            BalgramSettingsUi.createActionRow(
+                context = context,
+                title = when {
+                    checkingConnections -> BalgramLocale.tr("Проверка всех соединений…", "Checking all connections…")
+                    report != null -> BalgramLocale.tr("Перепроверить", "Recheck")
+                    else -> BalgramLocale.tr("Проверить все соединения", "Check all connections")
+                },
+                subtitle = BalgramLocale.tr(
+                    "Реестр значков, база GiD, релей, обновления, облако, Pill Stack, прокси, ИИ",
+                    "Badges, GiD DB, relay, updates, cloud, Pill Stack, proxy, AI"
+                ),
+                titleColor = accent,
+                showDivider = report != null
+            ) {
+                if (checkingConnections) return@createActionRow
+                checkingConnections = true
+                rebuildUi(context)
+                ConnectionDiagnosticsChecker.runAllChecksAsync(context) { res ->
+                    checkingConnections = false
+                    lastConnReport = res
+                    parentActivity?.let { rebuildUi(it) }
+                }
+            }
+        )
+        if (report != null) {
+            report.items.forEachIndexed { idx, item ->
+                val statusLabel = when (item.status) {
+                    ConnectionDiagnosticsChecker.Status.OK -> "OK"
+                    ConnectionDiagnosticsChecker.Status.ERROR -> BalgramLocale.tr("Ошибка", "Error")
+                    ConnectionDiagnosticsChecker.Status.NOT_CONFIGURED -> BalgramLocale.tr("Не настроено", "Not configured")
+                }
+                val statusColor = when (item.status) {
+                    ConnectionDiagnosticsChecker.Status.OK -> BalgramSettingsUi.successColor()
+                    ConnectionDiagnosticsChecker.Status.ERROR -> BalgramSettingsUi.dangerColor()
+                    ConnectionDiagnosticsChecker.Status.NOT_CONFIGURED -> textSecondary
+                }
+                val valueParts = ArrayList<String>()
+                valueParts.add(statusLabel)
+                if (item.httpCode > 0) valueParts.add("${item.httpCode}")
+                if (item.latencyMs > 0L) valueParts.add("${item.latencyMs}ms")
+                connCard.addView(
+                    BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = item.title,
+                        subtitle = item.details,
+                        value = valueParts.joinToString(" · "),
+                        valueColor = statusColor,
+                        showChevron = false,
+                        showDivider = true
+                    )
+                )
+            }
+            connCard.addView(
+                BalgramSettingsUi.createActionRow(
+                    context = context,
+                    title = BalgramLocale.tr("Скопировать отчёт", "Copy report"),
+                    subtitle = BalgramLocale.tr(
+                        "Чистый текст для отправки в @balgrambot",
+                        "Plain text report for @balgrambot support"
+                    ),
+                    titleColor = accent,
+                    showDivider = false
+                ) {
+                    copyToClipboard(context, "balGram Pure Connections Report", report.toPlainTextReport())
+                }
+            )
+        }
+        BalgramSettingsUi.addCardWithEdges(container, connCard)
+
+        // 3. Crash logs
         val logs = BalgramCrashHandler.listLogs(context)
         container.addView(
             BalgramSettingsUi.createSectionHeader(

@@ -247,7 +247,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void setEllipsizeByGradient(boolean value, Boolean forceLeft) {
-        if (scrollNonFitText == value) {
+        if (ellipsizeByGradient == value) {
             return;
         }
         ellipsizeByGradient = value;
@@ -842,7 +842,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     private void checkUi_layerType() {
         final boolean fade = scrollNonFitText && (textDoesNotFit || scrollingOffset != 0);
-        final boolean needHardwareLayer = fade || ellipsizeByGradient;
+        final boolean needHardwareLayer = fade || (ellipsizeByGradient && textDoesNotFit);
         final int layerType = needHardwareLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
         if (getLayerType() != layerType) {
             setLayerType(layerType, null);
@@ -1286,6 +1286,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     @Override
     public void invalidateDrawable(Drawable who) {
+        if (getLayerType() == LAYER_TYPE_HARDWARE) {
+            invalidate();
+            return;
+        }
         if (who == leftDrawable) {
             invalidate(leftDrawable.getBounds());
         } else if (who == rightDrawable) {

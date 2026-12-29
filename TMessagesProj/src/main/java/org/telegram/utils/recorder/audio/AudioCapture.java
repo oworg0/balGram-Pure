@@ -67,6 +67,7 @@ final class AudioCapture {
 
     // Capture thread.
     private AudioRecord audioRecord;
+    private com.balgram.pure.media.BalgramNoiseSuppressionHelper.SessionHandle balgramNsHandle;
     private long capturedSamples;
     private long lastProgressMs;
 
@@ -139,7 +140,7 @@ final class AudioCapture {
                 minimumBufferSize = FRAME_BYTES * 4;
             }
             int audioRecordBufferSize = Math.max(minimumBufferSize * 2, FRAME_BYTES * 4);
-            audioRecord = new AudioRecord(
+            audioRecord = com.balgram.pure.media.BalgramNoiseSuppressionHelper.createAudioRecord(
                     MediaRecorder.AudioSource.DEFAULT,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
@@ -149,6 +150,7 @@ final class AudioCapture {
             if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) {
                 throw new IllegalStateException("Unable to initialize AudioRecord");
             }
+            balgramNsHandle = com.balgram.pure.media.BalgramNoiseSuppressionHelper.attach(audioRecord);
             audioRecord.startRecording();
             if (audioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Unable to start AudioRecord");
@@ -218,6 +220,8 @@ final class AudioCapture {
             } catch (Throwable error) {
                 if (failure == null) failure = asException(error);
             } finally {
+                com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+                balgramNsHandle = null;
                 audioRecord.release();
                 audioRecord = null;
             }

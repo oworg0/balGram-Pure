@@ -2674,8 +2674,23 @@ public class EmojiView extends FrameLayout implements
 
         bottomTabContainer = new FrameLayout(context);
 
-        bottomTabContainerBackground = new View(context);
-        bottomTabContainer.addView(bottomTabContainerBackground, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40), Gravity.LEFT | Gravity.BOTTOM));
+        final boolean oldClassicEmoji = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        bottomTabContainerBackground = new View(context) {
+            private final Paint classicLinePaint = new Paint();
+
+            @Override
+            protected void onDraw(@NonNull Canvas canvas) {
+                super.onDraw(canvas);
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                    classicLinePaint.setColor(getThemedColor(Theme.key_chat_emojiPanelShadowLine));
+                    canvas.drawRect(0, 0, getWidth(), Math.max(1, dp(0.5f)), classicLinePaint);
+                }
+            }
+        };
+        if (oldClassicEmoji) {
+            bottomTabContainerBackground.setBackgroundColor(getThemedColor(Theme.key_chat_emojiPanelBackground) | 0xFF000000);
+        }
+        bottomTabContainer.addView(bottomTabContainerBackground, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, AndroidUtilities.dp(oldClassicEmoji ? 48 : 40), Gravity.LEFT | Gravity.BOTTOM));
 
         if (needSearch) {
             addView(bottomTabContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM));
@@ -2700,11 +2715,13 @@ public class EmojiView extends FrameLayout implements
             typeTabs = new PagerSlidingTabStrip(context, resourcesProvider);
             typeTabs.setViewPager(pager);
             typeTabs.setShouldExpand(false);
-            typeTabs.setIndicatorHeight(AndroidUtilities.dp(3));
-            typeTabs.setIndicatorColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_emojiPanelIconSelected), 20));
+            typeTabs.setIndicatorHeight(AndroidUtilities.dp(oldClassicEmoji ? 2.5f : 3));
+            typeTabs.setIndicatorColor(oldClassicEmoji
+                ? getThemedColor(Theme.key_chat_emojiPanelIconSelected)
+                : ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_emojiPanelIconSelected), 20));
             typeTabs.setUnderlineHeight(0);
             typeTabs.setTabPaddingLeftRight(AndroidUtilities.dp(11));
-            typeTabs.setPadding(dp(4), dp(11), dp(4), dp(11));
+            typeTabs.setPadding(oldClassicEmoji ? 0 : dp(4), oldClassicEmoji ? 0 : dp(11), oldClassicEmoji ? 0 : dp(4), oldClassicEmoji ? 0 : dp(11));
             bottomTabContainer.addView(typeTabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
             typeTabs.setOnPageChangeListener(new ViewPager.OnPageChangeListener() {
                 @Override
@@ -2897,12 +2914,28 @@ public class EmojiView extends FrameLayout implements
     }
 
     public void hideBottomTabContainerBackground() {
-        if (bottomTabContainerBackground != null) {
+        if (bottomTabContainerBackground != null && !com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
             bottomTabContainerBackground.setVisibility(View.GONE);
         }
     }
 
     public void setBlurredBackgroundDrawableFactory(BlurredBackgroundDrawableViewFactory factory) {
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            final int ripple = ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_emojiPanelIconSelected), 28);
+            if (backspaceButton != null) {
+                backspaceButton.setBackground(Theme.createSelectorDrawable(ripple, 1, dp(20)));
+            }
+            if (searchButton != null) {
+                searchButton.setBackground(Theme.createSelectorDrawable(ripple, 1, dp(20)));
+            }
+            if (typeTabs != null) {
+                typeTabs.setBackground(null);
+            }
+            if (stickerSettingsButton != null) {
+                stickerSettingsButton.setBackground(Theme.createSelectorDrawable(ripple, 1, dp(20)));
+            }
+            return;
+        }
         if (backspaceButton != null) {
             backspaceButton.setBackground(factory.create(backspaceButton)
                 .setColorProvider(BlurredBackgroundProviderImpl.emojiViewButton(resourcesProvider))
@@ -4643,8 +4676,14 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
+    private final Paint pureClassicBgPaint = new Paint();
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            pureClassicBgPaint.setColor(getThemedColor(Theme.key_chat_emojiPanelBackground) | 0xFF000000);
+            canvas.drawRect(0, 0, getWidth(), getHeight(), pureClassicBgPaint);
+        }
         updateBottomTabContainerPosition();
         super.dispatchDraw(canvas);
     }
@@ -5943,12 +5982,22 @@ public class EmojiView extends FrameLayout implements
             blurredBackgroundSourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
         }
         if (typeTabs != null) {
-            typeTabs.setIndicatorColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_emojiPanelIconSelected), 20));
+            typeTabs.setIndicatorColor(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()
+                ? getThemedColor(Theme.key_chat_emojiPanelIconSelected)
+                : ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_emojiPanelIconSelected), 20));
         }
     }
 
     private void updateColorsInternal() {
-        if (!shouldDrawBackground) {
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            final int bg = getThemedColor(Theme.key_chat_emojiPanelBackground) | 0xFF000000;
+            setBackgroundColor(bg);
+            if (bottomTabContainerBackground != null) {
+                bottomTabContainerBackground.setVisibility(View.VISIBLE);
+                bottomTabContainerBackground.setBackgroundColor(bg);
+                bottomTabContainerBackground.invalidate();
+            }
+        } else if (!shouldDrawBackground) {
             setBackground(null);
             bottomTabContainerBackground.setBackground(null);
         } else if (AndroidUtilities.isInMultiwindow || forseMultiwindowLayout) {

@@ -313,6 +313,13 @@ object PureThemeManager {
                     clearWallpaperCache()
                     colorMapDirty = true
                     colorMap = null
+                    AndroidUtilities.runOnUIThread {
+                        try {
+                            ClassicDrawerHelper.syncLockState()
+                            ClassicDrawerHelper.refreshDrawer()
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             }
         }
@@ -436,6 +443,16 @@ object PureThemeManager {
         val palette = currentPalette
         if (palette != null && accentColor == palette.accent) return palette.onAccent
         return PureThemePalette.contrastOnColor(accentColor)
+    }
+
+    @JvmStatic
+    fun getDialogsTimeBoldAccentColor(originalColor: Int): Int {
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        ensureEmeraldPolarityFresh()
+        val palette = currentPalette
+        if (palette != null) return palette.textSecondary
+        if (cachedAccent != 0) return Theme.getColor(Theme.key_chats_date)
+        return originalColor
     }
 
     private fun populateAccentKeys(
@@ -621,6 +638,10 @@ object PureThemeManager {
         map.put(Theme.key_chat_fieldOverlayText, readableAccent)
         map.put(Theme.key_chat_inlineResultIcon, readableAccent)
         map.put(Theme.key_chat_inInstant, readableAccent)
+        map.put(Theme.key_chat_inInstantSelected, readableAccent)
+        map.put(Theme.key_chat_inGreenCall, readableAccent)
+        map.put(Theme.key_calls_callReceivedGreenIcon, readableAccent)
+        map.put(Theme.key_chat_recordVoiceCancel, readableAccent)
         map.put(Theme.key_chat_inContactBackground, accent)
         map.put(Theme.key_chat_inContactIcon, onAccent)
         map.put(Theme.key_chat_inReactionButtonBackground, accent)
@@ -671,9 +692,19 @@ object PureThemeManager {
         map.put(Theme.key_chat_outSentCheckRead, outCheck)
         map.put(Theme.key_chat_outSentCheckSelected, outCheck)
         map.put(Theme.key_chat_outSentCheckReadSelected, outCheck)
+        map.put(Theme.key_chat_outSentClock, outCheck)
+        map.put(Theme.key_chat_outSentClockSelected, outCheck)
+        map.put(Theme.key_chat_outInstant, outCheck)
+        map.put(Theme.key_chat_outInstantSelected, outCheck)
+        map.put(Theme.key_chat_outGreenCall, outCheck)
+        map.put(Theme.key_chat_outForwardedNameText, outCheck)
+        map.put(Theme.key_chat_outPsaNameText, outCheck)
         map.put(Theme.key_chat_outReplyLine, outCheck)
         map.put(Theme.key_chat_outReplyNameText, outCheck)
         map.put(Theme.key_chat_outReplyMessageText, outSecondary)
+        map.put(Theme.key_chat_outReplyMediaMessageText, outSecondary)
+        map.put(Theme.key_chat_outReplyMediaMessageSelectedText, outCheck)
+        map.put(Theme.key_chat_outReactionButtonBackground, outCheck)
         map.put(Theme.key_chat_compact_outBackground, outBubble)
         map.put(Theme.key_chat_compact_outTimeText, outSecondary)
         map.put(Theme.key_chat_compact_outCheck, outCheck)
@@ -722,10 +753,11 @@ object PureThemeManager {
         val inOverlay = if (p.isDark) 0x22FFFFFF else 0x14000000
 
         // Core backgrounds & surfaces
+        val screenBg = if (cachedStyle == DesignStyle.MINIMAL_PILL) p.background else p.surfaceMuted
         map.put(Theme.key_windowBackgroundWhite, p.surface)
-        map.put(Theme.key_windowBackgroundGray, p.surfaceMuted)
-        map.put(Theme.key_windowBackgroundGrayShadow, p.divider)
-        map.put(Theme.key_graySection, p.surfaceMuted)
+        map.put(Theme.key_windowBackgroundGray, screenBg)
+        map.put(Theme.key_windowBackgroundGrayShadow, screenBg)
+        map.put(Theme.key_graySection, screenBg)
         map.put(Theme.key_graySectionText, p.textSecondary)
         map.put(Theme.key_divider, p.divider)
         map.put(Theme.key_listSelector, p.selector)
@@ -790,7 +822,7 @@ object PureThemeManager {
         // ActionBar & actionMode & submenu
         val headerBg = when {
             !p.isDark -> p.surface
-            p.mode == PureThemeMode.EMERALD -> p.surfaceMuted
+            p.mode == PureThemeMode.EMERALD -> screenBg
             else -> p.background
         }
         val headerFg = p.textPrimary
@@ -922,6 +954,15 @@ object PureThemeManager {
         map.put(Theme.key_chat_outSentCheckRead, outCheck)
         map.put(Theme.key_chat_outSentCheckSelected, outCheck)
         map.put(Theme.key_chat_outSentCheckReadSelected, outCheck)
+        map.put(Theme.key_chat_outSentClock, outCheck)
+        map.put(Theme.key_chat_outSentClockSelected, outCheck)
+        map.put(Theme.key_chat_outInstant, outCheck)
+        map.put(Theme.key_chat_outInstantSelected, outCheck)
+        map.put(Theme.key_chat_outGreenCall, outCheck)
+        map.put(Theme.key_chat_recordTime, p.textSecondary)
+        map.put(Theme.key_chat_outForwardedNameText, outLink)
+        map.put(Theme.key_chat_outPsaNameText, outLink)
+        map.put(Theme.key_chat_outReactionButtonBackground, outCheck)
         map.put(Theme.key_chat_inReplyLine, p.accent)
         map.put(Theme.key_chat_inReplyNameText, p.accent)
         map.put(Theme.key_chat_inReplyMessageText, p.inBubbleSecondary)
@@ -981,9 +1022,16 @@ object PureThemeManager {
         map.put(Theme.key_player_progress, p.accent)
         map.put(Theme.key_player_progressBackground, PureThemePalette.withAlpha(p.textHint, 0x45))
         map.put(Theme.key_player_progressCachedBackground, PureThemePalette.withAlpha(p.accent, 0x45))
+        map.put(Theme.key_player_background, p.surface)
+        map.put(Theme.key_player_actionBarTitle, p.textPrimary)
+        map.put(Theme.key_player_actionBarSubtitle, p.textSecondary)
+        map.put(Theme.key_player_actionBarSelector, p.selector)
+        map.put(Theme.key_player_actionBarItems, p.icon)
         map.put(Theme.key_player_time, p.textSecondary)
         map.put(Theme.key_player_button, p.icon)
         map.put(Theme.key_player_buttonActive, p.accent)
+        map.put(Theme.key_dialogShadowLine, p.divider)
+        map.put(Theme.key_inappPlayerClose, p.icon)
         map.put(Theme.key_dialogLineProgress, p.accent)
         map.put(Theme.key_dialogLineProgressBackground, PureThemePalette.withAlpha(p.accent, 0x33))
         map.put(Theme.key_dialog_inlineProgress, p.accent)
@@ -995,6 +1043,8 @@ object PureThemeManager {
         map.put(Theme.key_chat_outReplyLine, outLink)
         map.put(Theme.key_chat_outReplyNameText, outLink)
         map.put(Theme.key_chat_outReplyMessageText, outSec)
+        map.put(Theme.key_chat_outReplyMediaMessageText, outSec)
+        map.put(Theme.key_chat_outReplyMediaMessageSelectedText, outLink)
         map.put(Theme.key_chat_outPreviewLine, outLink)
         map.put(Theme.key_chat_outSiteNameText, outLink)
         map.put(Theme.key_chat_outCodeBackground, if (isOutLight) 0x1A000000 else 0x2A000000)
@@ -1003,6 +1053,21 @@ object PureThemeManager {
         map.put(Theme.key_chat_serviceBackgroundSelector, p.selector)
         map.put(Theme.key_chat_serviceText, p.servicePillText)
         map.put(Theme.key_chat_selectedBackground, PureThemePalette.withAlpha(p.accent, 0x24))
+        map.put(Theme.key_chat_stickersHintPanel, p.surfaceElevated)
+        val unreadBarBg = if (p.isDark) {
+            if (isEmeraldDefault) p.surface else p.surfaceElevated
+        } else {
+            p.surface
+        }
+        val unreadBarText = if (p.isDark) p.textPrimary else p.accent
+        val unreadBarArrow = if (p.isDark) {
+            if (isEmeraldDefault) 0xFF6EE7B7.toInt() else p.icon
+        } else {
+            p.accent
+        }
+        map.put(Theme.key_chat_unreadMessagesStartBackground, unreadBarBg)
+        map.put(Theme.key_chat_unreadMessagesStartText, unreadBarText)
+        map.put(Theme.key_chat_unreadMessagesStartArrowIcon, unreadBarArrow)
 
         // Compact mode keys (Telegram 12.x compact chat mode)
         map.put(Theme.key_chat_compact_background, p.background)
@@ -1021,6 +1086,8 @@ object PureThemeManager {
         map.put(Theme.key_chat_compact_inAudioDuration, p.inBubbleSecondary)
         map.put(Theme.key_chat_compact_inWaveform, p.accent)
         map.put(Theme.key_chat_compact_inWaveformBackground, PureThemePalette.withAlpha(p.accent, 0x42))
+        map.put(Theme.key_chat_compact_inTranscribeButton, p.accent)
+        map.put(Theme.key_chat_compact_outTranscribeButton, outCheck)
         map.put(Theme.key_chat_compact_replyText, p.inBubbleSecondary)
         map.put(Theme.key_chat_compact_sideButtonIcon, p.icon)
         map.put(Theme.key_chat_compact_glassOutline, 0)
@@ -1123,9 +1190,39 @@ object PureThemeManager {
                     targetActivity.checkSystemBarColors(true, true)
                 } catch (_: Throwable) {
                 }
+                try {
+                    targetActivity.actionBarLayout?.bottomSheetTabs?.let { tabs ->
+                        tabs.setNavigationBarColor(Theme.getColor(Theme.key_windowBackgroundGray), false)
+                        tabs.invalidate()
+                    }
+                    targetActivity.rightActionBarLayout?.bottomSheetTabs?.let { tabs ->
+                        tabs.setNavigationBarColor(Theme.getColor(Theme.key_windowBackgroundGray), false)
+                        tabs.invalidate()
+                    }
+                } catch (_: Throwable) {
+                }
+                try {
+                    ClassicDrawerHelper.syncLockState()
+                    ClassicDrawerHelper.refreshDrawer()
+                } catch (_: Throwable) {
+                }
                 if (rebuildAll) {
                     try {
                         targetActivity.rebuildAllFragments(false)
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        targetActivity.actionBarLayout?.rebuildFragments(0)
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        targetActivity.rightActionBarLayout?.rebuildFragments(0)
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        for (sheetLayout in targetActivity.sheetFragmentsStack) {
+                            sheetLayout?.rebuildFragments(0)
+                        }
                     } catch (_: Throwable) {
                     }
                 }

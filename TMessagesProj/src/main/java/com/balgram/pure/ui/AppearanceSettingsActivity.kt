@@ -51,6 +51,12 @@ class AppearanceSettingsActivity : BaseFragment() {
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
     private var previewCard: FontPreviewCardView? = null
+    private var activeToast: Toast? = null
+
+    private fun showToast(ctx: Context, message: String) {
+        activeToast?.cancel()
+        activeToast = Toast.makeText(ctx, message, Toast.LENGTH_SHORT).also { it.show() }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -77,8 +83,8 @@ class AppearanceSettingsActivity : BaseFragment() {
         return scroll
     }
 
-    private fun applyAndRefresh(context: Context) {
-        PureThemeManager.applyChanges(parentActivity ?: context, rebuildAll = false)
+    private fun applyAndRefresh(context: Context, rebuildAll: Boolean = false) {
+        PureThemeManager.applyChanges(parentActivity ?: context, rebuildAll = rebuildAll)
         PureUiStyleHelper.applyActionBarStyle(actionBar)
         rebuildUi(context)
     }
@@ -120,15 +126,14 @@ class AppearanceSettingsActivity : BaseFragment() {
                     showDivider = idx < DesignStyle.values().lastIndex
                 ) {
                     if (BalgramConfig.getDesignStyle() != style) {
-                        BalgramConfig.setDesignStyle(style)
-                        applyAndRefresh(context)
-                        parentActivity?.let {
-                            Toast.makeText(
-                                it,
-                                BalgramLocale.tr("Режим «${style.title}» применён", "“${style.title}” style applied"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                        val selectedStyle = style
+                        val selectedTitle = selectedStyle.title
+                        BalgramConfig.setDesignStyle(selectedStyle)
+                        applyAndRefresh(context, rebuildAll = true)
+                        showToast(
+                            parentActivity ?: context,
+                            BalgramLocale.trFmt("Режим «%s» применён", "“%s” style applied", selectedTitle)
+                        )
                     }
                 }
             )
@@ -155,16 +160,15 @@ class AppearanceSettingsActivity : BaseFragment() {
                     showDivider = idx < PureThemeMode.values().lastIndex
                 ) {
                     if (BalgramConfig.getPureThemeMode() != mode) {
-                        BalgramConfig.setPureThemeMode(mode)
-                        com.balgram.pure.ui.theme.PureThemeManager.syncNativeThemeForMode(context, mode)
-                        applyAndRefresh(context)
-                        parentActivity?.let {
-                            Toast.makeText(
-                                it,
-                                BalgramLocale.tr("Тема «${mode.title}» применена", "“${mode.title}” theme applied"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                        val selectedMode = mode
+                        val selectedTitle = selectedMode.title
+                        BalgramConfig.setPureThemeMode(selectedMode)
+                        com.balgram.pure.ui.theme.PureThemeManager.syncNativeThemeForMode(context, selectedMode)
+                        applyAndRefresh(context, rebuildAll = false)
+                        showToast(
+                            parentActivity ?: context,
+                            BalgramLocale.trFmt("Тема «%s» применена", "“%s” theme applied", selectedTitle)
+                        )
                     }
                 }
             )
@@ -483,26 +487,28 @@ class AppearanceSettingsActivity : BaseFragment() {
         val iconsCard = BalgramIconPickerView.createGridCard(context)
         BalgramSettingsUi.addCardWithEdges(container, iconsCard)
 
-        // 6.6. Оформление карты кошелька
-        container.addView(
-            BalgramSettingsUi.createSectionHeader(
-                context,
-                BalgramLocale.tr("Карта кошелька", "Wallet card")
+        // 6.6. Оформление карты кошелька (строго для Supporter и выше)
+        if (com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) {
+            container.addView(
+                BalgramSettingsUi.createSectionHeader(
+                    context,
+                    BalgramLocale.tr("Карта кошелька", "Wallet card")
+                )
             )
-        )
-        val walletCardSection = BalgramSettingsUi.createCard(context)
-        walletCardSection.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Оформление карты кошелька", "Wallet card design"),
-                subtitle = BalgramLocale.tr(
-                    "Градиенты, свои HEX-цвета, блик и векторные символы",
-                    "Gradients, custom HEX colors, sheen, and vector symbols"
-                ),
-                showDivider = false
-            ) { presentFragment(com.balgram.pure.wallet.WalletCardCustomizerActivity()) }
-        )
-        BalgramSettingsUi.addCardWithEdges(container, walletCardSection)
+            val walletCardSection = BalgramSettingsUi.createCard(context)
+            walletCardSection.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Оформление карты кошелька", "Wallet card design"),
+                    subtitle = BalgramLocale.tr(
+                        "Градиенты, свои HEX-цвета, блик и векторные символы",
+                        "Gradients, custom HEX colors, sheen, and vector symbols"
+                    ),
+                    showDivider = false
+                ) { presentFragment(com.balgram.pure.wallet.WalletCardCustomizerActivity()) }
+            )
+            BalgramSettingsUi.addCardWithEdges(container, walletCardSection)
+        }
 
         // 7. Rebuild button
         val m = BalgramSettingsUi.sideMarginPx()

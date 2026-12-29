@@ -16643,7 +16643,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (emojiView != null) {
             return;
         }
-        emojiView = new EmojiView(parentFragment, allowAnimatedEmoji, true, true, getContext(), true, info, sizeNotifierLayout, shouldDrawBackground, resourcesProvider, emojiViewFrozen, windowInsetsInAppController != null) {
+        emojiView = new EmojiView(parentFragment, allowAnimatedEmoji, true, true, getContext(), true, info, sizeNotifierLayout, shouldDrawBackground, resourcesProvider, emojiViewFrozen, !com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && windowInsetsInAppController != null) {
             @Override
             public void setTranslationY(float translationY) {
                 super.setTranslationY(translationY);
@@ -19575,10 +19575,31 @@ public class ChatActivityEnterView extends FrameLayout implements
         return stickersArrow;
     }
 
+    private final Paint pureReplyDividerPaint = new Paint();
+
+    private void drawReplyInputDivider(Canvas canvas) {
+        if (topView == null || topView.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        final float vis = animatorTopViewVisibility.getFloatValue();
+        if (vis <= 0.05f) {
+            return;
+        }
+        final float separatorY = getMeasuredHeight() - animatorInputFieldHeight.getFactor();
+        final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        final int color = getThemedColor(oldClassic ? Theme.key_chat_messagePanelShadow : Theme.key_divider);
+        pureReplyDividerPaint.setColor(color);
+        pureReplyDividerPaint.setAlpha((int) ((oldClassic ? 255 : 150) * vis));
+        final float inset = oldClassic ? 0f : dp(12);
+        final float lineH = Math.max(1f, dp(0.75f));
+        canvas.drawRect(inset, separatorY - lineH / 2f, getMeasuredWidth() - inset, separatorY + lineH / 2f, pureReplyDividerPaint);
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (emojiView == null || emojiView.getVisibility() != View.VISIBLE || emojiView.getStickersExpandOffset() == 0) {
             super.dispatchDraw(canvas);
+            drawReplyInputDivider(canvas);
             if (newVoiceActive && audioTimelineView != null && audioTimelineView.getTrimProgress() > 0) {
                 getLocationInWindow(nvLocHost);
                 drawNewVoiceTrimBubble(this, canvas, nvLocHost[0], nvLocHost[1], nvLocHost[1], 100000);
@@ -19588,6 +19609,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             canvas.clipRect(0, dp(2), getMeasuredWidth(), getMeasuredHeight());
             canvas.translate(0, -emojiView.getStickersExpandOffset());
             super.dispatchDraw(canvas);
+            drawReplyInputDivider(canvas);
             canvas.restore();
         }
     }

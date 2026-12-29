@@ -153,11 +153,12 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             }
         };
         panel.setElevation(dp(9));
-        // rounded on the side it slides in from
+        // keep bottom-left corner square so chat controls behind the panel never peek through
         panel.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth() + dp(PANEL_RADIUS), view.getHeight(), dp(PANEL_RADIUS));
+                final int r = dp(16);
+                outline.setRoundRect(0, 0, view.getWidth() + r, view.getHeight() + r, r);
             }
         });
         panel.setClipToOutline(true);

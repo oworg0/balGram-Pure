@@ -155,11 +155,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private void checkBlurredHeight(boolean force) {
         checkViewsPositions();
 
-        final int blurredHeight = inputBubbleHeightRound + dp(INPUT_BUBBLE_BOTTOM) + Math.round(maxBottomInset);
+        final int oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 1 : 0;
+        final int bubbleBottomDp = oldClassic != 0 ? 0 : INPUT_BUBBLE_BOTTOM;
+        final int blurredHeight = inputBubbleHeightRound + dp(bubbleBottomDp) + Math.round(maxBottomInset);
         if (currentBlurredHeight != blurredHeight || force) {
             currentBlurredHeight = blurredHeight;
 
-            final int r = dp(INPUT_KEYBOARD_RADIUS);
+            final int r = oldClassic != 0 ? 0 : dp(INPUT_KEYBOARD_RADIUS);
             tmpRectF.set(0, getMeasuredHeight() - imeBottomInset, getMeasuredWidth(), getMeasuredHeight());
             underKeyboardPath.rewind();
             underKeyboardPath.addRoundRect(tmpRectF, new float[] {r, r, r, r, 0, 0, 0, 0}, Path.Direction.CW);
@@ -187,23 +189,28 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         checkInAppKeyboardChild();
 
         if (underKeyboardBackgroundDrawable != null) {
-            int leftBottomRadius = 0;
-            int rightBottomRadius = 0;
-            if (Build.VERSION.SDK_INT >= 31) {
-                final WindowInsets insets = getRootWindowInsets();
-                if (insets != null) {
-                    final RoundedCorner bottomLeft = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
-                    final RoundedCorner bottomRight = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
-                    leftBottomRadius = bottomLeft == null ? 0 : bottomLeft.getRadius();
-                    rightBottomRadius = bottomRight == null ? 0 : bottomRight.getRadius();
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                underKeyboardBackgroundDrawable.setRadius(0, 0, 0, 0, true);
+            } else {
+                int leftBottomRadius = 0;
+                int rightBottomRadius = 0;
+                if (Build.VERSION.SDK_INT >= 31) {
+                    final WindowInsets insets = getRootWindowInsets();
+                    if (insets != null) {
+                        final RoundedCorner bottomLeft = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
+                        final RoundedCorner bottomRight = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
+                        leftBottomRadius = bottomLeft == null ? 0 : bottomLeft.getRadius();
+                        rightBottomRadius = bottomRight == null ? 0 : bottomRight.getRadius();
+                    }
                 }
+                underKeyboardBackgroundDrawable.setRadius(dp(INPUT_KEYBOARD_RADIUS), dp(INPUT_KEYBOARD_RADIUS), rightBottomRadius, leftBottomRadius, true);
             }
-            underKeyboardBackgroundDrawable.setRadius(dp(INPUT_KEYBOARD_RADIUS), dp(INPUT_KEYBOARD_RADIUS), rightBottomRadius, leftBottomRadius, true);
         }
     }
 
     private void checkViewsPositions() {
-        inputIslandBubbleContainer.setTranslationY(-maxBottomInset - dp(INPUT_BUBBLE_BOTTOM));
+        final int bubbleBottomDp = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : INPUT_BUBBLE_BOTTOM;
+        inputIslandBubbleContainer.setTranslationY(-maxBottomInset - dp(bubbleBottomDp));
         inAppKeyboardBubbleContainer.setTranslationY(inAppKeyboardBubbleContainer.getMeasuredHeight() - imeBottomInset);
     }
 
@@ -252,7 +259,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     public float getInputBubbleBottom() {
-        return getMeasuredHeight() - maxBottomInset - dp(INPUT_BUBBLE_BOTTOM);
+        final int bubbleBottomDp = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : INPUT_BUBBLE_BOTTOM;
+        return getMeasuredHeight() - maxBottomInset - dp(bubbleBottomDp);
     }
 
     @Override
@@ -281,37 +289,46 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
         final int blurTop = getMeasuredHeight() - currentBlurredHeight;
 
+        final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        final boolean minimalPill = com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill();
+        final int hPad = oldClassic ? 0 : dp(7);
         tmpRect.set(
             Math.round(inputBubbleOffsetLeft),
             0,
             getMeasuredWidth() - Math.round(inputBubbleOffsetRight),
             inputBubbleHeightRound
         );
-        tmpRect.inset(0, -dp(7));
-        tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
+        if (oldClassic) {
+            tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
+        } else {
+            tmpRect.inset(0, -dp(7));
+            tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
+        }
 
         blurredBackgroundDrawable.setBounds(tmpRect);
         if (drawInputBackground) {
             float extraA = (inputBubbleBaseAlpha * inputBubbleExtraAlpha) / 255f;
             if (com.balgram.pure.ui.chat.InputBgMediaManager.isCustomMediaActive()) {
-                float rPx = org.telegram.messenger.AndroidUtilities.dpf2(com.balgram.pure.config.BalgramConfig.getInputBgRadiusDp());
-                inputBgMediaView.syncBoundsAndStyle(tmpRect.left, tmpRect.top, tmpRect.right, tmpRect.bottom, rPx, extraA);
+                float rPx = oldClassic ? 0f : org.telegram.messenger.AndroidUtilities.dpf2(com.balgram.pure.config.BalgramConfig.getInputBgRadiusDp());
+                final int mediaL = tmpRect.left + (minimalPill ? hPad : 0);
+                final int mediaR = tmpRect.right - (minimalPill ? hPad : 0);
+                inputBgMediaView.syncBoundsAndStyle(mediaL, tmpRect.top, mediaR, tmpRect.bottom, rPx, extraA);
                 if (inputBgMediaView.getVisibility() != VISIBLE) inputBgMediaView.setVisibility(VISIBLE);
             } else if (inputBgMediaView.getVisibility() != GONE) {
                 inputBgMediaView.setVisibility(GONE);
             }
             if (com.balgram.pure.ui.theme.PureGraphicsHelper.drawInputBackground(canvas, tmpRect, extraA)) {
                 // custom background drawn
-            } else if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            } else if (oldClassic) {
                 int barTop = Math.max(0, tmpRect.top);
-                pureInputPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelBackground));
+                pureInputPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelBackground) | 0xFF000000);
                 canvas.drawRect(0, barTop, getMeasuredWidth(), getMeasuredHeight(), pureInputPaint);
-                pureInputPaint.setColor(Theme.getColor(Theme.key_divider));
-                canvas.drawRect(0, barTop, getMeasuredWidth(), barTop + Math.max(1, dp(1)), pureInputPaint);
-            } else if (com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill()) {
-                pureInputPaint.setColor(com.balgram.pure.ui.theme.PureUiStyleHelper.getChatInputBackgroundColor());
-                tmpRectF.set(tmpRect);
-                float r = Math.min(dp(24), tmpRectF.height() / 2f);
+                pureInputPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelShadow));
+                canvas.drawRect(0, Math.max(0, barTop - Math.max(1, dp(0.5f))), getMeasuredWidth(), barTop, pureInputPaint);
+            } else if (minimalPill) {
+                pureInputPaint.setColor(com.balgram.pure.ui.theme.PureUiStyleHelper.getChatInputBackgroundColor() | 0xFF000000);
+                tmpRectF.set(tmpRect.left + hPad, tmpRect.top + dp(7), tmpRect.right - hPad, tmpRect.bottom - dp(7));
+                float r = Math.min(dp(22), tmpRectF.height() / 2f);
                 canvas.drawRoundRect(tmpRectF, r, r, pureInputPaint);
             } else {
                 blurredBackgroundDrawable.draw(canvas);
@@ -330,7 +347,15 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
 
         if (needDrawInAppKeyboard) {
-            underKeyboardBackgroundDrawable.draw(canvas);
+            if (oldClassic) {
+                final int kbTop = getMeasuredHeight() - (int) imeBottomInset;
+                pureInputPaint.setColor(Theme.getColor(Theme.key_chat_emojiPanelBackground) | 0xFF000000);
+                canvas.drawRect(0, kbTop, getMeasuredWidth(), getMeasuredHeight(), pureInputPaint);
+                pureInputPaint.setColor(Theme.getColor(Theme.key_chat_emojiPanelShadowLine));
+                canvas.drawRect(0, kbTop, getMeasuredWidth(), kbTop + Math.max(1, dp(0.5f)), pureInputPaint);
+            } else {
+                underKeyboardBackgroundDrawable.draw(canvas);
+            }
         }
 
         super.dispatchDraw(canvas);
@@ -341,7 +366,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         final boolean needClip = child == inAppKeyboardBubbleContainer;
         if (needClip) {
             canvas.save();
-            canvas.clipPath(underKeyboardBackgroundDrawable.getPath());
+            canvas.clipPath(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? underKeyboardPath : underKeyboardBackgroundDrawable.getPath());
         }
 
         final boolean result = super.drawChild(canvas, child, drawingTime);

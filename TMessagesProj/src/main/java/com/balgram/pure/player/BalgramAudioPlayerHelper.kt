@@ -20,6 +20,7 @@ import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemeManager
 import com.balgram.pure.ui.theme.PureThemePalette
+import com.balgram.pure.ui.theme.PureUiStyleHelper
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.MediaController
 import org.telegram.messenger.MessageObject
@@ -110,16 +111,31 @@ object BalgramAudioPlayerHelper {
     @JvmStatic
     fun applyAdaptiveBackground(playerLayout: FrameLayout?, coverBitmap: Bitmap?, isDark: Boolean) {
         if (playerLayout == null) return
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isPlayerAdaptiveBg()) {
-            playerLayout.setBackgroundColor(Theme.getColor(Theme.key_player_background))
+        val palette = PureThemeManager.getActivePalette()
+        if (PureUiStyleHelper.isOldClassic() || !BalgramConfig.isInitialized() || !BalgramConfig.isPlayerAdaptiveBg()) {
+            playerLayout.background = null
+            playerLayout.setBackgroundColor(palette?.surface ?: Theme.getColor(Theme.key_player_background))
             return
         }
-        val palette = PureThemeManager.getActivePalette()
         val baseColor = palette?.surface ?: Theme.getColor(Theme.key_player_background)
-        val rawDominant = extractDominantColor(coverBitmap)
+        val rawDominant = if (palette?.mode == com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
+            null
+        } else {
+            extractDominantColor(coverBitmap)
+        }
         val tintSource = rawDominant ?: palette?.accent ?: PureThemeManager.getEffectiveAccentColor()
-        val blendTop = ColorUtils.blendARGB(baseColor, tintSource, if (isDark) 0.28f else 0.14f)
-        val blendBottom = ColorUtils.blendARGB(baseColor, tintSource, if (isDark) 0.12f else 0.05f)
+        val topRatio = if (palette?.mode == com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
+            if (isDark) 0.12f else 0.08f
+        } else {
+            if (isDark) 0.24f else 0.12f
+        }
+        val bottomRatio = if (palette?.mode == com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
+            0.0f
+        } else {
+            if (isDark) 0.08f else 0.04f
+        }
+        val blendTop = ColorUtils.blendARGB(baseColor, tintSource, topRatio)
+        val blendBottom = ColorUtils.blendARGB(baseColor, tintSource, bottomRatio)
         playerLayout.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(blendTop, blendBottom)
@@ -152,6 +168,7 @@ object BalgramAudioPlayerHelper {
                 setPadding(AndroidUtilities.dp(14f), 0, AndroidUtilities.dp(14f), 0)
             }
 
+            val chipRadius = if (PureUiStyleHelper.isOldClassic()) 4f else 14f
             fun makeChip(iconRes: Int, label: String, onClick: () -> Unit): Pair<LinearLayout, TextView> {
                 val tv = TextView(context).apply {
                     text = label
@@ -163,7 +180,7 @@ object BalgramAudioPlayerHelper {
                 val chip = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = PureDrawableFactory.createRoundedRipple(chipBg, BalgramSettingsUi.selectorColor(), 14f)
+                    background = PureDrawableFactory.createRoundedRipple(chipBg, BalgramSettingsUi.selectorColor(), chipRadius)
                     setPadding(AndroidUtilities.dp(9f), AndroidUtilities.dp(5f), AndroidUtilities.dp(10f), AndroidUtilities.dp(5f))
                     isClickable = true
                     isFocusable = true
@@ -264,6 +281,7 @@ object BalgramAudioPlayerHelper {
             val accent = BalgramSettingsUi.accentColor()
             val isDark = BalgramSettingsUi.isDark()
             val textPrimary = BalgramSettingsUi.textPrimary()
+            val chipRadius = if (PureUiStyleHelper.isOldClassic()) 4f else 14f
             if (active) {
                 sleepChipText.text = BalgramSleepTimer.formatRemaining(
                     BalgramSleepTimer.getRemainingMs(),
@@ -273,7 +291,7 @@ object BalgramAudioPlayerHelper {
                 sleepChip.background = PureDrawableFactory.createRoundedRipple(
                     PureThemePalette.withAlpha(accent, if (isDark) 0x30 else 0x1A),
                     BalgramSettingsUi.selectorColor(),
-                    14f
+                    chipRadius
                 )
             } else {
                 sleepChipText.text = BalgramLocale.tr("Сон", "Sleep")
@@ -281,7 +299,7 @@ object BalgramAudioPlayerHelper {
                 sleepChip.background = PureDrawableFactory.createRoundedRipple(
                     PureThemePalette.withAlpha(if (isDark) Color.WHITE else Color.BLACK, if (isDark) 0x16 else 0x0C),
                     BalgramSettingsUi.selectorColor(),
-                    14f
+                    chipRadius
                 )
             }
         }

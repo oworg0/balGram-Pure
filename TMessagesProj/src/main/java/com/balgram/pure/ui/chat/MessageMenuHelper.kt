@@ -210,12 +210,6 @@ object MessageMenuHelper {
             options.add(ChatActivity.OPTION_BALGRAM_SAVE_STICKER_EMOJI)
             icons.add(R.drawable.msg_download)
         }
-
-        if (!BalgramConfig.isHideReactions() && !selectedObject.isSponsored && selectedObject.id > 0) {
-            items.add(BalgramLocale.tr("Настроить реакции", "Customize reactions"))
-            options.add(ChatActivity.OPTION_BALGRAM_CUSTOM_REACTIONS)
-            icons.add(R.drawable.msg_settings)
-        }
     }
 
     private fun removeOption(
@@ -289,25 +283,25 @@ object MessageMenuHelper {
         if (!BalgramConfig.isInitialized()) return
         val style = getMenuStyle()
         val isDark = BalgramSettingsUi.isDark()
+        val palette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette()
+        val baseSurface = palette?.surfaceElevated ?: if (isDark) 0xFF1E1E22.toInt() else 0xFFFFFFFF.toInt()
         when (style) {
             MessageMenuStyle.GLASS -> {
-                val baseSurface = if (isDark) 0xFF1D2220.toInt() else 0xFFFFFFFF.toInt()
-                val bgColor = PureThemePalette.withAlpha(baseSurface, if (isDark) 0xCC else 0xD8)
-                val strokeColor = PureThemePalette.withAlpha(
+                // High opacity (95%) prevents underlying keyboard/text bleed-through
+                val bgColor = PureThemePalette.withAlpha(baseSurface, 0xF2)
+                val strokeColor = palette?.divider ?: PureThemePalette.withAlpha(
                     if (isDark) Color.WHITE else Color.BLACK,
-                    if (isDark) 0x26 else 0x12
+                    if (isDark) 0x26 else 0x14
                 )
                 popupLayout.background = PureDrawableFactory.createStrokeRoundedRect(bgColor, strokeColor, 0.9f, 18f)
                 popupLayout.elevation = AndroidUtilities.dp(10f).toFloat()
             }
             MessageMenuStyle.CLASSIC -> {
-                val bgColor = if (isDark) 0xFF1E1E22.toInt() else 0xFFFFFFFF.toInt()
-                popupLayout.background = PureDrawableFactory.createRoundedRect(bgColor, 12f)
+                popupLayout.background = PureDrawableFactory.createRoundedRect(baseSurface, 12f)
                 popupLayout.elevation = AndroidUtilities.dp(8f).toFloat()
             }
             MessageMenuStyle.COMPACT -> {
-                val bgColor = if (isDark) 0xFF19191D.toInt() else 0xFFFFFFFF.toInt()
-                popupLayout.background = PureDrawableFactory.createRoundedRect(bgColor, 14f)
+                popupLayout.background = PureDrawableFactory.createRoundedRect(baseSurface, 14f)
                 popupLayout.elevation = AndroidUtilities.dp(8f).toFloat()
             }
         }
@@ -335,16 +329,15 @@ object MessageMenuHelper {
     ): LinearLayout {
         val style = getMenuStyle()
         val isDark = BalgramSettingsUi.isDark()
+        val palette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette()
+        val baseSurface = palette?.surfaceElevated ?: if (isDark) 0xFF1E1E22.toInt() else 0xFFFFFFFF.toInt()
         val surface = when (style) {
-            MessageMenuStyle.GLASS -> PureThemePalette.withAlpha(
-                if (isDark) 0xFF1D2220.toInt() else 0xFFFFFFFF.toInt(),
-                if (isDark) 0xCC else 0xD8
-            )
-            MessageMenuStyle.CLASSIC -> if (isDark) 0xFF1E1E22.toInt() else 0xFFFFFFFF.toInt()
-            MessageMenuStyle.COMPACT -> if (isDark) 0xFF19191D.toInt() else 0xFFFFFFFF.toInt()
+            MessageMenuStyle.GLASS -> PureThemePalette.withAlpha(baseSurface, 0xF2)
+            MessageMenuStyle.CLASSIC -> baseSurface
+            MessageMenuStyle.COMPACT -> baseSurface
         }
         val stroke = if (style == MessageMenuStyle.GLASS) {
-            PureThemePalette.withAlpha(if (isDark) Color.WHITE else Color.BLACK, if (isDark) 0x26 else 0x12)
+            palette?.divider ?: PureThemePalette.withAlpha(if (isDark) Color.WHITE else Color.BLACK, if (isDark) 0x26 else 0x14)
         } else {
             0
         }
@@ -459,10 +452,6 @@ object MessageMenuHelper {
                     selectedObject,
                     selectedObject.isAnimatedEmoji
                 )
-                true
-            }
-            ChatActivity.OPTION_BALGRAM_CUSTOM_REACTIONS -> {
-                chatActivity.presentFragment(com.balgram.pure.reactions.CustomReactionsSettingsActivity())
                 true
             }
             else -> false

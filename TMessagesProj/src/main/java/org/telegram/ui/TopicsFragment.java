@@ -598,6 +598,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         if (inPreviewMode) {
             actionBar.setBackgroundColor(Color.TRANSPARENT);
             actionBar.setInterceptTouches(false);
+        } else {
+            actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
         }
 
         actionBar.setBackButtonDrawable(new BackDrawable(false));
@@ -4087,11 +4089,17 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     @Override
     public void setPreviewOpenedProgress(float progress) {
+        if (inPreviewMode && actionBar != null) {
+            final int bg = getThemedColor(com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive() ? Theme.key_actionBarDefault : Theme.key_windowBackgroundWhite);
+            final int alpha = (int) (255 * Math.min(1f, Math.max(0f, progress * 2.2f)));
+            actionBar.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(bg, alpha));
+        }
         if (avatarContainer != null) {
+            final float iconsAlpha = Math.max(0f, Math.min(1f, (progress - 0.25f) / 0.75f));
             avatarContainer.setAlpha(progress);
-            other.setAlpha(progress);
+            other.setAlpha(iconsAlpha);
             if (searchItem != null) {
-                searchItem.setAlpha(progress);
+                searchItem.setAlpha(iconsAlpha);
             }
             actionBar.getBackButton().setAlpha(progress);
         }

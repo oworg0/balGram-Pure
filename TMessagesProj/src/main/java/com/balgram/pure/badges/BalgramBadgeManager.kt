@@ -12,6 +12,8 @@ import android.widget.TextView
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.data.gid.GidScamBaseManager
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.relay.BalgramRelayConfig
+import com.balgram.pure.relay.DevAdminAuth
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemePalette
@@ -20,6 +22,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.MessagesController
+import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
@@ -36,20 +40,19 @@ import java.net.URL
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.EnumMap
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
 /**
- * Modular registry and presentation helper for balGram Pure brand badges.
+ * Modular registry and presentation helper for balGram Pure brand badges (v1 + v2 schema).
  *
- * Resolution priority:
- * 1. Local hardcoded map [localBadges] (easy to edit for devs/official channels)
- * 2. Cached/fetched JSON registry [remoteBadges] loaded from filesDir
- *
- * Designed so a remote JSON endpoint can be plugged into [DEFAULT_REGISTRY_URL]
- * without changing any call sites in DialogCell, ChatAvatarContainer, or ProfileActivity.
+ * v1 format (backward-compatible):
+ *   { "hash_or_id": "gold" }
+ * v2 format:
+ *   { "hash_or_id": { "type": "gold", "particle": 4, "hof": true, "hof_name": "Alex", "since": "2025-01" } }
+ * or array form:
+ *   { "badges": [ { "id": 123, "type": "gold", "particle": 4, "hof": true, "hof_name": "Alex", "since": "2025-01" } ] }
  */
 object BalgramBadgeManager {
 
@@ -69,9 +72,22 @@ object BalgramBadgeManager {
     private const val BADGE_HASH_PREFIX = "balgram_pure_badge_v1:"
     private val HEX_HASH_REGEX = Regex("^[0-9a-f]{16,64}$")
 
+    private const val LEGACY_RAW_REGISTRY_URL = "https://raw.githubusercontent.com/oworg0/balgram-pure/badges/badges.json"
+    val DEFAULT_REGISTRY_URL: String = BalgramRelayConfig.buildUrl("/api/badges")
+
+    data class BadgeEntry(
+        val type: BadgeType,
+        val particle: Int = 0,
+        val hof: Boolean = false,
+        val hofName: String = "",
+        val since: String = "",
+        val numericId: Long = 0L,
+        val hash: String = ""
+    )
+
     data class ParsedRegistry(
-        val numeric: Map<Long, BadgeType>,
-        val hashed: Map<String, BadgeType>
+        val numeric: Map<Long, BadgeEntry>,
+        val hashed: Map<String, BadgeEntry>
     ) {
         val totalSize: Int get() = numeric.size + hashed.size
         val isEmpty: Boolean get() = numeric.isEmpty() && hashed.isEmpty()
@@ -81,15 +97,6 @@ object BalgramBadgeManager {
     fun interface Listener {
         fun onRegistryUpdated()
     }
-
-    /**
-     * Built-in badge registry JSON endpoint (can be overridden in BadgesSettingsActivity).
-     * Supports flat JSON with numeric IDs and/or anonymous lowercase hex SHA-256 keys (16-64 chars):
-     *   { "a1b2c3d4e5f60718": "supporter", "-100111222333": "official" }
-     * or array form:
-     *   { "badges": [ { "id": 123456789, "type": "gold" }, { "hash": "a1b2c3d4e5f60718", "type": "emerald" } ] }
-     */
-    const val DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/oworg0/balgram-pure/badges/badges.json"
 
     enum class BadgeType(
         val key: String,
@@ -152,30 +159,103 @@ object BalgramBadgeManager {
                 GOLD, DIAMOND, EMERALD -> BalgramLocale.tr("Значок за вклад в развитие проекта", "Badge for supporting the project")
             }
 
+        val isSupporterOrHigher: Boolean
+            get() = this != OFFICIAL
+
+        val isDonorOrDev: Boolean
+            get() = this == GOLD || this == DIAMOND || this == EMERALD || this == DEVELOPER
+
+        val maxParticleStyle: Int
+            get() = when {
+                isDonorOrDev -> BalgramBadgeDrawable.PARTICLE_AURORA
+                this == SUPPORTER -> BalgramBadgeDrawable.PARTICLE_PULSE
+                else -> BalgramBadgeDrawable.PARTICLE_NONE
+            }
+
         companion object {
             @JvmStatic
             fun fromKey(raw: String?): BadgeType? {
-                val normalized = raw?.trim()?.lowercase() ?: return null
+                val normalized = raw?.trim()?.lowercase(Locale.ROOT) ?: return null
                 return values().firstOrNull { it.key == normalized }
             }
         }
     }
 
-    /**
-     * Local static registry: map Telegram userId (>0) or channel/chat peer ID
-     * (-100xxxxxxxxxx, -chatId, or raw chatId) to a [BadgeType].
-     *
-     * Example:
-     *   123456789L to BadgeType.DEVELOPER,
-     *   -1009876543210L to BadgeType.OFFICIAL,
-     */
-    private val localBadges: Map<Long, BadgeType> = emptyMap()
+    @JvmStatic
+    fun particleTitle(style: Int): String = when (style.coerceIn(0, 6)) {
+        0 -> BalgramLocale.tr("Стандарт", "Standard")
+        1 -> BalgramLocale.tr("Искры", "Sparkles")
+        2 -> BalgramLocale.tr("Орбита", "Orbit")
+        3 -> BalgramLocale.tr("Пульс", "Pulse")
+        4 -> BalgramLocale.tr("Кристаллы", "Shards")
+        5 -> BalgramLocale.tr("Комета", "Comet")
+        6 -> BalgramLocale.tr("Аврора", "Aurora")
+        else -> BalgramLocale.tr("Стандарт", "Standard")
+    }
+
+    @JvmStatic
+    fun particleDescription(style: Int): String = when (style.coerceIn(0, 6)) {
+        0 -> BalgramLocale.tr("Чистый ореол без частиц", "Clean halo without particles")
+        1 -> BalgramLocale.tr("Мерцающие 4-лучевые звёздочки", "Twinkling 4-point stars")
+        2 -> BalgramLocale.tr("Две точки на плавной орбите", "Two glowing orbiting beads")
+        3 -> BalgramLocale.tr("Дышащая аура в цвете роли", "Breathing role-colored aura")
+        4 -> BalgramLocale.tr("Парящие переливающиеся грани", "Floating shimmering shards")
+        5 -> BalgramLocale.tr("Световой шлейф по контуру", "Luminous contour comet trail")
+        6 -> BalgramLocale.tr("Голографическое сияние и искры", "Holographic aurora & sparkles")
+        else -> ""
+    }
+
+    @JvmStatic
+    fun canUseParticle(type: BadgeType?, style: Int): Boolean {
+        val s = style.coerceIn(0, 6)
+        if (s == 0) return true
+        if (type == null) return false
+        return s <= type.maxParticleStyle
+    }
+
+    @JvmStatic
+    fun isDonorOrDev(userId: Long): Boolean = getBadgeForUser(userId)?.isDonorOrDev == true
+
+    @JvmStatic
+    fun isSupporterOrHigher(userId: Long): Boolean = getBadgeForUser(userId)?.isSupporterOrHigher == true
+
+    @JvmStatic
+    fun isCurrentUserDonorOrDev(): Boolean {
+        val uid = try {
+            UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
+        } catch (_: Throwable) {
+            0L
+        }
+        return isDonorOrDev(uid)
+    }
+
+    @JvmStatic
+    fun isCurrentUserSupporterOrHigher(): Boolean {
+        val uid = try {
+            UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
+        } catch (_: Throwable) {
+            0L
+        }
+        return isSupporterOrHigher(uid)
+    }
+
+    @JvmStatic
+    fun isCurrentUserDeveloper(): Boolean {
+        val uid = try {
+            UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
+        } catch (_: Throwable) {
+            0L
+        }
+        return getBadgeForUser(uid) == BadgeType.DEVELOPER
+    }
+
+    private val localBadges: Map<Long, BadgeEntry> = emptyMap()
 
     @Volatile
-    private var remoteBadges: Map<Long, BadgeType> = emptyMap()
+    private var remoteBadges: Map<Long, BadgeEntry> = emptyMap()
 
     @Volatile
-    private var remoteHashedBadges: Map<String, BadgeType> = emptyMap()
+    private var remoteHashedBadges: Map<String, BadgeEntry> = emptyMap()
 
     @Volatile
     private var appContext: Context? = null
@@ -189,11 +269,16 @@ object BalgramBadgeManager {
     @Volatile
     private var syncPercent: Int = 0
 
+    @Volatile
+    private var localDocUpdatedAtMs: Long = 0L
+
+    private val registryWriteLock = Any()
+
     private val startupRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val listeners = CopyOnWriteArraySet<Listener>()
 
-    private val dialogDrawableCache = EnumMap<BadgeType, Drawable>(BadgeType::class.java)
+    private val dialogDrawableCache = HashMap<Int, Drawable>()
 
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "balgram-badges").apply { isDaemon = true }
@@ -212,6 +297,15 @@ object BalgramBadgeManager {
     private fun notifyListeners() {
         AndroidUtilities.runOnUIThread {
             for (l in listeners) l.onRegistryUpdated()
+            try {
+                NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(
+                    NotificationCenter.updateInterfaces,
+                    MessagesController.UPDATE_MASK_NAME or
+                        MessagesController.UPDATE_MASK_CHAT_NAME or
+                        MessagesController.UPDATE_MASK_EMOJI_STATUS
+                )
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -271,8 +365,11 @@ object BalgramBadgeManager {
 
     @JvmStatic
     fun getEffectiveRegistryUrl(): String {
-        val custom = if (BalgramConfig.isInitialized()) BalgramConfig.getBadgesRegistryUrl() else ""
-        return custom.ifEmpty { DEFAULT_REGISTRY_URL }.trim()
+        val custom = if (BalgramConfig.isInitialized()) BalgramConfig.getBadgesRegistryUrl().trim() else ""
+        if (custom.isEmpty() || custom.equals(LEGACY_RAW_REGISTRY_URL, ignoreCase = true)) {
+            return DEFAULT_REGISTRY_URL
+        }
+        return custom
     }
 
     @JvmStatic
@@ -307,16 +404,20 @@ object BalgramBadgeManager {
         }
     }
 
-    internal fun getCachedDialogDrawable(type: BadgeType): Drawable {
+    @JvmOverloads
+    internal fun getCachedDialogDrawable(type: BadgeType, particleStyle: Int = 0): Drawable {
+        val clamped = particleStyle.coerceIn(0, 6)
+        val cacheKey = (type.ordinal shl 4) or clamped
         synchronized(dialogDrawableCache) {
-            val existing = dialogDrawableCache[type]
+            val existing = dialogDrawableCache[cacheKey]
             if (existing != null) return existing
             val created = BalgramBadgeDrawable.create(
                 type = type,
                 sizeDp = BalgramBadgeDrawable.DIALOG_SIZE_DP,
-                context = appContext ?: ApplicationLoader.applicationContext
+                context = appContext ?: ApplicationLoader.applicationContext,
+                particleStyle = clamped
             )
-            dialogDrawableCache[type] = created
+            dialogDrawableCache[cacheKey] = created
             return created
         }
     }
@@ -339,41 +440,294 @@ object BalgramBadgeManager {
         }
     }
 
-    private fun lookupId(id: Long): BadgeType? {
+    private fun lookupEntry(id: Long): BadgeEntry? {
         if (id == 0L) return null
         val direct = localBadges[id] ?: remoteBadges[id]
-        if (direct != null) return direct
+        if (direct != null) return applyLocalParticleIfSelf(id, direct)
         val hashedMap = remoteHashedBadges
         if (hashedMap.isEmpty()) return null
         val fullHash = hashBadgeId(id)
         if (fullHash.length < 16) return null
-        return hashedMap[fullHash] ?: hashedMap[fullHash.substring(0, 16)]
+        val found = hashedMap[fullHash] ?: hashedMap[fullHash.substring(0, 16)] ?: return null
+        return applyLocalParticleIfSelf(id, found)
     }
 
-    @JvmStatic
-    fun getBadgeForUser(userId: Long): BadgeType? {
-        if (userId <= 0L) return null
-        return lookupId(userId)
-    }
-
-    @JvmStatic
-    fun getBadgeForChat(chatId: Long): BadgeType? {
-        if (chatId == 0L) return null
-        val absId = if (chatId < 0L) -chatId else chatId
-        return lookupId(-1000000000000L - absId)
-            ?: lookupId(-absId)
-            ?: lookupId(absId)
-    }
-
-    @JvmStatic
-    fun getBadgeForDialog(user: TLRPC.User?, chat: TLRPC.Chat?): BadgeType? {
-        if (user != null) {
-            return getBadgeForUser(user.id)
+    private fun applyLocalParticleIfSelf(id: Long, entry: BadgeEntry): BadgeEntry {
+        if (!BalgramConfig.isInitialized()) return entry
+        val selfId = try {
+            UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
+        } catch (_: Throwable) {
+            0L
         }
-        if (chat != null) {
-            return getBadgeForChat(chat.id)
+        if (id != selfId || selfId <= 0L) return entry
+        val override = BalgramConfig.getBadgeParticleLocalOverride()
+        return if (override in 0..6 && canUseParticle(entry.type, override)) {
+            entry.copy(particle = override)
+        } else {
+            entry
+        }
+    }
+
+    @JvmStatic
+    fun getBadgeEntryForHash(rawHash: String?): BadgeEntry? {
+        val h = rawHash?.trim()?.lowercase(Locale.ROOT) ?: return null
+        if (h.length < 16) return null
+        val hashedMap = remoteHashedBadges
+        val direct = hashedMap[h] ?: hashedMap[h.substring(0, 16)]
+        if (direct != null) return direct
+        if (h.length == 16) {
+            return hashedMap.entries.firstOrNull { it.key.startsWith(h) }?.value
         }
         return null
+    }
+
+    private fun hashesMatch(a: String, b: String): Boolean {
+        val ha = a.trim().lowercase(Locale.ROOT)
+        val hb = b.trim().lowercase(Locale.ROOT)
+        if (ha.isEmpty() || hb.isEmpty()) return false
+        if (ha == hb) return true
+        if (ha.length == 16 && hb.length == 64 && hb.startsWith(ha)) return true
+        if (hb.length == 16 && ha.length == 64 && ha.startsWith(hb)) return true
+        return false
+    }
+
+    private fun clearSelfParticleOverrideIfNeeded(targetId: Long, targetHash: String, forceClear: Boolean = false) {
+        if (!BalgramConfig.isInitialized()) return
+        val selfId = try {
+            UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
+        } catch (_: Throwable) {
+            0L
+        }
+        if (forceClear) {
+            BalgramConfig.setBadgeParticleLocalOverride(-1)
+            return
+        }
+        if (selfId <= 0L) return
+        val selfHash = hashBadgeId(selfId)
+        val matchesSelf = (targetId > 0L && targetId == selfId) ||
+            (targetHash.isNotEmpty() && hashesMatch(targetHash, selfHash))
+        if (matchesSelf) {
+            BalgramConfig.setBadgeParticleLocalOverride(-1)
+        }
+    }
+
+    private fun persistCanonicalDoc(
+        numeric: Map<Long, BadgeEntry>,
+        hashed: Map<String, BadgeEntry>,
+        updatedAtMs: Long
+    ) {
+        synchronized(registryWriteLock) {
+            remoteBadges = HashMap(numeric)
+            remoteHashedBadges = HashMap(hashed)
+            localDocUpdatedAtMs = maxOf(localDocUpdatedAtMs, updatedAtMs)
+            syncPercent = if (numeric.isNotEmpty() || hashed.isNotEmpty()) 100 else 0
+            try {
+                val badgesArr = JSONArray()
+                val seenHashes = HashSet<String>()
+                for (e in hashed.values) {
+                    val key = e.hash.lowercase(Locale.ROOT)
+                    if (key.isNotEmpty()) seenHashes.add(key)
+                    badgesArr.put(entryToJsonObject(e))
+                }
+                for ((id, e) in numeric) {
+                    val key = e.hash.lowercase(Locale.ROOT)
+                    if (key.isNotEmpty() && seenHashes.contains(key)) continue
+                    val obj = entryToJsonObject(e)
+                    if (id != 0L && !obj.has("id")) obj.put("id", id)
+                    badgesArr.put(obj)
+                }
+                val root = JSONObject().apply {
+                    put("version", 2)
+                    put("updated_at", updatedAtMs)
+                    put("badges", badgesArr)
+                }
+                cacheFile?.writeText(root.toString(2) + "\n", Charsets.UTF_8)
+            } catch (_: Throwable) {
+            }
+            if (BalgramConfig.isInitialized()) {
+                BalgramConfig.setBadgesLastUpdated(updatedAtMs)
+                BalgramConfig.setBadgesLastStatus("${STATUS_UPDATED_PREFIX}ok")
+            }
+        }
+        notifyListeners()
+    }
+
+    private fun entryToJsonObject(e: BadgeEntry): JSONObject {
+        return JSONObject().apply {
+            if (e.hash.isNotBlank()) put("hash", e.hash.lowercase(Locale.ROOT))
+            else if (e.numericId != 0L) put("id", e.numericId)
+            put("type", e.type.key)
+            if (e.particle > 0) put("particle", e.particle)
+            if (e.hof) put("hof", true)
+            if (e.hofName.isNotBlank()) put("hof_name", e.hofName)
+            if (e.since.isNotBlank()) put("since", e.since)
+        }
+    }
+
+    private fun extractDocUpdatedAt(raw: String): Long {
+        return try {
+            val trimmed = raw.removePrefix("\uFEFF").trim()
+            if (!trimmed.startsWith("{")) return 0L
+            JSONObject(trimmed).optLong("updated_at", 0L)
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    /**
+     * Immediately applies the authoritative `badges` array returned by relay admin endpoints
+     * to memory and disk so UI updates instantly without waiting for raw.githubusercontent.com CDN.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun applyServerBadgesResponse(
+        json: JSONObject?,
+        targetId: Long = 0L,
+        fallbackHash: String = ""
+    ): Boolean {
+        if (json == null || !json.has("badges")) return false
+        val arr = json.optJSONArray("badges") ?: return false
+        val numericOut = HashMap<Long, BadgeEntry>()
+        val hashedOut = HashMap<String, BadgeEntry>()
+        parseJsonArray(arr, numericOut, hashedOut)
+        val serverUpdatedAt = json.optLong("updated_at", 0L)
+        val effectiveUpdatedAt = maxOf(serverUpdatedAt, System.currentTimeMillis())
+        clearSelfParticleOverrideIfNeeded(targetId, fallbackHash, forceClear = false)
+        persistCanonicalDoc(numericOut, hashedOut, effectiveUpdatedAt)
+        return true
+    }
+
+    @JvmStatic
+    fun applyLocalBadgeMutation(targetId: Long, rawHash: String, entry: BadgeEntry?) {
+        val hashNorm = rawHash.trim().lowercase(Locale.ROOT).ifEmpty {
+            if (targetId != 0L) hashBadgeId(targetId).take(16) else ""
+        }
+        val nextNumeric = HashMap(remoteBadges)
+        val nextHashed = HashMap(remoteHashedBadges)
+        if (targetId != 0L) {
+            nextNumeric.remove(targetId)
+        }
+        if (hashNorm.isNotEmpty()) {
+            val toRemove = nextHashed.keys.filter { hashesMatch(it, hashNorm) }
+            for (k in toRemove) nextHashed.remove(k)
+        }
+        if (entry != null) {
+            val resolvedHash = entry.hash.trim().lowercase(Locale.ROOT).ifEmpty { hashNorm }
+            if (resolvedHash.isNotEmpty() && HEX_HASH_REGEX.matches(resolvedHash)) {
+                nextHashed[resolvedHash] = entry.copy(hash = resolvedHash, numericId = 0L)
+            } else if (targetId != 0L) {
+                nextNumeric[targetId] = entry.copy(numericId = targetId)
+            }
+        }
+        clearSelfParticleOverrideIfNeeded(targetId, hashNorm)
+        persistCanonicalDoc(nextNumeric, nextHashed, System.currentTimeMillis())
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun applyLocalClearAll(keepDevelopers: Boolean = true) {
+        val nextNumeric = if (keepDevelopers) {
+            remoteBadges.filterValues { it.type == BadgeType.DEVELOPER }
+        } else {
+            emptyMap()
+        }
+        val nextHashed = if (keepDevelopers) {
+            remoteHashedBadges.filterValues { it.type == BadgeType.DEVELOPER }
+        } else {
+            emptyMap()
+        }
+        clearSelfParticleOverrideIfNeeded(0L, "", forceClear = !keepDevelopers)
+        persistCanonicalDoc(nextNumeric, nextHashed, System.currentTimeMillis())
+    }
+
+    @JvmStatic
+    fun getBadgeEntryForUser(userId: Long): BadgeEntry? {
+        if (userId <= 0L) return null
+        return lookupEntry(userId)
+    }
+
+    @JvmStatic
+    fun getBadgeEntryForChat(chatId: Long): BadgeEntry? {
+        if (chatId == 0L) return null
+        val absId = if (chatId < 0L) -chatId else chatId
+        return lookupEntry(-1000000000000L - absId)
+            ?: lookupEntry(-absId)
+            ?: lookupEntry(absId)
+    }
+
+    @JvmStatic
+    fun getBadgeEntryForDialog(user: TLRPC.User?, chat: TLRPC.Chat?): BadgeEntry? {
+        if (user != null) return getBadgeEntryForUser(user.id)
+        if (chat != null) return getBadgeEntryForChat(chat.id)
+        return null
+    }
+
+    @JvmStatic
+    fun getBadgeForUser(userId: Long): BadgeType? = getBadgeEntryForUser(userId)?.type
+
+    @JvmStatic
+    fun getBadgeForChat(chatId: Long): BadgeType? = getBadgeEntryForChat(chatId)?.type
+
+    @JvmStatic
+    fun getBadgeForDialog(user: TLRPC.User?, chat: TLRPC.Chat?): BadgeType? =
+        getBadgeEntryForDialog(user, chat)?.type
+
+    @JvmStatic
+    fun getParticleForUser(userId: Long): Int {
+        val entry = getBadgeEntryForUser(userId) ?: return 0
+        return if (canUseParticle(entry.type, entry.particle)) entry.particle else 0
+    }
+
+    @JvmStatic
+    fun getParticleForDialog(user: TLRPC.User?, chat: TLRPC.Chat?): Int {
+        val entry = getBadgeEntryForDialog(user, chat) ?: return 0
+        return if (canUseParticle(entry.type, entry.particle)) entry.particle else 0
+    }
+
+    @JvmStatic
+    fun setOptimisticLocalParticle(style: Int) {
+        if (BalgramConfig.isInitialized()) {
+            BalgramConfig.setBadgeParticleLocalOverride(style.coerceIn(0, 6))
+        }
+        notifyListeners()
+    }
+
+    /**
+     * Returns all entries flagged with `hof = true` sorted by role priority:
+     * DEVELOPER -> GOLD -> DIAMOND -> EMERALD -> SUPPORTER -> OFFICIAL.
+     */
+    @JvmStatic
+    fun getHallOfFameEntries(): List<BadgeEntry> {
+        val all = ArrayList<BadgeEntry>()
+        val seenKeys = HashSet<String>()
+        for (e in localBadges.values) {
+            if (e.hof) {
+                val key = if (e.numericId != 0L) "id:${e.numericId}" else "h:${e.hash}"
+                if (seenKeys.add(key)) all.add(e)
+            }
+        }
+        for (e in remoteBadges.values) {
+            if (e.hof) {
+                val key = if (e.numericId != 0L) "id:${e.numericId}" else "h:${e.hash}"
+                if (seenKeys.add(key)) all.add(e)
+            }
+        }
+        for (e in remoteHashedBadges.values) {
+            if (e.hof) {
+                val key = "h:${e.hash}"
+                if (seenKeys.add(key)) all.add(e)
+            }
+        }
+        return all.sortedWith(compareBy<BadgeEntry> {
+            when (it.type) {
+                BadgeType.DEVELOPER -> 0
+                BadgeType.GOLD -> 1
+                BadgeType.DIAMOND -> 2
+                BadgeType.EMERALD -> 3
+                BadgeType.SUPPORTER -> 4
+                BadgeType.OFFICIAL -> 5
+            }
+        }.thenBy { it.since }.thenBy { it.hofName.lowercase(Locale.ROOT) })
     }
 
     private fun loadCachedRegistryAsync() {
@@ -383,13 +737,13 @@ object BalgramBadgeManager {
                 try {
                     val json = file.readText(Charsets.UTF_8)
                     val parsed = parseRegistryEntries(json)
+                    val docTs = extractDocUpdatedAt(json)
+                    if (docTs > 0L) localDocUpdatedAtMs = maxOf(localDocUpdatedAtMs, docTs)
+                    remoteBadges = parsed.numeric
+                    remoteHashedBadges = parsed.hashed
+                    syncPercent = if (parsed.isNotEmpty) 100 else 0
                     if (parsed.isNotEmpty) {
-                        remoteBadges = parsed.numeric
-                        remoteHashedBadges = parsed.hashed
-                        syncPercent = 100
                         notifyListeners()
-                    } else {
-                        syncPercent = 0
                     }
                 } catch (_: Throwable) {
                 }
@@ -398,10 +752,6 @@ object BalgramBadgeManager {
         }
     }
 
-    /**
-     * Schedules a silent delayed badge registry check on startup/resume so the first frame
-     * stays instant and repeated app switches respect cooldowns.
-     */
     @JvmStatic
     fun scheduleAutoRefreshOnLaunch() {
         if (!startupRefreshPending.compareAndSet(false, true)) return
@@ -426,10 +776,86 @@ object BalgramBadgeManager {
         refreshRemoteRegistryAsync(url, null)
     }
 
-    /**
-     * Fetches and caches the JSON badge registry (`userId/channelId -> badgeType`) in background.
-     * Falls back cleanly to cached remote entries and [localBadges] if offline or unreachable.
-     */
+    private fun fetchRegistryText(
+        rawUrl: String,
+        adminToken: String,
+        deviceId: String
+    ): Pair<Int, String> {
+        var conn: HttpURLConnection? = null
+        return try {
+            val isRawGithub = rawUrl.contains("raw.githubusercontent.com", ignoreCase = true)
+            val isRelayBadges = rawUrl.startsWith(BalgramRelayConfig.RELAY_BASE_URL, ignoreCase = true) &&
+                rawUrl.contains("/api/badges", ignoreCase = true)
+            val effectiveUrl = when {
+                isRawGithub -> {
+                    val sep = if (rawUrl.contains('?')) '&' else '?'
+                    "$rawUrl${sep}t=${System.currentTimeMillis()}"
+                }
+                isRelayBadges && adminToken.isNotEmpty() && !rawUrl.contains("refresh=1") -> {
+                    val sep = if (rawUrl.contains('?')) '&' else '?'
+                    "$rawUrl${sep}refresh=1"
+                }
+                else -> rawUrl
+            }
+            conn = (URL(effectiveUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                requestMethod = "GET"
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("User-Agent", "balGramPure/Badges")
+                if (isRelayBadges && adminToken.isNotEmpty()) {
+                    setRequestProperty("Authorization", "Bearer $adminToken")
+                    if (deviceId.isNotEmpty()) {
+                        setRequestProperty("X-Device-Id", deviceId)
+                    }
+                }
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                return code to ""
+            }
+            val contentLength = conn.contentLength
+            syncPercent = 25
+            notifyListeners()
+            val bytesOut = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            var totalRead = 0
+            var lastNotifiedPct = 25
+            var tooLarge = false
+            conn.inputStream.use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    totalRead += read
+                    if (totalRead > MAX_REGISTRY_BYTES) {
+                        tooLarge = true
+                        break
+                    }
+                    bytesOut.write(buffer, 0, read)
+                    val pct = if (contentLength > 0) {
+                        (25 + (totalRead * 65L / contentLength)).toInt().coerceIn(25, 90)
+                    } else {
+                        (lastNotifiedPct + 10).coerceAtMost(85)
+                    }
+                    if (pct - lastNotifiedPct >= 10) {
+                        lastNotifiedPct = pct
+                        syncPercent = pct
+                        notifyListeners()
+                    }
+                }
+            }
+            if (tooLarge) {
+                return -2 to ""
+            }
+            code to String(bytesOut.toByteArray(), Charsets.UTF_8)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     @JvmStatic
     @JvmOverloads
     fun refreshRemoteRegistryAsync(urlOverride: String? = null, onComplete: ((Int) -> Unit)? = null) {
@@ -452,55 +878,39 @@ object BalgramBadgeManager {
             BalgramConfig.setBadgesLastCheck(System.currentTimeMillis())
         }
         notifyListeners()
+        val ctx = appContext
+        val adminToken = if (ctx != null && DevAdminAuth.isDeviceAuthorized(ctx)) DevAdminAuth.getToken(ctx) else ""
+        val deviceId = if (ctx != null) DevAdminAuth.getDeviceId(ctx) else ""
         executor.execute {
-            var conn: HttpURLConnection? = null
             var statusMessage: String
             try {
-                conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10_000
-                    readTimeout = 15_000
-                    requestMethod = "GET"
-                    setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "balGramPure/Badges")
-                }
-                val code = conn.responseCode
-                if (code in 200..299) {
-                    val contentLength = conn.contentLength
-                    syncPercent = 25
-                    notifyListeners()
-                    val bytesOut = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(4096)
-                    var totalRead = 0
-                    var lastNotifiedPct = 25
-                    var tooLarge = false
-                    conn.inputStream.use { input ->
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            totalRead += read
-                            if (totalRead > MAX_REGISTRY_BYTES) {
-                                tooLarge = true
-                                break
-                            }
-                            bytesOut.write(buffer, 0, read)
-                            val pct = if (contentLength > 0) {
-                                (25 + (totalRead * 65L / contentLength)).toInt().coerceIn(25, 90)
-                            } else {
-                                (lastNotifiedPct + 10).coerceAtMost(85)
-                            }
-                            if (pct - lastNotifiedPct >= 10) {
-                                lastNotifiedPct = pct
-                                syncPercent = pct
-                                notifyListeners()
-                            }
+                var (code, json) = fetchRegistryText(url, adminToken, deviceId)
+                // If primary relay URL fails and no custom override was given, fall back to cache-busted raw GitHub
+                if (code !in 200..299 && code != -2 && urlOverride == null && url.equals(DEFAULT_REGISTRY_URL, ignoreCase = true)) {
+                    try {
+                        val fb = fetchRegistryText(LEGACY_RAW_REGISTRY_URL, "", "")
+                        if (fb.first in 200..299 || fb.first == -2) {
+                            code = fb.first
+                            json = fb.second
                         }
+                    } catch (_: Throwable) {
                     }
-                    if (!tooLarge) {
-                        val json = String(bytesOut.toByteArray(), Charsets.UTF_8)
+                }
+                if (code in 200..299) {
+                    val fetchedUpdatedAt = extractDocUpdatedAt(json)
+                    val isStaleCdnCopy = synchronized(registryWriteLock) {
+                        localDocUpdatedAtMs > 0L && fetchedUpdatedAt > 0L && fetchedUpdatedAt < localDocUpdatedAtMs
+                    }
+                    if (!isStaleCdnCopy) {
                         val parsed = parseRegistryEntries(json)
-                        remoteBadges = parsed.numeric
-                        remoteHashedBadges = parsed.hashed
-                        cacheFile?.writeText(json, Charsets.UTF_8)
+                        synchronized(registryWriteLock) {
+                            remoteBadges = parsed.numeric
+                            remoteHashedBadges = parsed.hashed
+                            if (fetchedUpdatedAt > 0L) {
+                                localDocUpdatedAtMs = maxOf(localDocUpdatedAtMs, fetchedUpdatedAt)
+                            }
+                            cacheFile?.writeText(json, Charsets.UTF_8)
+                        }
                         if (BalgramConfig.isInitialized()) {
                             BalgramConfig.setBadgesLastUpdated(System.currentTimeMillis())
                         }
@@ -513,8 +923,11 @@ object BalgramBadgeManager {
                         }
                     } else {
                         syncPercent = if (hasLoadedRegistry()) 100 else 0
-                        statusMessage = STATUS_TOO_LARGE
+                        statusMessage = "${STATUS_UPDATED_PREFIX}ok"
                     }
+                } else if (code == -2) {
+                    syncPercent = if (hasLoadedRegistry()) 100 else 0
+                    statusMessage = STATUS_TOO_LARGE
                 } else {
                     syncPercent = if (hasLoadedRegistry()) 100 else 0
                     statusMessage = "$STATUS_HTTP_PREFIX$code"
@@ -528,7 +941,6 @@ object BalgramBadgeManager {
                     STATUS_OFFLINE
                 }
             } finally {
-                conn?.disconnect()
                 isRefreshingFlag = false
             }
             if (BalgramConfig.isInitialized()) {
@@ -541,13 +953,14 @@ object BalgramBadgeManager {
     }
 
     @JvmStatic
-    fun parseRegistryJson(raw: String): Map<Long, BadgeType> = parseRegistryEntries(raw).numeric
+    fun parseRegistryJson(raw: String): Map<Long, BadgeType> =
+        parseRegistryEntries(raw).numeric.mapValues { it.value.type }
 
     fun parseRegistryEntries(raw: String): ParsedRegistry {
         val trimmed = raw.removePrefix("\uFEFF").trim()
         if (trimmed.isEmpty()) return ParsedRegistry(emptyMap(), emptyMap())
-        val numericOut = HashMap<Long, BadgeType>()
-        val hashedOut = HashMap<String, BadgeType>()
+        val numericOut = HashMap<Long, BadgeEntry>()
+        val hashedOut = HashMap<String, BadgeEntry>()
         try {
             when (val root = JSONTokener(trimmed).nextValue()) {
                 is JSONArray -> parseJsonArray(root, numericOut, hashedOut)
@@ -560,14 +973,17 @@ object BalgramBadgeManager {
                         while (keys.hasNext()) {
                             val k = keys.next()
                             val norm = k.trim()
-                            val type = BadgeType.fromKey(root.optString(k)) ?: continue
+                            // Skip metadata keys in v2 root objects (e.g. "version": 2, "updated_at": ...)
+                            if (norm == "version" || norm == "schema" || norm == "updated_at") continue
+                            val value = root.opt(k)
+                            val entry = parseValueToEntry(value, norm) ?: continue
                             val id = norm.toLongOrNull()
                             if (id != null && id != 0L) {
-                                numericOut[id] = type
+                                numericOut[id] = entry.copy(numericId = id)
                             } else {
                                 val lower = norm.lowercase(Locale.ROOT)
                                 if (HEX_HASH_REGEX.matches(lower)) {
-                                    hashedOut[lower] = type
+                                    hashedOut[lower] = entry.copy(hash = lower)
                                 }
                             }
                         }
@@ -580,31 +996,53 @@ object BalgramBadgeManager {
         return ParsedRegistry(numericOut, hashedOut)
     }
 
+    private fun parseValueToEntry(value: Any?, keyLabel: String): BadgeEntry? {
+        return when (value) {
+            is String -> {
+                val type = BadgeType.fromKey(value) ?: return null
+                BadgeEntry(type = type, particle = 0)
+            }
+            is JSONObject -> {
+                val type = BadgeType.fromKey(value.optString("type", value.optString("badge"))) ?: return null
+                val rawParticle = value.optInt("particle", 0).coerceIn(0, 6)
+                val safeParticle = if (canUseParticle(type, rawParticle)) rawParticle else 0
+                BadgeEntry(
+                    type = type,
+                    particle = safeParticle,
+                    hof = value.optBoolean("hof", false),
+                    hofName = value.optString("hof_name", "").trim(),
+                    since = value.optString("since", "").trim(),
+                    numericId = value.optLong("id", value.optLong("user_id", 0L)),
+                    hash = value.optString("hash", keyLabel).trim().lowercase(Locale.ROOT)
+                )
+            }
+            else -> null
+        }
+    }
+
     private fun parseJsonArray(
         arr: JSONArray,
-        numericOut: MutableMap<Long, BadgeType>,
-        hashedOut: MutableMap<String, BadgeType>
+        numericOut: MutableMap<Long, BadgeEntry>,
+        hashedOut: MutableMap<String, BadgeEntry>
     ) {
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val type = BadgeType.fromKey(obj.optString("type", obj.optString("badge"))) ?: continue
+            val entry = parseValueToEntry(obj, "") ?: continue
             val id = obj.optLong("id", obj.optLong("user_id", obj.optLong("peer_id", 0L)))
             if (id != 0L) {
-                numericOut[id] = type
+                numericOut[id] = entry.copy(numericId = id)
                 continue
             }
             val rawHash = obj.optString("hash", obj.optString("id")).trim().lowercase(Locale.ROOT)
             if (HEX_HASH_REGEX.matches(rawHash)) {
-                hashedOut[rawHash] = type
+                hashedOut[rawHash] = entry.copy(hash = rawHash)
             }
         }
     }
 
-    /**
-     * Shows a minimal themed bottom sheet describing the balGram Pure badge.
-     */
     @JvmStatic
-    fun showBadgeInfoSheet(fragment: BaseFragment?, type: BadgeType, ownerName: String?) {
+    @JvmOverloads
+    fun showBadgeInfoSheet(fragment: BaseFragment?, type: BadgeType, ownerName: String?, particleStyle: Int = 0) {
         val context = fragment?.parentActivity ?: return
         val accent = type.colorArgb
         val cardBg = BalgramSettingsUi.cardBackgroundColor()
@@ -624,15 +1062,24 @@ object BalgramBadgeManager {
         }
 
         val iconCircle = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
             background = PureDrawableFactory.createCircle(
                 PureThemePalette.withAlpha(accent, if (BalgramSettingsUi.isDark()) 0x1E else 0x12)
             )
             addView(ImageView(context).apply {
-                setImageDrawable(BalgramBadgeDrawable.create(type, sizeDp = 42f, context = context))
+                setImageDrawable(
+                    BalgramBadgeDrawable.create(
+                        type,
+                        sizeDp = 42f,
+                        context = context,
+                        particleStyle = if (canUseParticle(type, particleStyle)) particleStyle else 0
+                    )
+                )
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }, FrameLayout.LayoutParams(AndroidUtilities.dp(48f), AndroidUtilities.dp(48f), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(AndroidUtilities.dp(56f), AndroidUtilities.dp(56f), Gravity.CENTER))
         }
-        root.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(64f), AndroidUtilities.dp(64f)))
+        root.addView(iconCircle, LinearLayout.LayoutParams(AndroidUtilities.dp(72f), AndroidUtilities.dp(72f)))
 
         root.addView(TextView(context).apply {
             text = type.title
@@ -668,6 +1115,21 @@ object BalgramBadgeManager {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = AndroidUtilities.dp(8f) })
 
+        if (particleStyle > 0 && canUseParticle(type, particleStyle)) {
+            root.addView(
+                BalgramSettingsUi.createTag(
+                    context = context,
+                    text = BalgramLocale.trFmt("Частицы: %s", "Particles: %s", particleTitle(particleStyle)),
+                    bgColor = PureThemePalette.withAlpha(accent, if (BalgramSettingsUi.isDark()) 0x24 else 0x14),
+                    textColor = accent
+                ),
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = AndroidUtilities.dp(10f) }
+            )
+        }
+
         if (type.isDonation) {
             root.addView(
                 BalgramSettingsUi.createTag(
@@ -679,7 +1141,7 @@ object BalgramBadgeManager {
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = AndroidUtilities.dp(12f) }
+                ).apply { topMargin = AndroidUtilities.dp(8f) }
             )
         }
 
@@ -705,11 +1167,6 @@ object BalgramBadgeManager {
         fragment.showDialog(sheet)
     }
 
-    /**
-     * Attaches a balGram Pure brand badge in ChatAvatarContainer rightDrawable2
-     * so Telegram Premium star / custom emoji status stays intact in rightDrawable.
-     * Respects GiD scam warnings as higher priority.
-     */
     @JvmStatic
     fun applyChatHeaderBadge(
         fragment: BaseFragment?,
@@ -734,7 +1191,7 @@ object BalgramBadgeManager {
             return false
         }
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: run {
+        val entry = getBadgeEntryForDialog(user, chat) ?: run {
             if (titleView.rightDrawable2 is BalgramBadgeDrawable) {
                 titleView.setRightDrawable2(null)
                 titleView.setRightDrawable2OnClick(null)
@@ -747,32 +1204,37 @@ object BalgramBadgeManager {
             else -> null
         }
         titleView.setDrawablePadding(AndroidUtilities.dp(3.5f))
-        titleView.setRightDrawable2(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP))
+        val existingBadge = titleView.rightDrawable2 as? BalgramBadgeDrawable
+        if (existingBadge == null || existingBadge.type != entry.type || existingBadge.particleStyle != entry.particle) {
+            titleView.setRightDrawable2(
+                BalgramBadgeDrawable.create(
+                    entry.type,
+                    sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP,
+                    particleStyle = entry.particle
+                )
+            )
+        }
         titleView.setRightDrawableOutside(true)
         titleView.setRightDrawable2OnClick {
-            showBadgeInfoSheet(fragment, badge, ownerName)
+            showBadgeInfoSheet(fragment, entry.type, ownerName, entry.particle)
         }
         return true
     }
 
-    /**
-     * Creates a balGram Pure brand badge drawable for ProfileSearchCell's dedicated extra slot
-     * so Premium star / emoji status stays intact in statusDrawable.
-     */
     @JvmStatic
     fun createSearchCellExtraBadge(
         user: TLRPC.User?,
         chat: TLRPC.Chat?
     ): Drawable? {
         if (user != null && (UserObject.isUserSelf(user) || GidScamBaseManager.isScammer(user.id))) return null
-        val badge = getBadgeForDialog(user, chat) ?: return null
-        return BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP)
+        val entry = getBadgeEntryForDialog(user, chat) ?: return null
+        return BalgramBadgeDrawable.create(
+            entry.type,
+            sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP,
+            particleStyle = entry.particle
+        )
     }
 
-    /**
-     * Attaches a balGram Pure brand badge inside ProfileSearchCell's SwapAnimatedEmojiDrawable.
-     * Respects GiD scam warnings as higher priority.
-     */
     @JvmStatic
     fun applySearchCellBadge(
         statusDrawable: AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable?,
@@ -782,17 +1244,19 @@ object BalgramBadgeManager {
     ): Boolean {
         if (statusDrawable == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: return false
-        statusDrawable.set(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP), animated)
+        val entry = getBadgeEntryForDialog(user, chat) ?: return false
+        statusDrawable.set(
+            BalgramBadgeDrawable.create(
+                entry.type,
+                sizeDp = BalgramBadgeDrawable.DEFAULT_SIZE_DP,
+                particleStyle = entry.particle
+            ),
+            animated
+        )
         statusDrawable.setColor(null)
         return true
     }
 
-    /**
-     * Attaches a balGram Pure brand badge inside UserCell's nameTextView rightDrawable2
-     * so Premium star / emoji status stays intact in rightDrawable.
-     * Respects GiD scam warnings as higher priority.
-     */
     @JvmStatic
     fun applyUserCellBadge(
         nameTextView: SimpleTextView?,
@@ -801,23 +1265,24 @@ object BalgramBadgeManager {
     ): Boolean {
         if (nameTextView == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: run {
+        val entry = getBadgeEntryForDialog(user, chat) ?: run {
             if (nameTextView.rightDrawable2 is BalgramBadgeDrawable) {
                 nameTextView.setRightDrawable2(null)
             }
             return false
         }
         nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
-        nameTextView.setRightDrawable2(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.DIALOG_SIZE_DP))
+        nameTextView.setRightDrawable2(
+            BalgramBadgeDrawable.create(
+                entry.type,
+                sizeDp = BalgramBadgeDrawable.DIALOG_SIZE_DP,
+                particleStyle = entry.particle
+            )
+        )
         nameTextView.setRightDrawableOutside(true)
         return true
     }
 
-    /**
-     * Attaches a balGram Pure brand badge in ProfileActivity header rightDrawable2
-     * so Premium star / custom emoji status stays intact in rightDrawable with its native click.
-     * Respects GiD scam warnings as higher priority.
-     */
     @JvmStatic
     fun applyProfileHeaderBadge(
         fragment: BaseFragment?,
@@ -827,7 +1292,7 @@ object BalgramBadgeManager {
     ): Boolean {
         if (nameTextView == null) return false
         if (user != null && GidScamBaseManager.isScammer(user.id)) return false
-        val badge = getBadgeForDialog(user, chat) ?: run {
+        val entry = getBadgeEntryForDialog(user, chat) ?: run {
             if (nameTextView.rightDrawable2 is BalgramBadgeDrawable) {
                 nameTextView.setRightDrawable2(null)
                 nameTextView.setRightDrawable2OnClick(null)
@@ -840,10 +1305,16 @@ object BalgramBadgeManager {
             else -> null
         }
         nameTextView.setDrawablePadding(AndroidUtilities.dp(3.5f))
-        nameTextView.setRightDrawable2(BalgramBadgeDrawable.create(badge, sizeDp = BalgramBadgeDrawable.PROFILE_SIZE_DP))
+        nameTextView.setRightDrawable2(
+            BalgramBadgeDrawable.create(
+                entry.type,
+                sizeDp = BalgramBadgeDrawable.PROFILE_SIZE_DP,
+                particleStyle = entry.particle
+            )
+        )
         nameTextView.setRightDrawableOutside(true)
         nameTextView.setRightDrawable2OnClick {
-            showBadgeInfoSheet(fragment, badge, ownerName)
+            showBadgeInfoSheet(fragment, entry.type, ownerName, entry.particle)
         }
         return true
     }

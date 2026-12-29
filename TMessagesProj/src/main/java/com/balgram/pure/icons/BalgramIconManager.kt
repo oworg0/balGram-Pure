@@ -10,7 +10,7 @@ import org.telegram.messenger.R
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Central manager for all 13 balGram Pure launcher icons (1 default emerald + 12 themed).
+ * Central manager for all 16 balGram Pure launcher icons — all available to every user with no locks.
  * Uses <activity-alias> entries in AndroidManifest.xml with PackageManager.DONT_KILL_APP.
  * Keeping DefaultIcon pointing to balGram (emerald) guarantees seamless APK updates.
  */
@@ -45,7 +45,8 @@ object BalgramIconManager {
         val aliasClassName: String,
         val title: String,
         val previewRes: Int,
-        val isDefault: Boolean = false
+        val isDefault: Boolean = false,
+        val isSupporterOnly: Boolean = false
     ) {
         BALGRAM(
             id = "balgram_pure",
@@ -125,6 +126,24 @@ object BalgramIconManager {
             aliasClassName = "org.telegram.messenger.BalgramAmethystIcon",
             title = "Amethyst",
             previewRes = R.drawable.ic_launcher_balgram_amethyst
+        ),
+        GOLD(
+            id = "balgram_gold",
+            aliasClassName = "org.telegram.messenger.BalgramGoldIcon",
+            title = "Gold",
+            previewRes = R.drawable.ic_launcher_balgram_gold
+        ),
+        DIAMOND(
+            id = "balgram_diamond",
+            aliasClassName = "org.telegram.messenger.BalgramDiamondIcon",
+            title = "Diamond",
+            previewRes = R.drawable.ic_launcher_balgram_diamond
+        ),
+        EMERALD_HOLO(
+            id = "balgram_emerald_holo",
+            aliasClassName = "org.telegram.messenger.BalgramEmeraldHoloIcon",
+            title = "Emerald Holo",
+            previewRes = R.drawable.ic_launcher_balgram_emerald_holo
         );
 
         fun componentName(context: Context): ComponentName =
@@ -161,6 +180,12 @@ object BalgramIconManager {
             AppIcon.BALGRAM
         }
     }
+
+    @JvmStatic
+    fun isSupporterRoleUnlocked(): Boolean = true
+
+    @JvmStatic
+    fun isIconUnlocked(icon: AppIcon): Boolean = true
 
     @JvmStatic
     fun setIcon(context: Context, icon: AppIcon): Boolean {

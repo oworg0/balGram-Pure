@@ -2064,6 +2064,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     canvas.restore();
                     return result;
                 } else if (child instanceof EmojiView) {
+                    if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                        canvas.save();
+                        final int top = (int) child.getY();
+                        canvas.clipRect(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight());
+                        final android.graphics.Paint p = Theme.dialogs_onlineCirclePaint;
+                        p.setColor(getThemedColor(Theme.key_chat_emojiPanelBackground) | 0xFF000000);
+                        canvas.drawRect(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight(), p);
+                        p.setColor(getThemedColor(Theme.key_chat_emojiPanelShadowLine));
+                        canvas.drawRect(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, top + Math.max(1, dp(0.5f)), p);
+                        boolean r = super.drawChild(canvas, child, drawingTime);
+                        canvas.restore();
+                        return r;
+                    }
                     if (emojiViewChildBg != null) {
                         canvas.save();
                         emojiViewChildBg.setBounds(backgroundPaddingLeft, (int) child.getY(), getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight());
@@ -2157,6 +2170,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 final int top = (int) (getMeasuredHeight() - getLastKeyboardObstruction());
                 if (top >= getMeasuredHeight()) {
+                    return;
+                }
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                    final android.graphics.Paint p = Theme.dialogs_onlineCirclePaint;
+                    p.setColor(getThemedColor(Theme.key_chat_emojiPanelBackground) | 0xFF000000);
+                    canvas.drawRect(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, getMeasuredHeight(), p);
+                    p.setColor(getThemedColor(Theme.key_chat_emojiPanelShadowLine));
+                    canvas.drawRect(backgroundPaddingLeft, top, getMeasuredWidth() - backgroundPaddingLeft, top + Math.max(1, dp(0.5f)), p);
                     return;
                 }
                 canvas.save();
@@ -2960,9 +2981,20 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         captionContainer = new FrameLayout(context) {
             private final Path path = new Path();
             private final GradientClip clip = new GradientClip();
+            private final Paint classicPaint = new Paint();
 
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
+                final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+                if (oldClassic) {
+                    final int top = (int) captionEditTextTopOffset;
+                    classicPaint.setColor(getThemedColor(Theme.key_chat_messagePanelBackground) | 0xFF000000);
+                    canvas.drawRect(0, top, getMeasuredWidth(), getMeasuredHeight(), classicPaint);
+                    classicPaint.setColor(getThemedColor(Theme.key_chat_messagePanelShadow));
+                    canvas.drawRect(0, top, getMeasuredWidth(), top + Math.max(1, dp(0.5f)), classicPaint);
+                    super.dispatchDraw(canvas);
+                    return;
+                }
                 if (captionContainerBg != null) {
                     captionContainerBg.setBounds(0, (int) captionEditTextTopOffset, getMeasuredWidth(), getMeasuredHeight());
                     captionContainerBg.draw(canvas);
@@ -3003,14 +3035,23 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         emojiViewChildBg = iBlur3FactoryFrostedLiquidGlass.create(sizeNotifierFrameLayout, BlurredBackgroundProviderImpl.inputFieldDialogActivity(resourcesProvider));
         emojiViewChildBg.enableInAppKeyboardOptimization();
-        emojiViewChildBg.setRadius(dp(29), dp(29), 0, 0);
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            emojiViewChildBg.setRadius(0, 0, 0, 0);
+        } else {
+            emojiViewChildBg.setRadius(dp(29), dp(29), 0, 0);
+        }
         emojiViewChildBg.setThickness(dp(32));
         emojiViewChildBg.setIntensity(0.4f);
 
         captionContainerBg = iBlur3FactoryLiquidGlass.create(captionContainer, BlurredBackgroundProviderImpl.inputFieldDialogActivity(resourcesProvider));
-        captionContainerBg.setRadius(dp(22));
-        captionContainerBg.setPadding(dp(7));
-        captionContainer.setPadding(dp(7), dp(5), dp(7), dp(5));
+        captionContainerBg.setRadius(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : dp(22));
+        captionContainerBg.setPadding(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : dp(7));
+        captionContainer.setPadding(
+            com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? dp(4) : dp(7),
+            dp(5),
+            com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? dp(4) : dp(7),
+            dp(5)
+        );
 
         frameLayout2.setWillNotDraw(false);
         frameLayout2.setVisibility(View.INVISIBLE);
@@ -5823,6 +5864,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     /** The emoji panel's background follows the screen's rounded bottom corners. */
     private void updateEmojiBackgroundCorners() {
         if (emojiViewChildBg != null) {
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                emojiViewChildBg.setRadius(0, 0, 0, 0, true);
+                return;
+            }
             final SheetInsets insets = getSheetInsets();
             emojiViewChildBg.setRadius(dp(29), dp(29), insets.cornerBottomRight, insets.cornerBottomLeft, true);
         }

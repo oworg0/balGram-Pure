@@ -61,16 +61,23 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
 
     private final Path clipPath = new Path();
     private final RectF clipRectF = new RectF();
+    private final android.graphics.Paint flatBgPaint = new android.graphics.Paint();
 
     private void checkBoundsAndClipping() {
         final float bgHeight = getMetadata().getTotalHeight();
         final float bgAlpha = getMetadata().getTotalVisibility();
+        final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
 
-        clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
-
-        final float r = Math.min(dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
-        clipPath.rewind();
-        clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
+        if (oldClassic) {
+            clipRectF.set(0, 0, getMeasuredWidth(), bgHeight);
+            clipPath.rewind();
+            clipPath.addRect(clipRectF, Path.Direction.CW);
+        } else {
+            clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
+            final float r = Math.min(dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+            clipPath.rewind();
+            clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
+        }
 
         if (backgroundDrawable != null) {
             backgroundDrawable.setAlpha((int) (bgAlpha * 255));
@@ -106,7 +113,15 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (getMetadata().getTotalVisibility() == 0) return;
 
-        if (backgroundDrawable != null) {
+        final boolean oldClassic = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        if (oldClassic) {
+            final float bgHeight = getMetadata().getTotalHeight();
+            final float bgAlpha = getMetadata().getTotalVisibility();
+            int bgColor = Theme.getColor(Theme.key_chat_topPanelBackground);
+            flatBgPaint.setColor(bgColor | 0xFF000000);
+            flatBgPaint.setAlpha((int) (255 * bgAlpha));
+            canvas.drawRect(0, 0, getMeasuredWidth(), bgHeight, flatBgPaint);
+        } else if (backgroundDrawable != null) {
             backgroundDrawable.draw(canvas);
         }
 
@@ -169,5 +184,13 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
 
         super.dispatchDraw(canvas);
         canvas.restore();
+        if (oldClassic) {
+            final float bgHeight = getMetadata().getTotalHeight();
+            final float bgAlpha = getMetadata().getTotalVisibility();
+            int divColor = Theme.getColor(Theme.key_divider);
+            flatBgPaint.setColor(divColor);
+            flatBgPaint.setAlpha((int) (Color.alpha(divColor) * bgAlpha));
+            canvas.drawRect(0, Math.max(0, bgHeight - Math.max(1, dp(0.5f))), getMeasuredWidth(), bgHeight, flatBgPaint);
+        }
     }
 }

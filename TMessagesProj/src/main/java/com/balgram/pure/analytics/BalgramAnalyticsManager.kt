@@ -1,6 +1,8 @@
 package com.balgram.pure.analytics
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
@@ -15,8 +17,10 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Strictly anonymized telemetry manager for balGram Pure.
@@ -37,10 +41,17 @@ object BalgramAnalyticsManager {
     const val ANALYTICS_API_KEY = "bg_live_8x4k2m9p1q7v3w"
     const val CRASH_API_KEY = ""
 
+    const val SOURCE_AUTO_JOB = "auto_job"
+    const val SOURCE_LAUNCH = "catchup_launch"
+    const val SOURCE_RESUME = "catchup_resume"
+    const val SOURCE_NETWORK = "catchup_network"
+    const val SOURCE_MANUAL = "manual_test"
+
     private const val CONNECT_TIMEOUT_MS = 5000
     private const val READ_TIMEOUT_MS = 5000
     private const val MAX_RETRIES = 2
-    private const val APP_START_COOLDOWN_MS = 24L * 60L * 60L * 1000L
+    private const val DAILY_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    private const val ERROR_RETRY_COOLDOWN_MS = 15L * 60L * 1000L
 
     data class SendResult(
         val success: Boolean,
@@ -54,8 +65,7 @@ object BalgramAnalyticsManager {
         Thread(r, "BalgramAnalytics").apply { isDaemon = true }
     }
 
-    @Volatile
-    private var appStartCheckedThisProcess = false
+    private val sendInFlight = AtomicBoolean(false)
 
     @JvmStatic
     fun getOrCreateInstallId(): String {
@@ -79,9 +89,12 @@ object BalgramAnalyticsManager {
         if (BalgramConfig.isInitialized()) {
             BalgramConfig.setAnalyticsInstallId(fresh)
             BalgramConfig.setAnalyticsLastAppStart(0L)
+            BalgramConfig.setAnalyticsLastSentDate("")
+            BalgramConfig.setAnalyticsLastAttemptMs(0L)
+            BalgramConfig.setAnalyticsLastError("")
+            BalgramConfig.setAnalyticsLastSource("")
             BalgramConfig.setAnalyticsLastStatus("reset")
         }
-        appStartCheckedThisProcess = false
         return fresh
     }
 
@@ -207,44 +220,214 @@ object BalgramAnalyticsManager {
         }
     }
 
+    @JvmStatic
+    fun getLastAttemptFormatted(): String {
+        val ts = if (BalgramConfig.isInitialized()) BalgramConfig.getAnalyticsLastAttemptMs() else 0L
+        if (ts <= 0L) return BalgramLocale.tr("Нет попыток", "No attempts yet")
+        return try {
+            SimpleDateFormat("dd.MM.yyyy HH:mm", BalgramLocale.activeLocale()).format(Date(ts))
+        } catch (_: Throwable) {
+            "—"
+        }
+    }
+
+    @JvmStatic
+    fun getLastErrorDetail(): String =
+        if (BalgramConfig.isInitialized()) BalgramConfig.getAnalyticsLastError() else ""
+
+    @JvmStatic
+    fun getLastSourceLabel(): String {
+        val source = if (BalgramConfig.isInitialized()) BalgramConfig.getAnalyticsLastSource() else ""
+        return when (source) {
+            SOURCE_AUTO_JOB -> BalgramLocale.tr("Фоновый планировщик", "Background scheduler")
+            SOURCE_LAUNCH -> BalgramLocale.tr("При запуске", "On launch")
+            SOURCE_RESUME -> BalgramLocale.tr("При возврате в приложение", "On resume")
+            SOURCE_NETWORK -> BalgramLocale.tr("При восстановлении сети", "On network restore")
+            SOURCE_MANUAL -> BalgramLocale.tr("Ручной тест", "Manual test")
+            else -> "—"
+        }
+    }
+
+    private fun currentUtcDateString(nowMs: Long = System.currentTimeMillis()): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        return fmt.format(Date(nowMs))
+    }
+
+    private fun isNetworkAvailable(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val net = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(net) ?: return false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                @Suppress("DEPRECATION")
+                cm.activeNetworkInfo?.isConnected == true
+            }
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    @JvmStatic
+    fun syncScheduler(context: Context) {
+        val appCtx = context.applicationContext
+        if (BalgramConfig.isInitialized() && BalgramConfig.isAnalyticsEnabled() && ANALYTICS_ENDPOINT_URL.isNotBlank()) {
+            BalgramDailyStatsJobService.schedule(appCtx)
+        } else {
+            BalgramDailyStatsJobService.cancel(appCtx)
+        }
+    }
+
+    internal fun shouldAttemptBackgroundSend(context: Context): Boolean {
+        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAnalyticsEnabled()) return false
+        if (ANALYTICS_ENDPOINT_URL.isBlank()) return false
+        val now = System.currentTimeMillis()
+        val lastSentMs = BalgramConfig.getAnalyticsLastAppStart()
+        val lastSentDate = BalgramConfig.getAnalyticsLastSentDate()
+        val todayUtc = currentUtcDateString(now)
+        val isDue = lastSentMs <= 0L || todayUtc != lastSentDate || (now - lastSentMs >= DAILY_INTERVAL_MS)
+        if (!isDue) return false
+        val lastAttemptMs = BalgramConfig.getAnalyticsLastAttemptMs()
+        if (lastAttemptMs > 0L && now - lastAttemptMs < ERROR_RETRY_COOLDOWN_MS) return false
+        return isNetworkAvailable(context)
+    }
+
     /**
-     * Sends an anonymized app_start event once per 24h in a background thread.
+     * Backwards-compatible entry point delegating to the dual-delivery scheduler + catch-up checker.
      */
     @JvmStatic
     fun trackAppStartIfAllowed(context: Context) {
-        if (appStartCheckedThisProcess) return
-        appStartCheckedThisProcess = true
-        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAnalyticsEnabled()) return
+        scheduleAndCheckDailyStats(context, SOURCE_LAUNCH)
+    }
 
-        val endpoint = ANALYTICS_ENDPOINT_URL.trim()
-        if (endpoint.isEmpty()) {
+    /**
+     * Ensures the daily JobScheduler job is registered and runs an immediate catch-up send
+     * if today's UTC report hasn't been delivered yet (respecting the 15-minute error retry cooldown).
+     */
+    @JvmStatic
+    fun scheduleAndCheckDailyStats(context: Context, source: String = SOURCE_LAUNCH) {
+        if (!BalgramConfig.isInitialized()) return
+        val appCtx = context.applicationContext
+        syncScheduler(appCtx)
+        if (!BalgramConfig.isAnalyticsEnabled()) return
+        if (ANALYTICS_ENDPOINT_URL.isBlank()) {
             BalgramConfig.setAnalyticsLastStatus("no_url")
             return
         }
+        sendDailyStatsIfDue(appCtx, source, null)
+    }
 
-        val now = System.currentTimeMillis()
-        val lastSent = BalgramConfig.getAnalyticsLastAppStart()
-        if (lastSent > 0L && now - lastSent < APP_START_COOLDOWN_MS) {
+    @JvmStatic
+    fun checkDailyStatsOnNetworkChange(context: Context) {
+        if (!BalgramConfig.isInitialized() || !BalgramConfig.isAnalyticsEnabled()) return
+        val appCtx = context.applicationContext
+        if (isNetworkAvailable(appCtx)) {
+            scheduleAndCheckDailyStats(appCtx, SOURCE_NETWORK)
+        }
+    }
+
+    @JvmStatic
+    fun sendDailyStatsIfDue(
+        context: Context,
+        source: String,
+        onComplete: ((SendResult) -> Unit)? = null
+    ) {
+        val appCtx = context.applicationContext
+        val endpoint = ANALYTICS_ENDPOINT_URL.trim()
+        if (endpoint.isEmpty()) {
+            if (BalgramConfig.isInitialized()) {
+                BalgramConfig.setAnalyticsLastStatus("no_url")
+                BalgramConfig.setAnalyticsLastError("ANALYTICS_ENDPOINT_URL is empty")
+                BalgramConfig.setAnalyticsLastSource(source)
+            }
+            onComplete?.invoke(SendResult(false, errorMessage = "Empty URL"))
             return
         }
+        if (!shouldAttemptBackgroundSend(appCtx)) {
+            onComplete?.invoke(SendResult(true, errorMessage = "Not due"))
+            return
+        }
+        if (!sendInFlight.compareAndSet(false, true)) {
+            return
+        }
+        val attemptTime = System.currentTimeMillis()
+        BalgramConfig.setAnalyticsLastAttemptMs(attemptTime)
+        BalgramConfig.setAnalyticsLastSource(source)
 
-        val appCtx = context.applicationContext
         val payloadStr = try {
             buildPayloadJson(appCtx, "app_start").toString()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            BalgramConfig.setAnalyticsLastError(t.message?.take(160) ?: "JSON error")
+            sendInFlight.set(false)
+            onComplete?.invoke(SendResult(false, errorMessage = t.message ?: "JSON error"))
             return
         }
 
         executor.execute {
-            val res = postJsonWithRetry(endpoint, payloadStr, ANALYTICS_API_KEY)
+            val res = try {
+                postJsonWithRetry(endpoint, payloadStr, ANALYTICS_API_KEY)
+            } finally {
+                sendInFlight.set(false)
+            }
+            val finishMs = System.currentTimeMillis()
             if (res.success) {
-                BalgramConfig.setAnalyticsLastAppStart(System.currentTimeMillis())
+                BalgramConfig.setAnalyticsLastAppStart(finishMs)
+                BalgramConfig.setAnalyticsLastSentDate(currentUtcDateString(finishMs))
                 BalgramConfig.setAnalyticsLastStatus("sent")
+                BalgramConfig.setAnalyticsLastError("")
             } else {
                 BalgramConfig.setAnalyticsLastStatus(
                     if (res.httpCode > 0) "HTTP ${res.httpCode}" else "net_error"
                 )
+                BalgramConfig.setAnalyticsLastError(res.errorMessage.take(160))
             }
+            onComplete?.invoke(res)
+        }
+    }
+
+    /**
+     * Forces immediate delivery of the daily statistics payload bypassing the 24h timer.
+     */
+    @JvmStatic
+    fun forceSendDailyStatsNow(context: Context, callback: (SendResult) -> Unit) {
+        val endpoint = ANALYTICS_ENDPOINT_URL.trim()
+        if (endpoint.isEmpty()) {
+            AndroidUtilities.runOnUIThread {
+                callback(SendResult(success = false, errorMessage = "Empty URL"))
+            }
+            return
+        }
+        val appCtx = context.applicationContext
+        val payloadStr = try {
+            val payload = buildPayloadJson(appCtx, "daily_stats_forced").apply {
+                put("forced", true)
+            }
+            payload.toString()
+        } catch (t: Throwable) {
+            AndroidUtilities.runOnUIThread {
+                callback(SendResult(success = false, errorMessage = t.message ?: "JSON error"))
+            }
+            return
+        }
+        executor.execute {
+            val res = postJsonWithRetry(endpoint, payloadStr, ANALYTICS_API_KEY)
+            val nowMs = System.currentTimeMillis()
+            if (BalgramConfig.isInitialized()) {
+                BalgramConfig.setAnalyticsLastAttemptMs(nowMs)
+                BalgramConfig.setAnalyticsLastSource(SOURCE_MANUAL)
+                if (res.success) {
+                    BalgramConfig.setAnalyticsLastAppStart(nowMs)
+                    BalgramConfig.setAnalyticsLastSentDate(currentUtcDateString(nowMs))
+                    BalgramConfig.setAnalyticsLastStatus("sent")
+                    BalgramConfig.setAnalyticsLastError("")
+                } else {
+                    BalgramConfig.setAnalyticsLastStatus(if (res.httpCode > 0) "HTTP ${res.httpCode}" else "net_error")
+                    BalgramConfig.setAnalyticsLastError(res.errorMessage.take(160))
+                }
+            }
+            AndroidUtilities.runOnUIThread { callback(res) }
         }
     }
 
@@ -279,11 +462,19 @@ object BalgramAnalyticsManager {
         }
         executor.execute {
             val res = postJsonWithRetry(endpoint, payloadStr, ANALYTICS_API_KEY)
-            if (res.success && BalgramConfig.isInitialized()) {
-                BalgramConfig.setAnalyticsLastAppStart(System.currentTimeMillis())
-                BalgramConfig.setAnalyticsLastStatus("sent")
-            } else if (BalgramConfig.isInitialized()) {
-                BalgramConfig.setAnalyticsLastStatus(if (res.httpCode > 0) "HTTP ${res.httpCode}" else "net_error")
+            val nowMs = System.currentTimeMillis()
+            if (BalgramConfig.isInitialized()) {
+                BalgramConfig.setAnalyticsLastAttemptMs(nowMs)
+                BalgramConfig.setAnalyticsLastSource(SOURCE_MANUAL)
+                if (res.success) {
+                    BalgramConfig.setAnalyticsLastAppStart(nowMs)
+                    BalgramConfig.setAnalyticsLastSentDate(currentUtcDateString(nowMs))
+                    BalgramConfig.setAnalyticsLastStatus("sent")
+                    BalgramConfig.setAnalyticsLastError("")
+                } else {
+                    BalgramConfig.setAnalyticsLastStatus(if (res.httpCode > 0) "HTTP ${res.httpCode}" else "net_error")
+                    BalgramConfig.setAnalyticsLastError(res.errorMessage.take(160))
+                }
             }
             AndroidUtilities.runOnUIThread { callback(res) }
         }

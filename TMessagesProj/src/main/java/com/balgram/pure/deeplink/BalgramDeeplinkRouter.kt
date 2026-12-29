@@ -10,7 +10,12 @@ import com.balgram.pure.ui.AyuGramSettingsActivity
 import com.balgram.pure.ui.BadgesSettingsActivity
 import com.balgram.pure.ui.BalgramPureSettingsActivity
 import com.balgram.pure.ui.ChatsSettingsActivity
+import com.balgram.pure.ui.DevAdminActivity
+import com.balgram.pure.ui.DevAdminUiHelper
 import com.balgram.pure.ui.DiagnosticsSettingsActivity
+import com.balgram.pure.ui.FeatureVotingActivity
+import com.balgram.pure.ui.HallOfFameActivity
+import com.balgram.pure.relay.DonorAuthManager
 import com.balgram.pure.ui.InterfaceElementsSettingsActivity
 import com.balgram.pure.ui.InterfaceTweaksActivity
 import com.balgram.pure.ui.LocalPremiumSettingsActivity
@@ -57,7 +62,7 @@ object BalgramDeeplinkRouter {
         if (activity == null || uri == null || !canHandle(uri)) return false
         val route = extractRoute(uri)
         AndroidUtilities.runOnUIThread {
-            executeRoute(activity, route)
+            executeRoute(activity, route, uri)
         }
         return true
     }
@@ -87,8 +92,25 @@ object BalgramDeeplinkRouter {
         }.ifEmpty { "settings" }
     }
 
-    private fun executeRoute(activity: LaunchActivity, route: String) {
+    private fun executeRoute(activity: LaunchActivity, route: String, uri: Uri? = null) {
         when (route) {
+            "auth" -> {
+                val code = uri?.getQueryParameter("code").orEmpty()
+                if (code.isNotBlank()) {
+                    DonorAuthManager.completeAuthFromCode(activity, code)
+                }
+                return
+            }
+            "admin" -> {
+                if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserDeveloper()) return
+                val host = LaunchActivity.getLastFragment() ?: run {
+                    val about = AboutBalgramActivity()
+                    try { activity.presentFragment(about, false, false) } catch (_: Throwable) {}
+                    about
+                }
+                DevAdminUiHelper.openAdminPanel(host)
+                return
+            }
             "proxy/toggle" -> {
                 val nowOn = TgWsProxyManager.toggle()
                 Toast.makeText(
@@ -126,6 +148,8 @@ object BalgramDeeplinkRouter {
             "premium" -> LocalPremiumSettingsActivity()
             "business" -> com.balgram.pure.business.LocalBusinessSettingsActivity()
             "badges" -> BadgesSettingsActivity()
+            "hall_of_fame", "hof" -> HallOfFameActivity()
+            "voting", "polls" -> FeatureVotingActivity()
             "about", "update", "support" -> AboutBalgramActivity()
             "elements", "dock", "drawer" -> InterfaceElementsSettingsActivity()
             "pillstack" -> com.balgram.pure.pillstack.PillStackSettingsActivity()
@@ -133,11 +157,13 @@ object BalgramDeeplinkRouter {
             "player" -> com.balgram.pure.player.PlayerSettingsActivity()
             "playlists" -> com.balgram.pure.player.PlaylistsActivity()
             "recap" -> com.balgram.pure.player.MusicRecapActivity()
-            "wallet_card", "walletcard" -> com.balgram.pure.wallet.WalletCardCustomizerActivity()
+            "wallet_card", "walletcard" -> {
+                if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) return
+                com.balgram.pure.wallet.WalletCardCustomizerActivity()
+            }
             "media", "camera" -> MediaCameraSettingsActivity()
             "diagnostics", "stats", "logs" -> DiagnosticsSettingsActivity()
             "noref", "noreferral" -> com.balgram.pure.noref.NoReferralSettingsActivity()
-            "reactions", "custom_reactions" -> com.balgram.pure.reactions.CustomReactionsSettingsActivity()
             else -> BalgramPureSettingsActivity()
         }
 

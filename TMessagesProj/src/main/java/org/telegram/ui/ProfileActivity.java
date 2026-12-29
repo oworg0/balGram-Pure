@@ -622,6 +622,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int disable_no_forwards = 47;
     private final static int send_money = 48;
     private final static int import_appearance = 49;
+    private final static int balgram_admin_badge = 50;
 
     private Rect rect = new Rect();
 
@@ -1106,7 +1107,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             canvas.save();
             canvas.scale(bounceScale, bounceScale, thisWidth / 2f, thisHeight / 2f);
 
-            if (shouldDrawBlur) {
+            if (shouldDrawBlur && !com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
                 if (isPulledDown) {
                     thisHeight = Math.min(thisHeight, thisWidth);
                 } else {
@@ -3056,6 +3057,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     toggleNoForwards(false);
                 } else if (id == import_appearance) {
                     com.balgram.pure.utils.ProfileToolsHelper.openImportAppearanceForUser(ProfileActivity.this, getMessagesController().getUser(userId));
+                } else if (id == balgram_admin_badge) {
+                    long targetPeerId = userId != 0 ? userId : -chatId;
+                    TLRPC.User targetUser = userId != 0 ? getMessagesController().getUser(userId) : null;
+                    String targetName = targetUser != null ? UserObject.getUserName(targetUser) : (currentChat != null ? currentChat.title : "");
+                    String targetUsername = targetUser != null ? UserObject.getPublicUsername(targetUser) : (currentChat != null ? ChatObject.getPublicUsername(currentChat) : "");
+                    if (getParentActivity() != null) com.balgram.pure.ui.DevAdminUiHelper.showEditBadgeDialog(getParentActivity(), targetPeerId, targetName, null, 0, false, "", () -> { updateProfileData(false); return kotlin.Unit.INSTANCE; }, targetUsername == null ? "" : targetUsername, "");
                 } else if (id == delete_topic) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
                     builder.setTitle(LocaleController.getPluralString("DeleteTopics", 1));
@@ -8717,7 +8724,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             actionsView.setGlassFactory(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? null : buttonsGlass.actionsFactory);
         }
         if (musicView != null) {
-            musicView.setGlassFactory(buttonsGlass.actionsFactory);
+            musicView.setGlassFactory(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? null : buttonsGlass.actionsFactory);
         }
         simpleActionBar.setButtonsGlass(buttonsGlass.headerFactory);
         simpleActionBar.setMenuGlassStroke(false);
@@ -13215,6 +13222,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (!isBot && !UserObject.isDeleted(user) && !MessagesController.isSupportUser(user) && getDialogId() != UserObject.VERIFY && !UserObject.isService(user.id)) {
                     otherItem.addSubItem(import_appearance, R.drawable.menu_profile_colors, com.balgram.pure.i18n.BalgramLocale.tr("Импортировать стиль профиля", "Import profile style"));
                 }
+                if (com.balgram.pure.relay.DevAdminAuth.isDeviceAuthorized(getParentActivity())) {
+                    otherItem.addSubItem(balgram_admin_badge, R.drawable.ic_badge_developer, com.balgram.pure.i18n.BalgramLocale.tr("Значок balGram…", "balGram badge…"));
+                }
             }
         } else if (chatId != 0) {
             TLRPC.Chat chat = getMessagesController().getChat(chatId);
@@ -13267,6 +13277,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (topicId == 0) {
                         otherItem.addSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
                     }
+                    if (com.balgram.pure.relay.DevAdminAuth.isDeviceAuthorized(getParentActivity())) {
+                        otherItem.addSubItem(balgram_admin_badge, R.drawable.ic_badge_developer, com.balgram.pure.i18n.BalgramLocale.tr("Значок balGram…", "balGram badge…"));
+                    }
                     if (chat.creator) {
                         otherItem.addColoredGap();
                         otherItem.addSubItem(leave_group, R.drawable.msg_leave, getString(R.string.LeaveMega));
@@ -13296,6 +13309,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (topicId == 0) {
                         otherItem.addSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
+                    }
+                    if (com.balgram.pure.relay.DevAdminAuth.isDeviceAuthorized(getParentActivity())) {
+                        otherItem.addSubItem(balgram_admin_badge, R.drawable.ic_badge_developer, com.balgram.pure.i18n.BalgramLocale.tr("Значок balGram…", "balGram badge…"));
                     }
                     if (currentChat.creator) {
                         otherItem.addColoredGap();

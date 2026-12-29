@@ -322,6 +322,51 @@
 
         <activity-alias
             android:enabled="false"
+            android:name="org.telegram.messenger.BalgramGoldIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_balgram_gold"
+            android:roundIcon="@mipmap/ic_launcher_balgram_gold_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.BalgramDiamondIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_balgram_diamond"
+            android:roundIcon="@mipmap/ic_launcher_balgram_diamond_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.BalgramEmeraldHoloIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_balgram_emerald_holo"
+            android:roundIcon="@mipmap/ic_launcher_balgram_emerald_holo_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
             android:name="org.telegram.messenger.VintageIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
             android:icon="@mipmap/icon_6_launcher"
@@ -886,6 +931,12 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="dataSync"
+        />
+
+        <service
+            android:name="com.balgram.pure.analytics.BalgramDailyStatsJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false"
         />
 
         <uses-library android:name="com.sec.android.app.multiwindow" android:required="false" />

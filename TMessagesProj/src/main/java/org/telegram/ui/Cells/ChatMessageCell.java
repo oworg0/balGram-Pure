@@ -12930,6 +12930,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 drillHolePaint.setAlpha((int) (drillHolePaint.getAlpha() * getVideoTranscriptionProgress()));
                 canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, drillHolePaint);
             }
+            if (isRoundVideo && currentMessageObject.type == MessageObject.TYPE_ROUND_VIDEO) {
+                com.balgram.pure.media.RoundVideoGlowHelper.drawGlow(canvas, photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, 1f - getVideoTranscriptionProgress(), this);
+            }
             if (isRoundVideo && (
                 MediaController.getInstance().isPlayingMessage(currentMessageObject) &&
                 MediaController.getInstance().isVideoDrawingReady() &&
@@ -20178,7 +20181,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         int color = getThemedColor(Theme.key_chat_outReplyMessageText);
                         if (!currentMessageObject.forceAvatar && !(currentMessageObject.hasValidReplyMessageObject() && (currentMessageObject.replyMessageObject.contentType != 1 && currentMessageObject.replyMessageObject.type == MessageObject.TYPE_TEXT || !TextUtils.isEmpty(currentMessageObject.replyMessageObject.caption)) && !(MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaGame || MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaInvoice || MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaPoll) || hasReplyQuote)) {
                             color = getThemedColor(isDrawSelectionBackground() ? Theme.key_chat_outReplyMediaMessageSelectedText : Theme.key_chat_outReplyMediaMessageText);
-                            blendPressed = .6f + (blendPressed * .4f);
+                            if (!com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+                                blendPressed = .6f + (blendPressed * .4f);
+                            }
                         }
                         Theme.chat_replyTextPaint.setColor(ColorUtils.blendARGB(color, Theme.adaptHue(color, Theme.chat_replyNamePaint.getColor()), blendPressed));
                         Theme.chat_replyTextPaint.linkColor = ColorUtils.blendARGB(color, Theme.adaptHue(color, Theme.chat_replyNamePaint.getColor()), Utilities.clamp(blendPressed * 2, 1f, 0f));
@@ -20192,7 +20197,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         int color = getThemedColor(Theme.key_chat_inReplyMessageText);
                         if (!currentMessageObject.forceAvatar && !(currentMessageObject.hasValidReplyMessageObject() && (currentMessageObject.replyMessageObject.contentType != 1 && currentMessageObject.replyMessageObject.type == MessageObject.TYPE_TEXT || !TextUtils.isEmpty(currentMessageObject.replyMessageObject.caption)) && !(MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaGame || MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaInvoice) || hasReplyQuote)) {
                             color = getThemedColor(isDrawSelectionBackground() ? Theme.key_chat_inReplyMediaMessageSelectedText : Theme.key_chat_inReplyMediaMessageText);
-                            blendPressed = .6f + (blendPressed * .4f);
+                            if (!com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+                                blendPressed = .6f + (blendPressed * .4f);
+                            }
                         }
                         Theme.chat_replyTextPaint.setColor(ColorUtils.blendARGB(color, Theme.adaptHue(color, Theme.chat_replyNamePaint.getColor()), blendPressed));
                         Theme.chat_replyTextPaint.linkColor = ColorUtils.blendARGB(color, Theme.adaptHue(color, Theme.chat_replyNamePaint.getColor()), Utilities.clamp(blendPressed * 2, 1f, 0f));

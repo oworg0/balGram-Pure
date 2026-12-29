@@ -21,7 +21,7 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
 
 /**
- * Shared 13-icon launcher selector for balGram Pure (no Premium locks).
+ * Shared 16-icon launcher selector for balGram Pure (all icons free for everyone, no locks).
  * Used in both AppearanceSettingsActivity (4-column grid) and ThemeActivity (horizontal carousel).
  * Synchronized live via [BalgramIconManager.Listener].
  */
@@ -42,6 +42,7 @@ class BalgramIconPickerView(
     private data class ItemRefs(
         val ringView: FrameLayout,
         val checkView: TextView,
+        val lockView: TextView,
         val labelView: TextView
     )
 
@@ -201,6 +202,17 @@ class BalgramIconPickerView(
             badge,
             LayoutParams(AndroidUtilities.dp(18f), AndroidUtilities.dp(18f), Gravity.END or Gravity.BOTTOM)
         )
+        val lockBadge = TextView(context).apply {
+            text = "★"
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f)
+            typeface = AndroidUtilities.bold()
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        frame.addView(
+            lockBadge,
+            LayoutParams(AndroidUtilities.dp(18f), AndroidUtilities.dp(18f), Gravity.END or Gravity.TOP)
+        )
         item.addView(frame, LinearLayout.LayoutParams(AndroidUtilities.dp(60f), AndroidUtilities.dp(60f)))
 
         val label = TextView(context).apply {
@@ -216,7 +228,7 @@ class BalgramIconPickerView(
             }
         )
 
-        itemsMap[icon] = ItemRefs(frame, badge, label)
+        itemsMap[icon] = ItemRefs(frame, badge, lockBadge, label)
         return item
     }
 
@@ -239,9 +251,11 @@ class BalgramIconPickerView(
                 if (selected) 2.5f else 0f,
                 16f
             )
+            refs.ringView.alpha = 1f
             refs.checkView.visibility = if (selected) View.VISIBLE else View.GONE
             refs.checkView.background = PureDrawableFactory.createCircle(accent)
             refs.checkView.setTextColor(onAccent)
+            refs.lockView.visibility = View.GONE
             refs.labelView.typeface = if (selected) AndroidUtilities.bold() else Typeface.DEFAULT
             refs.labelView.setTextColor(if (selected) accent else textSecondary)
         }

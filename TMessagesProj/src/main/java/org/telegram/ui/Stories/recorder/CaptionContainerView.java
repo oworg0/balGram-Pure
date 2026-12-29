@@ -1060,8 +1060,14 @@ public class CaptionContainerView extends FrameLayout {
         final float s = bounce.getScale(.018f);
         canvas.scale(s, s, bounds.centerX(), bounds.centerY());
 
-        final float r = lerp(dp(21), 0, keyboardT * (1.0f - forceRound()));
-        if (factoryForMentions != null) {
+        final boolean oldClassicCaption = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        final float r = oldClassicCaption ? 0f : lerp(dp(21), 0, keyboardT * (1.0f - forceRound()));
+        if (oldClassicCaption) {
+            backgroundPaint.setColor(0xF0181818);
+            canvas.drawRect(0f, bounds.top, getWidth(), getHeight(), backgroundPaint);
+            backgroundPaint.setColor(0x33FFFFFF);
+            canvas.drawRect(0f, bounds.top, getWidth(), bounds.top + Math.max(1f, dp(0.5f)), backgroundPaint);
+        } else if (factoryForMentions != null) {
             if (backgroundForCaptionField == null) {
                 backgroundForCaptionField = factoryForMentions.create(this)
                     .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
@@ -1161,7 +1167,7 @@ public class CaptionContainerView extends FrameLayout {
 
         canvas.restore();
 
-        if (factoryForMentions == null) {
+        if (factoryForMentions == null && !oldClassicCaption) {
             clipPath.rewind();
             clipPath.addRoundRect(bounds, r, r, Path.Direction.CW);
             canvas.save();

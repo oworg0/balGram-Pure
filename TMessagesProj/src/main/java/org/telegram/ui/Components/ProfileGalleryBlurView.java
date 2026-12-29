@@ -398,8 +398,34 @@ public class ProfileGalleryBlurView extends View {
         draw(canvas, null, view.getMeasuredWidth(), view.getMeasuredHeight(), false, 0f, 1f);
     }
 
+    private final Paint classicGradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private LinearGradient classicGradient;
+    private int classicGradientHeight = -1;
+
     public void draw(Canvas canvas, ProfileActivity.AvatarImageView avatarImageView, float width, float height, boolean translate, float fraction, float alpha) {
         if (view == null || !view.isAttachedToWindow() || view.getVisibility() == GONE) {
+            return;
+        }
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            final float gradH = Math.max(1f, size + actionSize);
+            final int gradHInt = Math.round(gradH);
+            if (classicGradient == null || classicGradientHeight != gradHInt) {
+                classicGradientHeight = gradHInt;
+                classicGradient = new LinearGradient(
+                        0f, 0f, 0f, gradH,
+                        new int[]{Color.TRANSPARENT, 0x66000000, 0xB8000000},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP
+                );
+                classicGradientPaint.setShader(classicGradient);
+            }
+            classicGradientPaint.setAlpha((int) (255 * Math.max(0f, Math.min(1f, alpha))));
+            canvas.save();
+            if (translate) {
+                canvas.translate(0f, -gradH);
+            }
+            canvas.drawRect(0f, 0f, width, gradH, classicGradientPaint);
+            canvas.restore();
             return;
         }
 

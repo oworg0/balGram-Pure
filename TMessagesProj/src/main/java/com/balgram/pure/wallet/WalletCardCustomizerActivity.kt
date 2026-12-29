@@ -55,6 +55,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
     private var previewView: EditableWalletCardPreview? = null
 
     private var draftPresetId: String = "ton_blue"
+    private var draftSkinId: String = ""
     private var draftStartColor: Int = 0xFF006EDB.toInt()
     private var draftEndColor: Int = 0xFF008AF5.toInt()
     private var draftSheen: Boolean = true
@@ -64,8 +65,12 @@ class WalletCardCustomizerActivity : BaseFragment() {
     private var stickerControlsCard: LinearLayout? = null
 
     override fun onFragmentCreate(): Boolean {
+        if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) {
+            return false
+        }
         val cur = BalgramWalletCardConfig.getStyle()
         draftPresetId = cur.presetId
+        draftSkinId = cur.skinId
         draftStartColor = cur.startColor
         draftEndColor = cur.endColor
         draftSheen = cur.sheenEnabled
@@ -76,6 +81,10 @@ class WalletCardCustomizerActivity : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
+        if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) {
+            finishFragment()
+            return
+        }
         parentActivity?.let { rebuildUi(it) }
     }
 
@@ -113,6 +122,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
     private fun currentDraftStyle(enabled: Boolean = true) = BalgramWalletCardConfig.WalletCardStyle(
         enabled = enabled,
         presetId = draftPresetId,
+        skinId = draftSkinId,
         startColor = draftStartColor,
         endColor = draftEndColor,
         sheenEnabled = draftSheen,
@@ -208,7 +218,90 @@ class WalletCardCustomizerActivity : BaseFragment() {
         container.addView(scCard, BalgramSettingsUi.createCardLp(topDp = 4f, bottomDp = 2f))
         rebuildStickerControls(context)
 
-        // 2. Gradient Presets (10 named presets)
+        // 2. Exclusive Illustrated Skins (available from Supporter role and higher)
+        container.addView(
+            BalgramSettingsUi.createSectionHeader(
+                context,
+                BalgramLocale.tr("Эксклюзивные скины", "Exclusive skins"),
+                topDp = 12f
+            )
+        )
+        val skinsCard = BalgramSettingsUi.createCard(context)
+        val skinsScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(12f), AndroidUtilities.dp(12f), AndroidUtilities.dp(12f))
+            clipToPadding = false
+        }
+        val skinsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        BalgramWalletCardConfig.EXCLUSIVE_SKINS.forEach { skin ->
+            val selected = draftSkinId == skin.id
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(AndroidUtilities.dp(5f), AndroidUtilities.dp(2f), AndroidUtilities.dp(5f), AndroidUtilities.dp(2f))
+                setOnClickListener {
+                    draftSkinId = skin.id
+                    draftPresetId = "exclusive"
+                    draftStartColor = skin.startColor
+                    draftEndColor = skin.endColor
+                    rebuildUi(context)
+                }
+            }
+            val thumb = object : View(context) {
+                private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+                private val clip = android.graphics.Path()
+                private val rf = RectF()
+                override fun onDraw(canvas: Canvas) {
+                    val w = width.toFloat()
+                    val h = height.toFloat()
+                    if (w <= 0f || h <= 0f) return
+                    val rad = AndroidUtilities.dp(10f).toFloat()
+                    rf.set(0f, 0f, w, h)
+                    clip.rewind()
+                    clip.addRoundRect(rf, rad, rad, android.graphics.Path.Direction.CW)
+                    val s = canvas.save()
+                    canvas.clipPath(clip)
+                    BalgramWalletCardRenderer.drawExclusiveSkin(canvas, skin.id, w, h)
+                    canvas.restoreToCount(s)
+                    p.strokeWidth = AndroidUtilities.dpf2(if (selected) 2.5f else 1f)
+                    p.color = if (selected) accent else PureThemePalette.withAlpha(textPrimary, 0x26)
+                    rf.set(1f, 1f, w - 1f, h - 1f)
+                    canvas.drawRoundRect(rf, rad, rad, p)
+                }
+            }
+            val thumbFrame = FrameLayout(context)
+            thumbFrame.addView(thumb, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
+            if (selected) {
+                thumbFrame.addView(TextView(context).apply {
+                    text = "✓"
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                    typeface = AndroidUtilities.bold()
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                }, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
+            }
+            item.addView(thumbFrame, LinearLayout.LayoutParams(AndroidUtilities.dp(88f), AndroidUtilities.dp(54f)))
+            item.addView(TextView(context).apply {
+                text = skin.title
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
+                typeface = if (selected) AndroidUtilities.bold() else Typeface.DEFAULT
+                setTextColor(if (selected) accent else textSecondary)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(AndroidUtilities.dp(92f), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = AndroidUtilities.dp(5f)
+            })
+            skinsRow.addView(item, LinearLayout.LayoutParams(AndroidUtilities.dp(100f), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        skinsScroll.addView(skinsRow)
+        skinsCard.addView(skinsScroll)
+        BalgramSettingsUi.addCardWithEdges(container, skinsCard)
+
+        // 3. Gradient Presets (10 named presets)
         container.addView(
             BalgramSettingsUi.createSectionHeader(
                 context,
@@ -234,6 +327,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
                 setPadding(AndroidUtilities.dp(5f), AndroidUtilities.dp(2f), AndroidUtilities.dp(5f), AndroidUtilities.dp(2f))
                 setOnClickListener {
                     draftPresetId = preset.id
+                    draftSkinId = ""
                     draftStartColor = preset.startColor
                     draftEndColor = preset.endColor
                     draftSheen = preset.defaultSheen
@@ -293,6 +387,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
             ) {
                 showHexPickerDialog(context, BalgramLocale.tr("Первый цвет градиента", "First gradient color"), draftStartColor) { picked ->
                     draftPresetId = "custom"
+                    draftSkinId = ""
                     draftStartColor = picked
                     rebuildUi(context)
                 }
@@ -308,6 +403,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
             ) {
                 showHexPickerDialog(context, BalgramLocale.tr("Второй цвет градиента", "Second gradient color"), draftEndColor) { picked ->
                     draftPresetId = "custom"
+                    draftSkinId = ""
                     draftEndColor = picked
                     rebuildUi(context)
                 }
@@ -417,6 +513,10 @@ class WalletCardCustomizerActivity : BaseFragment() {
                 bgColor = accent,
                 fgColor = onAccent
             ) {
+                if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) {
+                    finishFragment()
+                    return@createPrimaryButton
+                }
                 BalgramWalletCardConfig.save(currentDraftStyle(enabled = true))
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
                 Toast.makeText(
@@ -454,6 +554,7 @@ class WalletCardCustomizerActivity : BaseFragment() {
                     .setPositiveButton(BalgramLocale.tr("Сбросить", "Reset")) { _, _ ->
                         BalgramWalletCardConfig.reset()
                         draftPresetId = "ton_blue"
+                        draftSkinId = ""
                         draftStartColor = 0xFF006EDB.toInt()
                         draftEndColor = 0xFF008AF5.toInt()
                         draftSheen = true
@@ -823,6 +924,9 @@ class WalletCardCustomizerActivity : BaseFragment() {
         }
 
         private fun drawPreviewSurface(canvas: Canvas, w: Float, h: Float, isLight: Boolean) {
+            if (style.skinId.isNotBlank() && BalgramWalletCardRenderer.drawExclusiveSkin(canvas, style.skinId, w, h)) {
+                return
+            }
             // Base gradient layer (strictly independent from sheen toggle)
             surfacePaint.style = Paint.Style.FILL
             surfacePaint.alpha = 255

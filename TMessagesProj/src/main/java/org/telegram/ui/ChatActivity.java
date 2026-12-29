@@ -1310,7 +1310,6 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_BALGRAM_PLAY_NEXT = 9009;
     public final static int OPTION_BALGRAM_ADD_QUEUE = 9010;
     public final static int OPTION_BALGRAM_ADD_PLAYLIST = 9011;
-    public final static int OPTION_BALGRAM_CUSTOM_REACTIONS = 9012;
     public final static int OPTION_BALGRAM_SAVE_STICKER_EMOJI = 9013;
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
@@ -2648,7 +2647,7 @@ public class ChatActivity extends BaseFragment implements
                 glassBackgroundSourceRenderNode.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_GLASS);
                 glassBackgroundSourceRenderNode.setUnderSource(navbarContentSourceWallpaper);
                 glassBackgroundDrawableFactory = new BlurredBackgroundDrawableViewFactory(glassBackgroundSourceRenderNode);
-                glassBackgroundDrawableFactory.setLiquidGlassEffectAllowed(true);
+                glassBackgroundDrawableFactory.setLiquidGlassEffectAllowed(!com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && !com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive());
             } else {
                 glassBackgroundSourceRenderNode = null;
                 glassBackgroundDrawableFactory = glassBackgroundDrawableFactoryFrosted;
@@ -3701,12 +3700,10 @@ public class ChatActivity extends BaseFragment implements
                 if (!BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, themeDelegate)) {
                     return ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_messagePanelBackground), 255);
                 }
-
-                final boolean isThemeLight = themeDelegate != null && !themeDelegate.isDark();
-                if (isThemeLight) {
-                    return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 216);
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() || com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                    return ColorUtils.setAlphaComponent(getThemedColor(Theme.key_chat_messagePanelBackground), 255);
                 }
-                return super.getBackgroundColor();
+                return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 242);
             }
 
             @Override
@@ -3717,10 +3714,14 @@ public class ChatActivity extends BaseFragment implements
             }
         };
         blurredBackgroundColorProvider.setCompactOutlineKey(Theme.key_chat_compact_inputGlassOutline);
-        // the bottom buttons' glass: as the input field's, with an outline of its own
+        // the bottom buttons' glass: denser matte surface when balGram Pure styling is active to avoid glare over bright photos
         blurredBackgroundButtonsColorProvider = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_chat_messagePanelBackground) {
             @Override
             public int getBackgroundColor() {
+                if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isClassic() || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+                    final int base = getThemedColor(Theme.key_chat_messagePanelBackground);
+                    return ColorUtils.setAlphaComponent(base, 240);
+                }
                 return blurredBackgroundColorProvider.getBackgroundColor();
             }
 
@@ -7211,7 +7212,7 @@ public class ChatActivity extends BaseFragment implements
         chatActivityFadeView.setResourcesProvider(themeDelegate);
         chatActivityFadeView.setup(navbarContentDrawableFactory);
         chatActivityFadeView.setFadeHeightTop(dp(48));
-        chatActivityFadeView.setFadeHeightBottom(dp(48));
+        chatActivityFadeView.setFadeHeightBottom(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : dp(48));
         contentView.addView(chatActivityFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         if (getDialogId() != getUserConfig().getClientUserId()) {
@@ -8312,7 +8313,8 @@ public class ChatActivity extends BaseFragment implements
         chatActivityEnterView.setViewParentForEmoji(chatInputInAppContainer);
         checkSendButtonBlockedByTyping(false);
 
-        chatInputBubbleContainer.addView(chatActivityEnterView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 7, 0, 7, 0));
+        final int enterHMargin = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : 7;
+        chatInputBubbleContainer.addView(chatActivityEnterView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, enterHMargin, 0, enterHMargin, 0));
 
         int chatListIndex = contentView.indexOfChild(chatListView);
         chatListIndex = chatListIndex < 0 ? contentView.getChildCount() : (chatListIndex + 1);
@@ -8598,7 +8600,8 @@ public class ChatActivity extends BaseFragment implements
         bottomOverlay.setFocusable(true);
         bottomOverlay.setFocusableInTouchMode(true);
         bottomOverlay.setClickable(true);
-        chatInputBubbleContainer.addView(bottomOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.BOTTOM, 7, 0, 7, 0));
+        final int overlayHMargin = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : 7;
+        chatInputBubbleContainer.addView(bottomOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.BOTTOM, overlayHMargin, 0, overlayHMargin, 0));
 
         bottomOverlayText = new TextView(context);
         bottomOverlayText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -16417,6 +16420,7 @@ public class ChatActivity extends BaseFragment implements
                         photoSize = FileLoader.getClosestPhotoSizeWithSize(thumbMediaMessageObject.photoThumbs, AndroidUtilities.getPhotoSize());
                         if (photoSize != null) {
                             size = photoSize.size;
+                            cacheType = 0;
                         }
                     } else {
                         photoSize = FileLoader.getClosestPhotoSizeWithSize(thumbMediaMessageObject.photoThumbs, 320);
@@ -16425,10 +16429,14 @@ public class ChatActivity extends BaseFragment implements
                     photoSizeObject = thumbMediaMessageObject.photoThumbsObject;
                 }
             }
+            if (thumbPhotoSize instanceof TLRPC.TL_photoPathSize) {
+                thumbPhotoSize = null;
+            }
             if (photoSize == thumbPhotoSize) {
                 thumbPhotoSize = null;
             }
-            if (photoSize == null || photoSize instanceof TLRPC.TL_photoSizeEmpty || photoSize.location instanceof TLRPC.TL_fileLocationUnavailable || thumbMediaMessageObject.isAnyKindOfSticker() || thumbMediaMessageObject.isSecretMedia() || thumbMediaMessageObject.isWebpageDocument() || forwardingPreviewView != null) {
+            final ImageLocation replyImgLoc = ImageLocation.getForObject(photoSize, photoSizeObject);
+            if (photoSize == null || replyImgLoc == null || photoSize instanceof TLRPC.TL_photoSizeEmpty || photoSize instanceof TLRPC.TL_photoPathSize || photoSize.location instanceof TLRPC.TL_fileLocationUnavailable || thumbMediaMessageObject.isAnyKindOfSticker() || thumbMediaMessageObject.isSecretMedia() || thumbMediaMessageObject.isWebpageDocument() || forwardingPreviewView != null) {
                 replyImageView.setImageBitmap(null);
                 replyImageLocation = null;
                 replyImageLocationObject = null;
@@ -16438,7 +16446,7 @@ public class ChatActivity extends BaseFragment implements
                 if (thumbMediaMessageObject.isRoundVideo()) {
                     replyImageView.setRoundRadius(AndroidUtilities.dp(17));
                 } else {
-                    replyImageView.setRoundRadius(AndroidUtilities.dp(2));
+                    replyImageView.setRoundRadius(AndroidUtilities.dp(6));
                 }
                 replyImageSize = size;
                 replyImageCacheType = cacheType;
@@ -16447,13 +16455,14 @@ public class ChatActivity extends BaseFragment implements
                 replyImageLocationObject = photoSizeObject;
                 final boolean hasSpoiler = thumbMediaMessageObject.hasMediaSpoilers();
                 replyLayout.current().hasSpoiler = hasSpoiler;
-                replyImageView.setImage(ImageLocation.getForObject(replyImageLocation, photoSizeObject), hasSpoiler ? "5_5_b" : "50_50", ImageLocation.getForObject(thumbPhotoSize, photoSizeObject), hasSpoiler ? "5_5_b" : "50_50_b", null, size, cacheType, thumbMediaMessageObject);
+                replyImageView.setBackground(null);
+                replyImageView.setImage(replyImgLoc, hasSpoiler ? "5_5_b" : "50_50", ImageLocation.getForObject(thumbPhotoSize, photoSizeObject), hasSpoiler ? "5_5_b" : "50_50_b", null, size, cacheType, thumbMediaMessageObject);
                 replyImageView.setVisibility(View.VISIBLE);
                 layoutParams1.leftMargin = layoutParams2.leftMargin = layoutParams3.leftMargin = AndroidUtilities.dp(96);
             }
             replyNameTextView.setLayoutParams(layoutParams1);
             replyObjectTextView.setLayoutParams(layoutParams2);
-            replyObjectTextView.setLayoutParams(layoutParams3);
+            replyObjectHintTextView.setLayoutParams(layoutParams3);
             chatActivityEnterView.showTopView(true, openKeyboard);
         } else {
             fieldPanelShown = 0;
@@ -31533,7 +31542,8 @@ public class ChatActivity extends BaseFragment implements
 
         checkActionBarMenu(false);
         if (replyImageLocation != null && replyLayout != null) {
-            replyLayout.current().image.setImage(ImageLocation.getForObject(replyImageLocation, replyImageLocationObject), "50_50", ImageLocation.getForObject(replyImageThumbLocation, replyImageLocationObject), "50_50_b", null, replyImageSize, replyImageCacheType, replyingMessageObject);
+            final boolean hasSpoiler = replyLayout.current().hasSpoiler;
+            replyLayout.current().image.setImage(ImageLocation.getForObject(replyImageLocation, replyImageLocationObject), hasSpoiler ? "5_5_b" : "50_50", ImageLocation.getForObject(replyImageThumbLocation, replyImageLocationObject), hasSpoiler ? "5_5_b" : "50_50_b", null, replyImageSize, replyImageCacheType, replyingMessageObject);
         }
         if (pinnedImageLocation != null && pinnedMessageImageView != null) {
             MessageObject pinnedMessageObject = pinnedMessageObjects.get(currentPinnedMessageId);
@@ -33971,7 +33981,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     });
 
-                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (com.balgram.pure.reactions.CustomReactionsManager.computePopupReactionsHeightDp(52) + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, -20);
+                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, -20);
                     scrimPopupContainerLayout.addView(reactionsLayout, params);
                     scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
                     scrimPopupContainerLayout.setClipChildren(false);
@@ -34206,7 +34216,21 @@ public class ChatActivity extends BaseFragment implements
             int height = scrimPopupContainerLayout.getMeasuredHeight() + AndroidUtilities.dp(48);
             int keyboardHeight = contentView.measureKeyboardHeight();
             if (keyboardHeight > AndroidUtilities.dp(20)) {
-                totalHeight += keyboardHeight;
+                final int rootHeight = contentView.getRootView() != null ? contentView.getRootView().getHeight() : totalHeight;
+                final int visibleAboveKeyboard = totalHeight >= rootHeight - keyboardHeight / 2
+                        ? Math.max(dp(120), totalHeight - keyboardHeight)
+                        : totalHeight;
+                if (height + dp(24) > visibleAboveKeyboard - dp(24)) {
+                    if (chatActivityEnterView != null) {
+                        chatActivityEnterView.closeKeyboard();
+                    }
+                    if (getParentActivity() != null && getParentActivity().getCurrentFocus() != null) {
+                        AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                    }
+                    totalHeight = Math.max(totalHeight, visibleAboveKeyboard + keyboardHeight);
+                } else {
+                    totalHeight = visibleAboveKeyboard;
+                }
             }
             int popupY;
             int minY = (int) (chatListView.getY() + dp(24));
@@ -36185,7 +36209,6 @@ public class ChatActivity extends BaseFragment implements
             case OPTION_BALGRAM_PLAY_NEXT:
             case OPTION_BALGRAM_ADD_QUEUE:
             case OPTION_BALGRAM_ADD_PLAYLIST:
-            case OPTION_BALGRAM_CUSTOM_REACTIONS:
             case OPTION_BALGRAM_SAVE_STICKER_EMOJI:
                 com.balgram.pure.ui.chat.MessageMenuHelper.handleCustomOption(this, option, selectedObject, selectedObjectGroup);
                 break;
@@ -48351,7 +48374,11 @@ public class ChatActivity extends BaseFragment implements
                 * (1f - animatorSearchResultAsListVisibility.getFloatValue())
                 * (1f - getHashtagTabsShownT());
 
-            topPanelLayout.setPadding(dp(7) + (int) sideMenu, dp(7), dp(7), dp(7));
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                topPanelLayout.setPadding((int) sideMenu, 0, 0, 0);
+            } else {
+                topPanelLayout.setPadding(dp(7) + (int) sideMenu, dp(7), dp(7), dp(7));
+            }
         }
     }
 
@@ -48539,7 +48566,12 @@ public class ChatActivity extends BaseFragment implements
             searchContainer.setTranslationY(dp(54) * hideFactor);
         }
         if (bottomChannelButtonsLayout != null) {
-            bottomChannelButtonsLayout.setTranslationY(dp(54) * hideFactor);
+            final float stableFactor = hideFactor > 0.99f ? 1f : 0f;
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isClassic() && !com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+                bottomChannelButtonsLayout.setTranslationY(dp(54) * hideFactor);
+            } else {
+                bottomChannelButtonsLayout.setTranslationY(dp(54) * stableFactor);
+            }
         }
         if (bottomOverlay != null) {
             bottomOverlay.setTranslationY(dp(54) * hideFactor);

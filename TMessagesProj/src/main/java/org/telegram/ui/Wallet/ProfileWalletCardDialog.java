@@ -291,9 +291,10 @@ public class ProfileWalletCardDialog extends Dialog {
         customizeCardPill.setBackground(com.balgram.pure.ui.theme.PureDrawableFactory.createStrokeRoundedRect(0x66111827, 0x44FFFFFF, 1f, 18f));
         customizeCardPill.setPadding(dp(16), dp(8), dp(16), dp(8));
         customizeCardPill.setAlpha(0);
-        customizeCardPill.setVisibility(isSelf ? View.VISIBLE : View.GONE);
+        final boolean canCustomizeWalletCard = isSelf && com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher();
+        customizeCardPill.setVisibility(canCustomizeWalletCard ? View.VISIBLE : View.GONE);
         customizeCardPill.setOnClickListener(v -> {
-            if (dismissing) return;
+            if (dismissing || !canCustomizeWalletCard) return;
             afterDismiss = () -> fragment.presentFragment(new com.balgram.pure.wallet.WalletCardCustomizerActivity());
             dismiss();
         });

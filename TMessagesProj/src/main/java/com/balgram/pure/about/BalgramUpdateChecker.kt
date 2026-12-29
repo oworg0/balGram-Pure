@@ -76,6 +76,18 @@ object BalgramUpdateChecker {
         if (BalgramConfig.isInitialized()) BalgramConfig.getBoolean(KEY_AUTO_CHECK, true) else true
 
     @JvmStatic
+    fun isBetaChannelEnabled(): Boolean =
+        if (BalgramConfig.isInitialized()) BalgramConfig.isBetaUpdatesEnabled() else false
+
+    @JvmStatic
+    fun setBetaChannelEnabled(enabled: Boolean) {
+        if (BalgramConfig.isInitialized()) {
+            BalgramConfig.setBetaUpdatesEnabled(enabled)
+            notifyListeners()
+        }
+    }
+
+    @JvmStatic
     fun setAutoCheckEnabled(enabled: Boolean) {
         if (BalgramConfig.isInitialized()) {
             BalgramConfig.setBoolean(KEY_AUTO_CHECK, enabled)
@@ -181,8 +193,14 @@ object BalgramUpdateChecker {
             var conn: HttpURLConnection? = null
             var resultInfo: UpdateInfo? = null
             var statusCode: String
+            val includeBeta = isBetaChannelEnabled()
+            val targetUrl = if (includeBeta) {
+                BalgramSupportConfig.GITHUB_LATEST_RELEASE_API.removeSuffix("/latest") + "?per_page=10"
+            } else {
+                BalgramSupportConfig.GITHUB_LATEST_RELEASE_API
+            }
             try {
-                conn = (URL(BalgramSupportConfig.GITHUB_LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+                conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 10000
@@ -192,7 +210,22 @@ object BalgramUpdateChecker {
                 val code = conn.responseCode
                 if (code in 200..299) {
                     val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val json = JSONObject(body)
+                    val json: JSONObject? = if (includeBeta && body.trimStart().startsWith("[")) {
+                        val arr = org.json.JSONArray(body)
+                        var best: JSONObject? = null
+                        for (i in 0 until arr.length()) {
+                            val item = arr.optJSONObject(i) ?: continue
+                            if (item.optBoolean("draft", false)) continue
+                            best = item
+                            break
+                        }
+                        best
+                    } else {
+                        JSONObject(body)
+                    }
+                    if (json == null) {
+                        statusCode = STATUS_NO_RELEASES
+                    } else {
                     val tag = json.optString("tag_name", "").trim()
                     val htmlUrl = json.optString("html_url", BalgramSupportConfig.GITHUB_RELEASES_URL)
                     val notes = json.optString("body", "").take(600)
@@ -227,6 +260,7 @@ object BalgramUpdateChecker {
                     }
                     if (tag.isNotEmpty()) {
                         resultInfo = UpdateInfo(tag, htmlUrl, apkUrl.ifBlank { htmlUrl }, notes, newer)
+                    }
                     }
                 } else if (code == 404) {
                     statusCode = STATUS_NO_RELEASES

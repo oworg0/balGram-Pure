@@ -1649,23 +1649,44 @@ public class FilterTabsView extends FrameLayout {
             canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
 
             final float add = additionalTabWidth / 2f;
-
-            final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
-            selectorDrawable.setAlpha(31);
-            selectorDrawable.draw(canvas);
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                final int left = (int) (indicatorX - dp(4) - add);
+                final int right = (int) (indicatorX + indicatorWidth + dp(4) + add);
+                final int bottom = getMeasuredHeight();
+                final int top = bottom - dp(3);
+                final float r = AndroidUtilities.dpf2(2);
+                selectorDrawable.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+                selectorDrawable.setBounds(left, top, right, bottom);
+                selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
+                selectorDrawable.draw(canvas);
+            } else {
+                final float rad = AndroidUtilities.dpf2(14);
+                selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
+                final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
+                selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
+                selectorDrawable.setAlpha(31);
+                selectorDrawable.draw(canvas);
+            }
             canvas.restore();
         }
     }
 
     private final Path clipPath = new Path();
 
+    private void updateClipPath(int w, int h) {
+        clipPath.rewind();
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            clipPath.addRect(0, 0, w, h, Path.Direction.CW);
+        } else {
+            clipPath.addRoundRect(dp(9), dp(9), w - dp(9), h - dp(9),
+                dp(16), dp(16), Path.Direction.CW);
+        }
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        clipPath.rewind();
-        clipPath.addRoundRect(dp(9), dp(9), w - dp(9), h - dp(9),
-            dp(16), dp(16), Path.Direction.CW);
+        updateClipPath(w, h);
     }
 
     @Override
@@ -1677,10 +1698,29 @@ public class FilterTabsView extends FrameLayout {
             final int wasAlpha = Theme.dividerPaint.getAlpha();
             Theme.dividerPaint.setAlpha((int) (wasAlpha * unreadOnlyBannerProgress));
             final float y = unreadOnlyBanner.getTop();
-            canvas.drawLine(dp(9), y, getMeasuredWidth() - dp(9), y, Theme.dividerPaint);
+            final float pad = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 0 : dp(9);
+            canvas.drawLine(pad, y, getMeasuredWidth() - pad, y, Theme.dividerPaint);
             Theme.dividerPaint.setAlpha(wasAlpha);
         }
         canvas.restore();
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            final float lineY = getMeasuredHeight() - Math.max(1, dp(0.5f));
+            Theme.dividerPaint.setColor(Theme.getColor(Theme.key_divider, resourcesProvider));
+            canvas.drawRect(0, lineY, getMeasuredWidth(), getMeasuredHeight(), Theme.dividerPaint);
+        }
+    }
+
+    public void updateStyle() {
+        updateClipPath(getWidth(), getHeight());
+        final float rad = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? AndroidUtilities.dpf2(2) : AndroidUtilities.dpf2(14);
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, 0, 0, 0, 0});
+        } else {
+            selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
+        }
+        updateColors();
+        requestLayout();
+        invalidate();
     }
 
     public void updateColors() {

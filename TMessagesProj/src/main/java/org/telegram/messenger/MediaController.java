@@ -1223,6 +1223,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     private boolean audioRecorderPaused;
     private AudioRecord audioRecorder;
+    private com.balgram.pure.media.BalgramNoiseSuppressionHelper.SessionHandle balgramNsHandle;
     public TLRPC.TL_document recordingAudio;
     private int recordingGuid = -1;
     private int recordingCurrentAccount;
@@ -4953,7 +4954,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 recordingAudioFile.delete();
                 recordingAudioFile = null;
                 try {
-                    audioRecorder.release();
+                    com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+                    balgramNsHandle = null;
                     audioRecorder = null;
                 } catch (Exception e2) {
                     FileLog.e(e2);
@@ -5101,7 +5103,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
                 sendAfterDone = 4;
                 audioRecorder.stop();
-                audioRecorder.release();
+                com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+                balgramNsHandle = null;
                 audioRecorder = null;
                 recordQueue.postRunnable(() -> {
                     stopRecord();
@@ -5162,7 +5165,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         requestRecordAudioFocus(true);
 //                        MediaDataController.getInstance(recordingCurrentAccount).pushDraftVoiceMessage(recordDialogId, recordTopicId, null);
 //
-                        audioRecorder = new AudioRecord(MediaRecorder.AudioSource.DEFAULT, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, recordBufferSize);
+                        audioRecorder = com.balgram.pure.media.BalgramNoiseSuppressionHelper.createAudioRecord(MediaRecorder.AudioSource.DEFAULT, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, recordBufferSize);
+                        balgramNsHandle = com.balgram.pure.media.BalgramNoiseSuppressionHelper.attach(audioRecorder);
                         recordStartTime = System.currentTimeMillis();
                         writtenFrame = 0;
                         samplesCount = 0;
@@ -5265,7 +5269,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
 
                 audioRecorderPaused = false;
-                audioRecorder = new AudioRecord(MediaRecorder.AudioSource.DEFAULT, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, recordBufferSize);
+                audioRecorder = com.balgram.pure.media.BalgramNoiseSuppressionHelper.createAudioRecord(MediaRecorder.AudioSource.DEFAULT, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, recordBufferSize);
+                        balgramNsHandle = com.balgram.pure.media.BalgramNoiseSuppressionHelper.attach(audioRecorder);
                 recordStartTime = System.currentTimeMillis();
                 recordTimeCount = 0;
                 writtenFrame = 0;
@@ -5294,7 +5299,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     recordingPrevAudioFile = null;
                 }
                 try {
-                    audioRecorder.release();
+                    com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+                    balgramNsHandle = null;
                     audioRecorder = null;
                 } catch (Exception e2) {
                     FileLog.e(e2);
@@ -5465,7 +5471,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
         try {
             if (audioRecorder != null) {
-                audioRecorder.release();
+                com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+                balgramNsHandle = null;
                 audioRecorder = null;
             }
         } catch (Exception e) {

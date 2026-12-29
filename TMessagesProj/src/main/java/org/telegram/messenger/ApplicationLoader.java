@@ -228,6 +228,7 @@ public class ApplicationLoader extends Application {
                         ConnectionsManager.getInstance(a).checkConnection();
                         FileLoader.getInstance(a).onNetworkChanged(isSlow);
                     }
+                    com.balgram.pure.analytics.BalgramAnalyticsManager.checkDailyStatsOnNetworkChange(context);
                 }
             };
             IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
@@ -258,7 +259,6 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
-        com.balgram.pure.analytics.BalgramAnalyticsManager.trackAppStartIfAllowed(applicationContext);
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
@@ -353,6 +353,7 @@ public class ApplicationLoader extends Application {
             com.balgram.pure.config.BalgramConfig.init(applicationContext);
             com.balgram.pure.crash.BalgramCrashHandler.install(applicationContext);
             com.balgram.pure.crash.BalgramCrashHandler.sendPendingCrashLogAsync(applicationContext);
+            com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(applicationContext, com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_LAUNCH);
             TgWsProxyManager.init(applicationContext);
         }
 

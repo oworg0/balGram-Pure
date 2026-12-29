@@ -1357,13 +1357,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkOptionalTabs();
         if (dockConfigListener == null) {
             dockConfigListener = key -> {
-                if (key != null && key.startsWith("pure_dock_")) {
+                if (key != null && (key.startsWith("pure_dock_") || com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key))) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (!destroyed) {
                             checkOptionalTabs();
                             reorderTabsInLayout();
                             applyPureDockToTabs();
                             checkUi_optionalTabsVisible(false);
+                            if (com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
+                                blur3_updateColors();
+                                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
+                            }
                         }
                     });
                 }
@@ -1404,6 +1408,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void checkUi_fadeView() {
         if (viewPager == null || fadeView == null) {
+            return;
+        }
+        if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isClassic()) {
+            fadeView.setAlpha(0f);
+            fadeView.setVisibility(View.GONE);
             return;
         }
 

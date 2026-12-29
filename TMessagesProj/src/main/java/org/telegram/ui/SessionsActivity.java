@@ -1406,7 +1406,31 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     }
 
     @Override
+    protected boolean useFadeDrawableForActionBar() {
+        return false;
+    }
+
+    private void applySolidHeaderAndClip(int insetTop, int insetBottom) {
+        if (simpleActionBar != null) {
+            simpleActionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+        }
+        if (listView != null) {
+            listView.setClipToPadding(true);
+            AndroidUtilities.setViewLayoutMargins(listView, 0, 0, 0, 0);
+            listView.setPadding(0, insetTop + ActionBar.getCurrentActionBarHeight(), 0, insetBottom);
+        }
+    }
+
+    @Override
+    public View performCreateView(Context context) {
+        View view = super.performCreateView(context);
+        applySolidHeaderAndClip(mSystemInsets != null ? mSystemInsets.top : AndroidUtilities.statusBarHeight, mSystemInsets != null ? mSystemInsets.bottom : 0);
+        return view;
+    }
+
+    @Override
     public void onInsets(int left, int top, int right, int bottom) {
+        applySolidHeaderAndClip(top, bottom);
         if (undoView != null) {
             undoView.setTranslationY(-bottom);
         }

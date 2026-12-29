@@ -474,6 +474,7 @@ public class GlassCaptureSourceCanvas {
 
             normalizedPositionGlassWithOffset.set(normalizedPosition);
             normalizedPositionGlassWithOffset.offset(glassOffsetX, glassOffsetY);
+            clipToRoot(normalizedPositionGlassWithOffset, glassDownsample, rootWidth, rootHeight);
             normalizedPositionFrostedGlassWithOffset.set(normalizedPosition);
             normalizedPositionFrostedGlassWithOffset.offset(
                     frostedGlassOffsetX, frostedGlassOffsetY);

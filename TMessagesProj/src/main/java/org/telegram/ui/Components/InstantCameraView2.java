@@ -169,7 +169,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         ));
 
         cameraContainer = new CameraContainer(context);
+        cameraContainer.setClipChildren(false);
+        cameraContainer.setClipToPadding(false);
         progressView = new RoundVideoProgressView(context);
+        progressView.setClipChildren(false);
+        progressView.setClipToPadding(false);
         previewContainer = new FrameLayout(context);
         textureView = createTextureView(context);
         previewContainer.addView(textureView, LayoutHelper.createFrame(

@@ -346,9 +346,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
         actionBarFadeView = new View(context);
-        actionBarFadeView.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(actionBarFadeView));
-        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
-            actionBarFadeView.setVisibility(View.GONE);
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            actionBarFadeView.setBackgroundColor(com.balgram.pure.ui.theme.PureSettingsStyleHelper.getScreenBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray)));
+            actionBarFadeView.setAlpha(0f);
+            actionBarFadeView.setVisibility(View.VISIBLE);
+        } else {
+            actionBarFadeView.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(actionBarFadeView));
         }
         contentView.addView(actionBarFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.TOP));
         contentView.addView(simpleActionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP));
@@ -558,6 +561,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (topView != null) {
                 topView.setBackgroundColor(screenBg);
             }
+            if (actionBarFadeView != null) {
+                actionBarFadeView.setBackgroundColor(screenBg);
+            }
         }
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -741,7 +747,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void updateActionBarFadeHeight(int insetTop) {
         if (actionBarFadeView == null) return;
-        int height = insetTop + ActionBar.getCurrentActionBarHeight();
+        int height = insetTop + ActionBar.getCurrentActionBarHeight() + dp(6);
         ViewGroup.LayoutParams params = actionBarFadeView.getLayoutParams();
         if (params.height != height) {
             params.height = height;

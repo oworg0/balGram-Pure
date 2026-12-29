@@ -62,7 +62,7 @@ final class AudioRecorderV2Controller {
                 .setOutputDirectory(outputDirectory)
                 .setMinimumDurationMs(700L)
                 .setMaximumDurationMs(0L)
-                .setNoiseSuppression(SharedSettings.audioRecorderNoiseSuppression.get())
+                .setNoiseSuppression(com.balgram.pure.media.BalgramNoiseSuppressionHelper.resolveAudioRecorderV2NoiseSuppression(SharedSettings.audioRecorderNoiseSuppression.get()))
                 .setPreviewPlaybackEnabled(false)
                 .setListener(new AudioRecordingSession.Listener() {
                     @Override

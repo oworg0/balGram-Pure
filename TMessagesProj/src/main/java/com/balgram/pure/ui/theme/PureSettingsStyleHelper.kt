@@ -113,9 +113,21 @@ object PureSettingsStyleHelper {
     @JvmStatic
     fun styleTextInfoPrivacyCell(cell: View?, textView: TextView?) {
         if (!isUnifiedSettingsActive() || cell == null) return
+        cell.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         val secondary = PureThemeManager.getActivePalette()?.textSecondary
             ?: Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4)
         textView?.setTextColor(secondary)
+    }
+
+    @JvmStatic
+    fun getContactsColorfulIconColors(stockTop: Int, stockBottom: Int): IntArray {
+        if (!PureThemeManager.isOverrideActive() && !isUnifiedSettingsActive()) {
+            return intArrayOf(stockTop, stockBottom)
+        }
+        val accent = PureThemeManager.getEffectiveAccentColor()
+        val top = PureThemePalette.mix(accent, 0xFFFFFFFF.toInt(), 0.10f)
+        val bottom = PureThemePalette.mix(accent, 0xFF000000.toInt(), 0.14f)
+        return intArrayOf(top, bottom)
     }
 
     @JvmStatic

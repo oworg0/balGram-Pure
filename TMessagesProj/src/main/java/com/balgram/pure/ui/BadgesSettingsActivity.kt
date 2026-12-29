@@ -18,9 +18,13 @@ import com.balgram.pure.badges.BalgramBadgeManager
 import com.balgram.pure.badges.BalgramBadgeManager.BadgeType
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.relay.BalgramRelayConfig
+import com.balgram.pure.relay.DeviceSecureStorage
+import com.balgram.pure.relay.DonorAuthManager
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemePalette
+import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
@@ -30,29 +34,96 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
+import java.util.concurrent.Executors
 
 /**
  * Dedicated preview and registry screen for balGram Pure minimalist badges:
  * DEVELOPER, SUPPORTER, OFFICIAL, GOLD, DIAMOND, EMERALD.
  */
-class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
+class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, DonorAuthManager.Listener {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
+    private var previewParticleStyle: Int = 0
+    private var particleSaving = false
+    private val ioExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "balgram-badges-ui").apply { isDaemon = true }
+    }
 
     override fun onFragmentCreate(): Boolean {
         BalgramBadgeManager.addListener(this)
+        DonorAuthManager.addListener(this)
+        val selfUser = UserConfig.getInstance(currentAccount).currentUser
+        previewParticleStyle = selfUser?.let { BalgramBadgeManager.getParticleForUser(it.id) } ?: 0
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
         BalgramBadgeManager.removeListener(this)
+        DonorAuthManager.removeListener(this)
+        ioExecutor.shutdownNow()
         super.onFragmentDestroy()
+    }
+
+    override fun onDonorAuthChanged() {
+        val ctx = parentActivity ?: return
+        rebuildUi(ctx)
     }
 
     override fun onResume() {
         super.onResume()
         parentActivity?.let { rebuildUi(it) }
+    }
+
+    private fun applyParticleSelection(context: Context, selfBadge: BadgeType?, style: Int) {
+        if (selfBadge == null || !selfBadge.isSupporterOrHigher || !BalgramBadgeManager.canUseParticle(selfBadge, style)) {
+            return
+        }
+        val appCtx = context.applicationContext
+        previewParticleStyle = style
+        val token = DonorAuthManager.getToken(appCtx)
+        if (!DonorAuthManager.isLinked(appCtx) || token.isEmpty()) {
+            DonorAuthManager.startLinking(context, afterLinked = {
+                val activeCtx = parentActivity ?: appCtx
+                applyParticleSelection(activeCtx, selfBadge, style)
+            })
+            return
+        }
+        if (particleSaving) return
+        particleSaving = true
+        val deviceId = DeviceSecureStorage.getOrCreateDeviceId(appCtx)
+        BalgramBadgeManager.setOptimisticLocalParticle(style)
+        rebuildUi(context)
+        ioExecutor.execute {
+            val payload = JSONObject()
+                .put("particle", style)
+                .put("device_id", deviceId)
+            val resp = BalgramRelayConfig.post(
+                "/api/donor/particle",
+                payload,
+                bearerToken = token,
+                extraHeaders = mapOf("X-Device-Id" to deviceId)
+            )
+            AndroidUtilities.runOnUIThread {
+                particleSaving = false
+                val act = parentActivity ?: appCtx
+                if (resp.ok) {
+                    Toast.makeText(
+                        act,
+                        BalgramLocale.trFmt("Стиль частиц обновлён: %s", "Particle style updated: %s", BalgramBadgeManager.particleTitle(style)),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    if (resp.httpCode == 401) DonorAuthManager.unlink(appCtx)
+                    Toast.makeText(
+                        act,
+                        BalgramLocale.trFmt("Ошибка сохранения: %s", "Save failed: %s", resp.error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                parentActivity?.let { rebuildUi(it) }
+            }
+        }
     }
 
     override fun onRegistryUpdated() {
@@ -154,10 +225,17 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
 
         if (previewBadge != null) {
             val badgeView = ImageView(context).apply {
-                setImageDrawable(BalgramBadgeDrawable.create(previewBadge, sizeDp = 20f, context = context))
+                setImageDrawable(
+                    BalgramBadgeDrawable.create(
+                        previewBadge,
+                        sizeDp = 20f,
+                        context = context,
+                        particleStyle = previewParticleStyle
+                    )
+                )
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
             }
-            nameLine.addView(badgeView, LinearLayout.LayoutParams(AndroidUtilities.dp(26f), AndroidUtilities.dp(26f)).apply {
+            nameLine.addView(badgeView, LinearLayout.LayoutParams(AndroidUtilities.dp(28f), AndroidUtilities.dp(28f)).apply {
                 leftMargin = AndroidUtilities.dp(5f)
             })
         }
@@ -215,7 +293,89 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
         previewCard.addView(chipsScroll)
         BalgramSettingsUi.addCardWithEdges(container, previewCard)
 
-        // 2. Gallery of all 6 badges
+        // 2. Compact particle style selector (strictly hidden unless supporter or higher; only unlocked styles shown)
+        if (selfBadge != null && selfBadge.isSupporterOrHigher) {
+            container.addView(
+                BalgramSettingsUi.createSectionHeader(
+                    context,
+                    BalgramLocale.tr("Стиль частиц значка", "Badge particle style")
+                )
+            )
+            val particleCard = BalgramSettingsUi.createCard(context)
+            val particleScroll = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(12f), AndroidUtilities.dp(12f), AndroidUtilities.dp(12f))
+            }
+            val particleRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val demoBadge = previewBadge ?: selfBadge
+            val maxStyle = selfBadge.maxParticleStyle
+            for (styleId in 0..maxStyle) {
+                val selected = previewParticleStyle == styleId
+                val tile = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = PureDrawableFactory.createRoundedRect(
+                        if (selected) PureThemePalette.withAlpha(demoBadge.colorArgb, if (isDark) 0x2E else 0x18)
+                        else PureThemePalette.withAlpha(textPrimary, if (isDark) 0x10 else 0x06),
+                        12f
+                    )
+                    setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(9f), AndroidUtilities.dp(10f), AndroidUtilities.dp(8f))
+                    minimumWidth = AndroidUtilities.dp(74f)
+                    setOnClickListener { applyParticleSelection(context, selfBadge, styleId) }
+                }
+                val iconFrame = FrameLayout(context).apply {
+                    clipChildren = false
+                    clipToPadding = false
+                    addView(ImageView(context).apply {
+                        setImageDrawable(
+                            BalgramBadgeDrawable.create(
+                                demoBadge,
+                                sizeDp = 24f,
+                                context = context,
+                                particleStyle = styleId
+                            )
+                        )
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    }, FrameLayout.LayoutParams(AndroidUtilities.dp(34f), AndroidUtilities.dp(34f), Gravity.CENTER))
+                }
+                tile.addView(iconFrame, LinearLayout.LayoutParams(AndroidUtilities.dp(38f), AndroidUtilities.dp(38f)))
+                tile.addView(TextView(context).apply {
+                    text = BalgramBadgeManager.particleTitle(styleId)
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f)
+                    typeface = if (selected) AndroidUtilities.bold() else android.graphics.Typeface.DEFAULT
+                    setTextColor(if (selected) demoBadge.colorArgb else textPrimary)
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = AndroidUtilities.dp(4f)
+                })
+                particleRow.addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (styleId > 0) leftMargin = AndroidUtilities.dp(8f)
+                })
+            }
+            particleScroll.addView(particleRow)
+            particleCard.addView(particleScroll)
+            BalgramSettingsUi.addCardWithEdges(container, particleCard)
+            if (!DonorAuthManager.isLinked(context)) {
+                container.addView(
+                    BalgramSettingsUi.createHintText(
+                        context,
+                        BalgramLocale.tr(
+                            "При первом сохранении устройство привяжется через @${BalgramRelayConfig.SERVICE_BOT_USERNAME}.",
+                            "On first save, your device will link via @${BalgramRelayConfig.SERVICE_BOT_USERNAME}."
+                        ),
+                        topDp = 4f,
+                        bottomDp = 2f
+                    )
+                )
+            }
+        }
+
+        // 3. Gallery of all 6 badges
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Все значки", "All badges")))
         val galleryCard = BalgramSettingsUi.createCard(context)
         val badges = BadgeType.values()
@@ -232,120 +392,7 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener {
             }
             galleryCard.addView(row)
         }
-        BalgramSettingsUi.addCardWithEdges(container, galleryCard)
-
-        container.addView(
-            BalgramSettingsUi.createHintText(
-                context,
-                BalgramLocale.tr(
-                    "Отображаются в списке чатов, поиске, шапке чата и профиле. Предупреждения GiD имеют приоритет.",
-                    "Shown in chat list, search, chat header, and profile. GiD warnings take priority."
-                ),
-                topDp = 6f,
-                bottomDp = 2f
-            )
-        )
-
-        // 3. Registry sync status (no URLs, no JSON/hash details, no counts)
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Синхронизация значков", "Badge sync")))
-        val registryCard = BalgramSettingsUi.createCard(context)
-        val refreshing = BalgramBadgeManager.isRefreshing()
-        val loaded = BalgramBadgeManager.hasLoadedRegistry()
-
-        registryCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Статус", "Status"),
-                subtitle = BalgramBadgeManager.getSyncStatusSubtitle(),
-                value = BalgramBadgeManager.getSyncPercentLabel(),
-                valueColor = when {
-                    refreshing -> accent
-                    loaded -> BalgramSettingsUi.successColor()
-                    else -> textSecondary
-                },
-                showChevron = false,
-                showDivider = true
-            )
-        )
-        registryCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Последнее обновление", "Last updated"),
-                value = BalgramBadgeManager.formatLastUpdated(),
-                valueColor = textSecondary,
-                showChevron = false,
-                showDivider = false
-            )
-        )
-        BalgramSettingsUi.addCardWithEdges(container, registryCard)
-
-        val m = BalgramSettingsUi.sideMarginPx()
-        val refreshBtn = BalgramSettingsUi.createPrimaryButton(
-            context = context,
-            label = if (refreshing) {
-                BalgramBadgeManager.getSyncPercentLabel()
-            } else {
-                BalgramLocale.tr("Обновить значки", "Refresh badges")
-            },
-            bgColor = accent,
-            fgColor = BalgramSettingsUi.onAccentColor(accent),
-            loading = refreshing,
-            enabled = !refreshing
-        ) {
-            BalgramBadgeManager.refreshRemoteRegistryAsync { _ ->
-                parentActivity?.let {
-                    Toast.makeText(
-                        it,
-                        BalgramBadgeManager.getSyncPercentLabel(),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    rebuildUi(it)
-                }
-            }
-        }
-        container.addView(refreshBtn, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            setMargins(m, AndroidUtilities.dp(16f), m, AndroidUtilities.dp(6f))
-        })
-
-        // 4. Conditions summary
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Условия получения", "How to earn badges")))
-        val infoCard = BalgramSettingsUi.createCard(context)
-        val infoWrap = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
-        }
-        infoWrap.addView(BalgramSettingsUi.createBodyText(
-            context,
-            BalgramLocale.tr(
-                "• Разработчик — участники разработки balGram Pure.\n" +
-                    "• Поддержавший разработку — помощь проекту.\n" +
-                    "• Официальный ресурс — официальные каналы и боты.\n" +
-                    "• Золото / Алмаз / Изумруд — выбор одного значка при поддержке от \$5.",
-                "• Developer — balGram Pure contributors.\n" +
-                    "• Supporter — helped support the project.\n" +
-                    "• Official — official channels and bots.\n" +
-                    "• Gold / Diamond / Emerald — pick one badge with a \$5+ donation."
-            ),
-            sizeSp = 13.5f,
-            color = textSecondary
-        ))
-        infoCard.addView(infoWrap)
-        BalgramSettingsUi.addCardWithEdges(container, infoCard, bottomDp = 6f)
-
-        container.addView(
-            BalgramSettingsUi.createHintText(
-                context,
-                BalgramLocale.tr(
-                    "Предпросмотр действует только на этом экране.",
-                    "Preview applies to this screen only."
-                ),
-                topDp = 6f,
-                bottomDp = 8f
-            )
-        )
+        BalgramSettingsUi.addCardWithEdges(container, galleryCard, bottomDp = 12f)
     }
 
     private fun createBadgeGalleryRow(

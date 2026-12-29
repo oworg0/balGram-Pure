@@ -59,7 +59,9 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        backgroundDrawable.draw(canvas);
+        if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            backgroundDrawable.draw(canvas);
+        }
         super.draw(canvas);
     }
 

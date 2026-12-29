@@ -60,6 +60,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private volatile boolean stopping;
     private volatile boolean workersAbandoned;
     private volatile boolean segmentRejected;
+    private com.balgram.pure.media.BalgramNoiseSuppressionHelper.SessionHandle balgramNsHandle;
     private boolean stopFinalizationStarted;
     private int runningWorkers;
     private boolean releaseAfterWorkers;
@@ -337,9 +338,11 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 + ", minBufferSize=" + minBufferSize
                 + ", audioBufferSize=" + audioBufferSize);
         audioCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        audioRecord = new AudioRecord(MediaRecorder.AudioSource.CAMCORDER, AUDIO_SAMPLE_RATE,
+        audioRecord = com.balgram.pure.media.BalgramNoiseSuppressionHelper.createAudioRecord(
+                MediaRecorder.AudioSource.CAMCORDER, AUDIO_SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, audioBufferSize);
         if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Unable to initialize AudioRecord");
+        balgramNsHandle = com.balgram.pure.media.BalgramNoiseSuppressionHelper.attach(audioRecord);
     }
 
     private void drainVideo() {
@@ -775,6 +778,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         started = false;
         audioReadyListener = null;
         videoReadyListener = null;
+        com.balgram.pure.media.BalgramNoiseSuppressionHelper.releaseQuietly(balgramNsHandle);
+        balgramNsHandle = null;
         if (audioRecord != null) { audioRecord.release(); audioRecord = null; }
         if (videoInputSurface != null) { videoInputSurface.release(); videoInputSurface = null; }
         releaseCodec(videoCodec);

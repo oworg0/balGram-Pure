@@ -4,13 +4,16 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.View
@@ -29,15 +32,20 @@ import kotlin.math.sin
 
 /**
  * Branded vector badge drawable for balGram Pure.
- * Renders a soft radial glow (no ShadowLayer, hardware-accelerated & fast while scrolling),
- * subtle twinkling sparkle particles around the contour (static when animations/power-saver off),
- * and a crisp rounded-octagon medallion with a dp-scaled contour stroke and tinted glyph.
- * Contrast adapts automatically across System, AMOLED, White, and Emerald themes.
+ * Supports 7 particle modes (0 = standard clean halo, 1..3 = supporter tier, 4..6 = donor/dev tier):
+ * - 0: Standard (soft radial halo, no extra particles)
+ * - 1: Sparkles (twinkling 4-point stars around the medallion)
+ * - 2: Orbit (two glowing beads rotating smoothly on orbit with soft trails)
+ * - 3: Pulse (breathing aura halo in role color)
+ * - 4: Shards (floating micro diamond facets with shimmer)
+ * - 5: Comet (luminous sweeping trail arc around the medallion contour)
+ * - 6: Aurora (iridescent rotating holographic glow with micro sparkles)
  */
 class BalgramBadgeDrawable(
     val type: BalgramBadgeManager.BadgeType,
     private val sizeDp: Float = DEFAULT_SIZE_DP,
-    context: Context? = ApplicationLoader.applicationContext
+    context: Context? = ApplicationLoader.applicationContext,
+    val particleStyle: Int = PARTICLE_NONE
 ) : Drawable() {
 
     private val coreSizePx: Int = AndroidUtilities.dp(sizeDp)
@@ -62,8 +70,18 @@ class BalgramBadgeDrawable(
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
+    private val fxStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val auroraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        isDither = true
+    }
     private val medallionPath = Path()
-    private val starPath = Path()
+    private val tempPath = Path()
+    private val arcRect = RectF()
+    private val fxMatrix = Matrix()
 
     private val animTickRunnable = Runnable {
         lastScheduleMs = 0L
@@ -80,7 +98,10 @@ class BalgramBadgeDrawable(
     private var strokeBaseAlpha = 255
     private var particleColorMain = Color.WHITE
     private var particleColorGlint = Color.WHITE
+    private var auroraShader: SweepGradient? = null
     private var lastScheduleMs = 0L
+
+    private val clampedParticle: Int = particleStyle.coerceIn(PARTICLE_NONE, PARTICLE_AURORA)
 
     override fun getIntrinsicWidth(): Int = totalSizePx
     override fun getIntrinsicHeight(): Int = totalSizePx
@@ -93,7 +114,7 @@ class BalgramBadgeDrawable(
         cachedDrawSize = coreSize
         cachedIsDark = isDark
 
-        val glowRadius = coreSize * 0.50f
+        val glowRadius = coreSize * 0.52f
         val strokeWidth = (coreSize * 0.062f).coerceAtLeast(AndroidUtilities.dpf2(0.85f))
         val medallionRadius = (coreSize * 0.39f).coerceAtLeast(1f)
 
@@ -123,8 +144,8 @@ class BalgramBadgeDrawable(
             strokeBaseAlpha = 0xEE
             strokePaint.color = ColorUtils.setAlphaComponent(strokeColor, strokeBaseAlpha)
 
-            particleColorMain = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.32f)
-            particleColorGlint = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.80f)
+            particleColorMain = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.34f)
+            particleColorGlint = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.84f)
 
             val glyphTint = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.20f)
             inner?.colorFilter = customColorFilter ?: PorterDuffColorFilter(glyphTint, PorterDuff.Mode.SRC_IN)
@@ -151,14 +172,31 @@ class BalgramBadgeDrawable(
             strokePaint.color = ColorUtils.setAlphaComponent(strokeColor, strokeBaseAlpha)
 
             particleColorMain = ColorUtils.blendARGB(baseColor, Color.BLACK, 0.08f)
-            particleColorGlint = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.55f)
+            particleColorGlint = ColorUtils.blendARGB(baseColor, Color.WHITE, 0.60f)
 
             val glyphTint = ColorUtils.blendARGB(baseColor, Color.BLACK, 0.20f)
             inner?.colorFilter = customColorFilter ?: PorterDuffColorFilter(glyphTint, PorterDuff.Mode.SRC_IN)
         }
+
+        if (clampedParticle == PARTICLE_AURORA) {
+            val c1 = ColorUtils.setAlphaComponent(baseColor, if (isDark) 0x99 else 0x6E)
+            val c2 = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(baseColor, 0xFF38BDF8.toInt(), 0.6f), if (isDark) 0x90 else 0x66)
+            val c3 = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(baseColor, 0xFFA855F7.toInt(), 0.55f), if (isDark) 0x88 else 0x62)
+            val c4 = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(baseColor, 0xFF10B981.toInt(), 0.5f), if (isDark) 0x8A else 0x64)
+            auroraShader = SweepGradient(
+                0f, 0f,
+                intArrayOf(c1, c2, c3, c4, c1),
+                floatArrayOf(0f, 0.25f, 0.55f, 0.80f, 1f)
+            )
+            auroraPaint.shader = auroraShader
+        } else {
+            auroraShader = null
+            auroraPaint.shader = null
+        }
     }
 
     private fun shouldAnimateParticles(): Boolean {
+        if (clampedParticle == PARTICLE_NONE) return false
         return try {
             SharedConfig.animationsEnabled() && !LiteMode.isPowerSaverApplied()
         } catch (_: Throwable) {
@@ -166,32 +204,146 @@ class BalgramBadgeDrawable(
         }
     }
 
-    private fun drawParticles(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, nowMs: Long) {
-        val timeSec = if (animate) nowMs * 0.001 else 0.0
-        for (i in 0 until PARTICLE_COUNT) {
+    private fun drawSparkles(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, timeSec: Double) {
+        for (i in 0 until SPARKLE_COUNT) {
             val wave = if (animate) {
-                (0.5 + 0.5 * sin(timeSec * PARTICLE_SPEED[i] + PARTICLE_PHASE[i])).toFloat()
+                (0.5 + 0.5 * sin(timeSec * SPARKLE_SPEED[i] + SPARKLE_PHASE[i])).toFloat()
             } else {
-                if (PARTICLE_IS_STAR[i]) 0.72f else 0.56f
+                if (SPARKLE_IS_STAR[i]) 0.78f else 0.58f
             }
             val pAlpha = ((0.24f + 0.76f * wave) * alphaScale * 255f).toInt().coerceIn(0, 255)
             if (pAlpha <= 2) continue
-            val pScale = if (animate) 0.65f + 0.48f * wave else 0.90f
-            val dist = coreSize * PARTICLE_DIST_RATIO[i]
-            val px = PARTICLE_COS[i] * dist
-            val py = PARTICLE_SIN[i] * dist
-            val r = (coreSize * PARTICLE_SIZE_RATIO[i] * pScale).coerceAtLeast(0.6f)
-
-            val base = if (PARTICLE_USE_GLINT[i]) particleColorGlint else particleColorMain
-            particlePaint.color = base
+            val pScale = if (animate) 0.65f + 0.52f * wave else 0.92f
+            val dist = coreSize * SPARKLE_DIST_RATIO[i]
+            val px = SPARKLE_COS[i] * dist
+            val py = SPARKLE_SIN[i] * dist
+            val r = (coreSize * SPARKLE_SIZE_RATIO[i] * pScale).coerceAtLeast(0.65f)
+            particlePaint.color = if (SPARKLE_USE_GLINT[i]) particleColorGlint else particleColorMain
             particlePaint.alpha = pAlpha
-
-            if (PARTICLE_IS_STAR[i]) {
-                buildFourPointStarPath(starPath, px, py, r)
-                canvas.drawPath(starPath, particlePaint)
+            if (SPARKLE_IS_STAR[i]) {
+                buildFourPointStarPath(tempPath, px, py, r)
+                canvas.drawPath(tempPath, particlePaint)
             } else {
                 canvas.drawCircle(px, py, r, particlePaint)
             }
+        }
+    }
+
+    private fun drawOrbit(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, timeSec: Double) {
+        val orbitR = coreSize * 0.495f
+        val baseAngle = if (animate) timeSec * 2.25 else -0.7
+        val beadR = (coreSize * 0.064f).coerceAtLeast(1.0f)
+        for (b in 0 until 2) {
+            val headAngle = baseAngle + b * PI
+            val tailColor = if (b == 0) particleColorMain else particleColorGlint
+            for (t in 3 downTo 1) {
+                val ta = headAngle - t * 0.24
+                val tx = (cos(ta) * orbitR).toFloat()
+                val ty = (sin(ta) * orbitR).toFloat()
+                val alpha = ((0.55f - t * 0.14f) * alphaScale * 255f).toInt().coerceIn(0, 255)
+                particlePaint.color = tailColor
+                particlePaint.alpha = alpha
+                canvas.drawCircle(tx, ty, beadR * (1f - t * 0.20f), particlePaint)
+            }
+            val hx = (cos(headAngle) * orbitR).toFloat()
+            val hy = (sin(headAngle) * orbitR).toFloat()
+            particlePaint.color = particleColorGlint
+            particlePaint.alpha = (250 * alphaScale).toInt().coerceIn(0, 255)
+            canvas.drawCircle(hx, hy, beadR, particlePaint)
+        }
+    }
+
+    private fun drawPulse(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, timeSec: Double) {
+        val phase = if (animate) (timeSec * 0.72) % 1.0 else 0.45
+        val p1 = phase.toFloat()
+        val p2 = ((phase + 0.5) % 1.0).toFloat()
+
+        val r1 = coreSize * (0.39f + 0.19f * p1)
+        val a1 = ((1f - p1) * 0.68f * alphaScale * 255f).toInt().coerceIn(0, 255)
+        if (a1 > 2) {
+            fxStrokePaint.color = particleColorMain
+            fxStrokePaint.strokeWidth = (coreSize * 0.055f * (1f - p1 * 0.4f)).coerceAtLeast(0.8f)
+            fxStrokePaint.alpha = a1
+            canvas.drawCircle(0f, 0f, r1, fxStrokePaint)
+        }
+
+        val r2 = coreSize * (0.39f + 0.19f * p2)
+        val a2 = ((1f - p2) * 0.55f * alphaScale * 255f).toInt().coerceIn(0, 255)
+        if (a2 > 2) {
+            fxStrokePaint.color = particleColorGlint
+            fxStrokePaint.strokeWidth = (coreSize * 0.040f * (1f - p2 * 0.4f)).coerceAtLeast(0.7f)
+            fxStrokePaint.alpha = a2
+            canvas.drawCircle(0f, 0f, r2, fxStrokePaint)
+        }
+    }
+
+    private fun drawShards(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, timeSec: Double) {
+        for (i in 0 until SHARD_COUNT) {
+            val bob = if (animate) sin(timeSec * SHARD_SPEED[i] + SHARD_PHASE[i]).toFloat() else 0f
+            val shimmer = if (animate) (0.5 + 0.5 * sin(timeSec * SHARD_SPEED[i] * 1.4 + SHARD_PHASE[i])).toFloat() else 0.72f
+            val dist = coreSize * (SHARD_DIST[i] + bob * 0.032f)
+            val ang = SHARD_ANGLES[i] + if (animate) timeSec * 0.25 else 0.0
+            val sx = (cos(ang) * dist).toFloat()
+            val sy = (sin(ang) * dist).toFloat()
+            val r = (coreSize * SHARD_SIZE[i] * (0.78f + 0.34f * shimmer)).coerceAtLeast(0.9f)
+            val rotDeg = (SHARD_PHASE[i] * 57.3 + if (animate) timeSec * 40.0 * (if (i % 2 == 0) 1.0 else -1.0) else 0.0).toFloat()
+
+            canvas.save()
+            canvas.translate(sx, sy)
+            canvas.rotate(rotDeg)
+            buildDiamondShardPath(tempPath, r)
+            particlePaint.color = if (i % 2 == 0) particleColorGlint else particleColorMain
+            particlePaint.alpha = ((0.35f + 0.65f * shimmer) * alphaScale * 255f).toInt().coerceIn(0, 255)
+            canvas.drawPath(tempPath, particlePaint)
+            canvas.restore()
+        }
+    }
+
+    private fun drawComet(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, timeSec: Double) {
+        val r = coreSize * 0.475f
+        arcRect.set(-r, -r, r, r)
+        val headDeg = if (animate) ((timeSec * 145.0) % 360.0).toFloat() else 305f
+        val strokeW = (coreSize * 0.068f).coerceAtLeast(1.0f)
+
+        val segments = 5
+        for (s in 0 until segments) {
+            val frac = 1f - s / segments.toFloat()
+            val sweep = 20f
+            val start = headDeg - (s + 1) * sweep
+            fxStrokePaint.color = if (s <= 1) particleColorGlint else particleColorMain
+            fxStrokePaint.strokeWidth = strokeW * (0.35f + 0.65f * frac)
+            fxStrokePaint.alpha = (frac * frac * 225f * alphaScale).toInt().coerceIn(0, 255)
+            canvas.drawArc(arcRect, start, sweep + 2f, false, fxStrokePaint)
+        }
+        val rad = Math.toRadians(headDeg.toDouble())
+        val hx = (cos(rad) * r).toFloat()
+        val hy = (sin(rad) * r).toFloat()
+        particlePaint.color = particleColorGlint
+        particlePaint.alpha = (255 * alphaScale).toInt().coerceIn(0, 255)
+        canvas.drawCircle(hx, hy, strokeW * 0.92f, particlePaint)
+    }
+
+    private fun drawAurora(canvas: Canvas, coreSize: Float, alphaScale: Float, animate: Boolean, timeSec: Double) {
+        val shader = auroraShader
+        if (shader != null) {
+            val angleDeg = if (animate) ((timeSec * 68.0) % 360.0).toFloat() else 35f
+            fxMatrix.setRotate(angleDeg)
+            shader.setLocalMatrix(fxMatrix)
+            auroraPaint.alpha = (180 * alphaScale).toInt().coerceIn(0, 255)
+            canvas.drawCircle(0f, 0f, coreSize * 0.56f, auroraPaint)
+        }
+        // Subtle micro sparkles layered on top of aurora halo
+        for (i in 0 until 4) {
+            val wave = if (animate) (0.5 + 0.5 * sin(timeSec * (2.0 + i * 0.45) + i * 1.6)).toFloat() else 0.7f
+            val ang = i * (PI / 2.0) + 0.42 + if (animate) timeSec * 0.35 else 0.0
+            val dist = coreSize * 0.50f
+            val px = (cos(ang) * dist).toFloat()
+            val py = (sin(ang) * dist).toFloat()
+            val r = (coreSize * (0.048f + 0.030f * wave)).coerceAtLeast(0.6f)
+            particlePaint.color = particleColorGlint
+            particlePaint.alpha = ((0.30f + 0.70f * wave) * alphaScale * 255f).toInt().coerceIn(0, 255)
+            buildFourPointStarPath(tempPath, px, py, r)
+            canvas.drawPath(tempPath, particlePaint)
         }
     }
 
@@ -206,7 +358,6 @@ class BalgramBadgeDrawable(
         val boundMin = if (b.width() > 0 && b.height() > 0) minOf(b.width(), b.height()).toFloat() else totalSizePx.toFloat()
         if (boundMin <= 0f) return
 
-        // Reserve particle padding around the medallion so sparkles never touch clipRect edges.
         val effectivePad = if (boundMin >= totalSizePx.toFloat() * 0.92f) {
             padPx.toFloat()
         } else {
@@ -224,18 +375,32 @@ class BalgramBadgeDrawable(
 
         val animate = shouldAnimateParticles()
         val nowMs = if (animate) SystemClock.uptimeMillis() else 0L
+        val timeSec = if (animate) nowMs * 0.001 else 0.0
 
-        val glowRadius = coreSize * 0.50f
+        val glowRadius = coreSize * 0.52f
         canvas.save()
         canvas.translate(cx, cy)
-        // 1. Soft role-colored radial halo
+
+        // 1. Soft base radial halo
         canvas.drawCircle(0f, 0f, glowRadius, glowPaint)
-        // 2. Twinkling sparkle particles just outside the medallion contour
-        drawParticles(canvas, coreSize, alphaScale, animate, nowMs)
-        // 3. Medallion surface fill for readability on any theme
+
+        // 2. Under-medallion effects (Aurora / Pulse)
+        when (clampedParticle) {
+            PARTICLE_PULSE -> drawPulse(canvas, coreSize, alphaScale, animate, timeSec)
+            PARTICLE_AURORA -> drawAurora(canvas, coreSize, alphaScale, animate, timeSec)
+        }
+
+        // 3. Medallion fill & contour
         canvas.drawPath(medallionPath, fillPaint)
-        // 4. Crisp geometric contour stroke
         canvas.drawPath(medallionPath, strokePaint)
+
+        // 4. Around-contour effects (Sparkles / Orbit / Shards / Comet)
+        when (clampedParticle) {
+            PARTICLE_SPARKLES -> drawSparkles(canvas, coreSize, alphaScale, animate, timeSec)
+            PARTICLE_ORBIT -> drawOrbit(canvas, coreSize, alphaScale, animate, timeSec)
+            PARTICLE_SHARDS -> drawShards(canvas, coreSize, alphaScale, animate, timeSec)
+            PARTICLE_COMET -> drawComet(canvas, coreSize, alphaScale, animate, timeSec)
+        }
         canvas.restore()
 
         // 5. Inner role vector glyph
@@ -250,7 +415,7 @@ class BalgramBadgeDrawable(
         d.alpha = currentAlpha
         d.draw(canvas)
 
-        if (animate && currentAlpha > 0) {
+        if (animate && currentAlpha > 0 && isVisible) {
             if (scheduleHost != null) {
                 scheduleHostInvalidation(scheduleHost, nowMs)
             } else if (callback != null && (lastScheduleMs == 0L || nowMs - lastScheduleMs >= ANIM_FRAME_INTERVAL_MS)) {
@@ -259,6 +424,17 @@ class BalgramBadgeDrawable(
                 scheduleSelf(animTickRunnable, nowMs + ANIM_FRAME_INTERVAL_MS)
             }
         }
+    }
+
+    override fun setVisible(visible: Boolean, restart: Boolean): Boolean {
+        val changed = super.setVisible(visible, restart)
+        if (!visible) {
+            unscheduleSelf(animTickRunnable)
+            lastScheduleMs = 0L
+        } else if (changed || restart) {
+            invalidateSelf()
+        }
+        return changed
     }
 
     override fun setAlpha(alpha: Int) {
@@ -280,27 +456,40 @@ class BalgramBadgeDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
     companion object {
+        const val PARTICLE_NONE = 0
+        const val PARTICLE_SPARKLES = 1
+        const val PARTICLE_ORBIT = 2
+        const val PARTICLE_PULSE = 3
+        const val PARTICLE_SHARDS = 4
+        const val PARTICLE_COMET = 5
+        const val PARTICLE_AURORA = 6
+
         const val DEFAULT_SIZE_DP = 17.5f
         const val DIALOG_SIZE_DP = 16.5f
         const val PROFILE_SIZE_DP = 19.5f
-        const val PARTICLE_PADDING_DP = 2.5f
+        const val PARTICLE_PADDING_DP = 3.2f
 
-        private const val ANIM_FRAME_INTERVAL_MS = 50L
-        private const val PARTICLE_COUNT = 5
-        private const val HOST_CACHE_SIZE = 12
+        private const val ANIM_FRAME_INTERVAL_MS = 40L
+        private const val SPARKLE_COUNT = 5
+        private const val SHARD_COUNT = 4
+        private const val HOST_CACHE_SIZE = 16
 
-        // Precomputed particle geometry (zero allocations in draw())
-        private val PARTICLE_ANGLES_RAD = doubleArrayOf(-0.82, 0.36, 2.52, -2.36, 1.56)
-        private val PARTICLE_COS = FloatArray(PARTICLE_COUNT) { cos(PARTICLE_ANGLES_RAD[it]).toFloat() }
-        private val PARTICLE_SIN = FloatArray(PARTICLE_COUNT) { sin(PARTICLE_ANGLES_RAD[it]).toFloat() }
-        private val PARTICLE_DIST_RATIO = floatArrayOf(0.49f, 0.50f, 0.48f, 0.47f, 0.49f)
-        private val PARTICLE_SIZE_RATIO = floatArrayOf(0.078f, 0.062f, 0.068f, 0.032f, 0.028f)
-        private val PARTICLE_IS_STAR = booleanArrayOf(true, true, true, false, false)
-        private val PARTICLE_USE_GLINT = booleanArrayOf(true, false, true, false, true)
-        private val PARTICLE_PHASE = doubleArrayOf(0.0, 1.35, 2.80, 0.65, 4.10)
-        private val PARTICLE_SPEED = doubleArrayOf(2.15, 1.65, 2.45, 1.90, 2.75)
+        private val SPARKLE_ANGLES_RAD = doubleArrayOf(-0.82, 0.36, 2.52, -2.36, 1.56)
+        private val SPARKLE_COS = FloatArray(SPARKLE_COUNT) { cos(SPARKLE_ANGLES_RAD[it]).toFloat() }
+        private val SPARKLE_SIN = FloatArray(SPARKLE_COUNT) { sin(SPARKLE_ANGLES_RAD[it]).toFloat() }
+        private val SPARKLE_DIST_RATIO = floatArrayOf(0.50f, 0.52f, 0.49f, 0.48f, 0.50f)
+        private val SPARKLE_SIZE_RATIO = floatArrayOf(0.088f, 0.068f, 0.075f, 0.036f, 0.032f)
+        private val SPARKLE_IS_STAR = booleanArrayOf(true, true, true, false, false)
+        private val SPARKLE_USE_GLINT = booleanArrayOf(true, false, true, false, true)
+        private val SPARKLE_PHASE = doubleArrayOf(0.0, 1.35, 2.80, 0.65, 4.10)
+        private val SPARKLE_SPEED = doubleArrayOf(2.15, 1.65, 2.45, 1.90, 2.75)
 
-        // Small fixed ring buffer to throttle DialogCell redraws without allocating in draw()
+        private val SHARD_ANGLES = doubleArrayOf(-0.95, 0.60, 2.15, -2.55)
+        private val SHARD_DIST = floatArrayOf(0.50f, 0.52f, 0.49f, 0.51f)
+        private val SHARD_SIZE = floatArrayOf(0.074f, 0.062f, 0.068f, 0.056f)
+        private val SHARD_PHASE = doubleArrayOf(0.2, 1.7, 3.1, 4.8)
+        private val SHARD_SPEED = doubleArrayOf(1.6, 2.1, 1.8, 2.3)
+
         private val hostRefs = arrayOfNulls<WeakReference<View>>(HOST_CACHE_SIZE)
         private val hostTimes = LongArray(HOST_CACHE_SIZE)
         private var hostWriteIdx = 0
@@ -308,8 +497,7 @@ class BalgramBadgeDrawable(
         private fun scheduleHostInvalidation(host: View, nowMs: Long) {
             var matchIdx = -1
             for (i in 0 until HOST_CACHE_SIZE) {
-                val ref = hostRefs[i]?.get()
-                if (ref === host) {
+                if (hostRefs[i]?.get() === host) {
                     matchIdx = i
                     break
                 }
@@ -325,9 +513,6 @@ class BalgramBadgeDrawable(
             host.postInvalidateDelayed(ANIM_FRAME_INTERVAL_MS)
         }
 
-        /**
-         * Builds a centered, subtly rounded regular octagon medallion path.
-         */
         private fun buildRoundedOctagonPath(out: Path, radius: Float) {
             out.reset()
             val sides = 8
@@ -347,19 +532,12 @@ class BalgramBadgeDrawable(
                 val p1y = vy[i] + (vy[prev] - vy[i]) * cornerFactor
                 val p2x = vx[i] + (vx[next] - vx[i]) * cornerFactor
                 val p2y = vy[i] + (vy[next] - vy[i]) * cornerFactor
-                if (i == 0) {
-                    out.moveTo(p1x, p1y)
-                } else {
-                    out.lineTo(p1x, p1y)
-                }
+                if (i == 0) out.moveTo(p1x, p1y) else out.lineTo(p1x, p1y)
                 out.quadTo(vx[i], vy[i], p2x, p2y)
             }
             out.close()
         }
 
-        /**
-         * Builds a crisp 4-point sparkle star centered at (cx, cy) without allocating.
-         */
         private fun buildFourPointStarPath(out: Path, cx: Float, cy: Float, radius: Float) {
             val inner = radius * 0.28f
             out.rewind()
@@ -371,6 +549,15 @@ class BalgramBadgeDrawable(
             out.close()
         }
 
+        private fun buildDiamondShardPath(out: Path, r: Float) {
+            out.rewind()
+            out.moveTo(0f, -r * 1.15f)
+            out.lineTo(r * 0.68f, 0f)
+            out.lineTo(0f, r * 1.15f)
+            out.lineTo(-r * 0.68f, 0f)
+            out.close()
+        }
+
         @JvmStatic
         fun getDialogBadgeSizePx(): Int = AndroidUtilities.dp(DIALOG_SIZE_DP + PARTICLE_PADDING_DP * 2f)
 
@@ -379,8 +566,9 @@ class BalgramBadgeDrawable(
         fun create(
             type: BalgramBadgeManager.BadgeType,
             sizeDp: Float = DEFAULT_SIZE_DP,
-            context: Context? = ApplicationLoader.applicationContext
-        ): Drawable = BalgramBadgeDrawable(type, sizeDp, context)
+            context: Context? = ApplicationLoader.applicationContext,
+            particleStyle: Int = PARTICLE_NONE
+        ): Drawable = BalgramBadgeDrawable(type, sizeDp, context, particleStyle)
 
         @JvmStatic
         fun drawDialogBadge(
@@ -388,7 +576,7 @@ class BalgramBadgeDrawable(
             type: BalgramBadgeManager.BadgeType,
             x: Float,
             centerY: Float
-        ): Float = drawDialogBadge(canvas, type, x, centerY, null)
+        ): Float = drawDialogBadge(canvas, type, x, centerY, null, PARTICLE_NONE)
 
         @JvmStatic
         fun drawDialogBadge(
@@ -397,9 +585,19 @@ class BalgramBadgeDrawable(
             x: Float,
             centerY: Float,
             host: View?
+        ): Float = drawDialogBadge(canvas, type, x, centerY, host, PARTICLE_NONE)
+
+        @JvmStatic
+        fun drawDialogBadge(
+            canvas: Canvas,
+            type: BalgramBadgeManager.BadgeType,
+            x: Float,
+            centerY: Float,
+            host: View?,
+            particleStyle: Int
         ): Float {
             val sizePx = getDialogBadgeSizePx()
-            val d = BalgramBadgeManager.getCachedDialogDrawable(type)
+            val d = BalgramBadgeManager.getCachedDialogDrawable(type, particleStyle)
             val top = (centerY - sizePx / 2f).toInt()
             val left = x.toInt()
             d.setBounds(left, top, left + sizePx, top + sizePx)

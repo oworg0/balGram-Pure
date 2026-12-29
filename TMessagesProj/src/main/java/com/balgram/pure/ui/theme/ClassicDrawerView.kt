@@ -1,6 +1,7 @@
 package com.balgram.pure.ui.theme
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -99,23 +100,25 @@ class ClassicDrawerView(
 
     init {
         isVerticalScrollBarEnabled = false
-        isFillViewport = true
+        isFillViewport = false
         isFocusableInTouchMode = true
+        clipChildren = true
+        clipToPadding = true
 
         rootContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = true
+            clipToPadding = true
         }
         addView(rootContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
 
         headerLayout = FrameLayout(context).apply {
+            clipChildren = true
+            clipToPadding = true
             setOnClickListener {
                 if (!BalgramConfig.isDrawerShowAccountSwitch()) return@setOnClickListener
-                accountsExpanded = !accountsExpanded
-                if (accountsExpanded && accountsDirty) {
-                    rebuildAccounts()
-                }
-                accountsContainer.visibility = if (accountsExpanded) View.VISIBLE else View.GONE
-                expandArrowView.animate().rotation(if (accountsExpanded) 180f else 0f).setDuration(160).start()
+                (parent as? ClassicDrawerLayout)?.setHardwareLayers(false)
+                setAccountsExpanded(!accountsExpanded, animateArrow = true)
             }
         }
         updateHeaderPadding()
@@ -174,11 +177,15 @@ class ClassicDrawerView(
         accountsContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            clipChildren = true
+            clipToPadding = true
         }
         rootContainer.addView(accountsContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
 
         menuContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = true
+            clipToPadding = true
             setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(20f))
         }
         menuDivider = View(context)
@@ -316,9 +323,45 @@ class ClassicDrawerView(
         val showAccSwitch = BalgramConfig.isDrawerShowAccountSwitch()
         expandArrowView.visibility = if (showAccSwitch) View.VISIBLE else View.GONE
         if (!showAccSwitch && accountsExpanded) {
-            accountsExpanded = false
+            setAccountsExpanded(false, animateArrow = false)
+        }
+    }
+
+    internal fun collapseAccountsForClose() {
+        if (accountsExpanded || accountsContainer.visibility != View.GONE || accountsContainer.childCount > 0) {
+            setAccountsExpanded(false, animateArrow = false)
+        }
+    }
+
+    private fun setAccountsExpanded(expanded: Boolean, animateArrow: Boolean) {
+        accountsExpanded = expanded
+        if (expanded) {
+            if (accountsDirty || accountsContainer.childCount == 0) {
+                rebuildAccounts()
+            }
+            accountsContainer.alpha = 1f
+            accountsContainer.translationY = 0f
+            accountsContainer.visibility = View.VISIBLE
+        } else {
             accountsContainer.visibility = View.GONE
-            expandArrowView.rotation = 0f
+            accountsContainer.removeAllViews()
+            accountsDirty = true
+            if (width > 0) {
+                accountsContainer.measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY)
+                )
+            }
+        }
+        accountsContainer.requestLayout()
+        rootContainer.requestLayout()
+        requestLayout()
+        invalidate()
+        expandArrowView.animate().cancel()
+        if (animateArrow) {
+            expandArrowView.animate().rotation(if (expanded) 180f else 0f).setDuration(160).start()
+        } else {
+            expandArrowView.rotation = if (expanded) 180f else 0f
         }
     }
 
@@ -404,6 +447,7 @@ class ClassicDrawerView(
         if (themeChanged || force) {
             setBackgroundColor(drawerBg)
             rootContainer.setBackgroundColor(drawerBg)
+            accountsContainer.setBackgroundColor(drawerBg)
             headerLayout.setBackgroundColor(actualHeaderBg)
             nameView.setTextColor(actualHeaderFg)
             phoneView.setTextColor(actualHeaderSub)
@@ -451,6 +495,13 @@ class ClassicDrawerView(
 
         if (accountsExpanded) {
             rebuildAccounts()
+            accountsContainer.visibility = View.VISIBLE
+        } else {
+            accountsContainer.visibility = View.GONE
+            if (accountsContainer.childCount > 0) {
+                accountsContainer.removeAllViews()
+                accountsDirty = true
+            }
         }
     }
 
@@ -458,10 +509,13 @@ class ClassicDrawerView(
         accountsDirty = false
         accountsContainer.removeAllViews()
 
-        val textPrimary = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
+        val palette = PureThemeManager.getActivePalette()
+        val drawerBg = palette?.surface ?: Theme.getColor(Theme.key_windowBackgroundWhite)
+        val textPrimary = palette?.textPrimary ?: Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
         val accent = PureThemeManager.getEffectiveAccentColor()
-        val dividerColor = Theme.getColor(Theme.key_divider)
+        val dividerColor = palette?.divider ?: Theme.getColor(Theme.key_divider)
         val currentAcc = UserConfig.selectedAccount
+        accountsContainer.setBackgroundColor(drawerBg)
 
         for (i in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
             val uc = UserConfig.getInstance(i)
@@ -569,8 +623,13 @@ class ClassicDrawerView(
 class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
     internal var contentChild: View? = null
     internal var drawerChild: ClassicDrawerView? = null
-    private val edgeTouchPx: Int = AndroidUtilities.dp(28f)
+    private val edgeTouchPx: Int = AndroidUtilities.dp(36f)
+    private val touchSlopPx: Int = android.view.ViewConfiguration.get(context).scaledTouchSlop
     private var edgeDown = false
+    private var edgeDragStarted = false
+    private var downX = 0f
+    private var downY = 0f
+    private var activePointerId = -1
     private var lastInsetTop = 0
     internal var lastDrawerState: Int = STATE_IDLE
     private var hwLayersActive = false
@@ -578,9 +637,25 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
 
     init {
         fitsSystemWindows = false
+        clipChildren = true
+        clipToPadding = true
         setStatusBarBackground(null)
         setStatusBarBackgroundColor(Color.TRANSPARENT)
         setScrimColor(0x55000000)
+    }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child === drawerChild) {
+            if (child.visibility != View.VISIBLE || child.right <= 0) {
+                return false
+            }
+            val save = canvas.save()
+            canvas.clipRect(0, 0, minOf(width, child.right), height)
+            val res = super.drawChild(canvas, child, drawingTime)
+            canvas.restoreToCount(save)
+            return res
+        }
+        return super.drawChild(canvas, child, drawingTime)
     }
 
     fun bindChildren(content: View, drawer: ClassicDrawerView) {
@@ -690,10 +765,30 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
             draggerField.isAccessible = true
             val dragger = draggerField.get(this) ?: return
             val cls = dragger.javaClass
-            val defaultEdge = cls.getMethod("getDefaultEdgeSize").invoke(dragger) as? Int ?: edgeTouchPx
-            val desiredEdge = maxOf(defaultEdge, edgeTouchPx)
+            val currentEdge = try {
+                cls.getMethod("getEdgeSize").invoke(dragger) as? Int ?: 0
+            } catch (_: Throwable) {
+                0
+            }
+            val desiredEdge = maxOf(currentEdge, edgeTouchPx)
             cls.getMethod("setEdgeSize", Int::class.javaPrimitiveType).invoke(dragger, desiredEdge)
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun captureLeftDrawer(dv: ClassicDrawerView, pointerId: Int): Boolean {
+        return try {
+            val draggerField = DrawerLayout::class.java.getDeclaredField("mLeftDragger")
+            draggerField.isAccessible = true
+            val dragger = draggerField.get(this) ?: return false
+            dragger.javaClass.getMethod(
+                "captureChildView",
+                View::class.java,
+                Int::class.javaPrimitiveType
+            ).invoke(dragger, dv, pointerId)
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -773,6 +868,8 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
         }
         lastDrawerState = STATE_IDLE
         edgeDown = false
+        edgeDragStarted = false
+        activePointerId = -1
         setHardwareLayers(false)
         if (PureUiStyleHelper.isOldClassic()) {
             ensureLeftEdgeSize()
@@ -784,6 +881,9 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
         // Reset draggers first so close/layout does not emit stale onViewPositionChanged callbacks.
         resetDraggerAndState()
         if (dv != null) {
+            if (dv is ClassicDrawerView) {
+                dv.collapseAccountsForClose()
+            }
             setDrawerLayoutParamsState(dv, 0f, 0)
             dv.translationX = 0f
             dv.translationY = 0f
@@ -927,16 +1027,22 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!PureUiStyleHelper.isOldClassic()) {
             edgeDown = false
+            edgeDragStarted = false
+            activePointerId = -1
             return false
         }
+        val dv = drawerChild
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                edgeDown = ev.x <= edgeTouchPx
+                downX = ev.x
+                downY = ev.y
+                activePointerId = ev.getPointerId(0)
+                edgeDown = ev.x <= edgeTouchPx && (dv == null || !isDrawerActuallyOpen(dv))
+                edgeDragStarted = false
                 if (getDrawerLockMode(GravityCompat.START) != LOCK_MODE_UNLOCKED) {
                     setDrawerLockMode(LOCK_MODE_UNLOCKED)
                     setDrawerLockMode(LOCK_MODE_UNLOCKED, GravityCompat.START)
                 }
-                val dv = drawerChild
                 if (edgeDown && dv != null) {
                     if (!isDrawerActuallyOpen(dv) && (!isLeftDraggerIdleAndClean() || dv.visibility != View.INVISIBLE)) {
                         forceCloseImmediately(dv)
@@ -948,10 +1054,43 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
                         setFirstLayout(false)
                     }
                     super.requestDisallowInterceptTouchEvent(false)
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (edgeDown && !edgeDragStarted && dv != null && !isDrawerActuallyOpen(dv)) {
+                    val idx = if (activePointerId != -1) ev.findPointerIndex(activePointerId) else 0
+                    if (idx >= 0) {
+                        val dx = ev.getX(idx) - downX
+                        val dy = kotlin.math.abs(ev.getY(idx) - downY)
+                        if (dx > touchSlopPx && dx > dy * 1.15f) {
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            prepareForOpen(dv)
+                            dv.refreshIfNeeded()
+                            dv.visibility = View.VISIBLE
+                            try {
+                                super.onInterceptTouchEvent(ev)
+                            } catch (_: Throwable) {
+                            }
+                            if (captureLeftDrawer(dv, ev.getPointerId(idx))) {
+                                edgeDragStarted = true
+                                setHardwareLayers(true)
+                                return true
+                            }
+                        } else if (dy > touchSlopPx && dy > dx * 1.5f) {
+                            edgeDown = false
+                            parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (edgeDown) {
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
                 edgeDown = false
+                edgeDragStarted = false
+                activePointerId = -1
             }
         }
         return try {
@@ -964,10 +1103,17 @@ class ClassicDrawerLayout(context: Context) : DrawerLayout(context) {
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!PureUiStyleHelper.isOldClassic()) {
             edgeDown = false
+            edgeDragStarted = false
+            activePointerId = -1
             return false
         }
         if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (edgeDown) {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
             edgeDown = false
+            edgeDragStarted = false
+            activePointerId = -1
         }
         return try {
             super.onTouchEvent(ev)
@@ -1058,6 +1204,15 @@ object ClassicDrawerHelper {
         }
 
         drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerSlide(drawerViewObj: View, slideOffset: Float) {
+                val shouldBeVisible = slideOffset > 0.001f
+                val targetVis = if (shouldBeVisible) View.VISIBLE else View.INVISIBLE
+                if (drawerViewObj.visibility != targetVis) {
+                    drawerViewObj.visibility = targetVis
+                }
+                drawerLayout.invalidate()
+            }
+
             override fun onDrawerStateChanged(newState: Int) {
                 drawerLayout.lastDrawerState = newState
                 val moving = newState == DrawerLayout.STATE_DRAGGING || newState == DrawerLayout.STATE_SETTLING
@@ -1071,17 +1226,22 @@ object ClassicDrawerHelper {
             }
 
             override fun onDrawerOpened(drawerViewObj: View) {
+                drawerViewObj.visibility = View.VISIBLE
+                drawerLayout.setHardwareLayers(false)
                 drawerView.requestFocus()
             }
 
             override fun onDrawerClosed(drawerViewObj: View) {
                 drawerView.clearFocus()
+                drawerView.collapseAccountsForClose()
+                drawerViewObj.visibility = View.INVISIBLE
                 drawerLayout.setHardwareLayers(false)
                 drawerLayout.lastDrawerState = DrawerLayout.STATE_IDLE
                 if (PureUiStyleHelper.isOldClassic()) {
                     drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                     drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
                 }
+                drawerLayout.invalidate()
             }
         })
         drawerRef = WeakReference(drawerLayout)
