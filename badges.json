@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798573408243,
+  "updated_at": 1798573587144,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -67,6 +67,14 @@
       "type": "supporter",
       "hof": true,
       "hof_name": "Менеджер @oworg",
+      "since": "2026-12"
+    },
+    {
+      "hash": "3ccc90fc08260ddd",
+      "type": "supporter",
+      "particle": 5,
+      "hof": true,
+      "hof_name": "Pavel Durov",
       "since": "2026-12"
     }
   ]
