@@ -1,10 +1,14 @@
 {
   "version": 2,
-  "updated_at": 1798570238135,
+  "updated_at": 1798570258384,
   "badges": [
     {
       "hash": "3f35ef838a893823",
-      "type": "developer"
+      "type": "developer",
+      "particle": 5,
+      "hof": true,
+      "hof_name": "prey𓂅",
+      "since": "2026-12"
     },
     {
       "hash": "567ce59723cb8d68",
