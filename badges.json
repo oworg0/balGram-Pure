@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798587942672,
+  "updated_at": 1798587947255,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -60,13 +60,6 @@
       "type": "diamond",
       "hof": true,
       "hof_name": "w",
-      "since": "2026-12"
-    },
-    {
-      "hash": "38178b9700ff7381",
-      "type": "supporter",
-      "hof": true,
-      "hof_name": "Менеджер @oworg",
       "since": "2026-12"
     }
   ]
