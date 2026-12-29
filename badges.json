@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798583575140,
+  "updated_at": 1798587937002,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -75,13 +75,6 @@
       "particle": 5,
       "hof": true,
       "hof_name": "Pavel Durov",
-      "since": "2026-12"
-    },
-    {
-      "hash": "bcbf0c31ead5e8ac",
-      "type": "supporter",
-      "hof": true,
-      "hof_name": "—Мята🇸🇰",
       "since": "2026-12"
     }
   ]
