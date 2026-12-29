@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798572949691,
+  "updated_at": 1798572953827,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -24,10 +24,6 @@
       "particle": 4,
       "hof_name": "balGram",
       "since": "2026-12"
-    },
-    {
-      "hash": "b5a882c10d4fd808",
-      "type": "official"
     }
   ]
 }
