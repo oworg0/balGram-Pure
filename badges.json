@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798573395125,
+  "updated_at": 1798573408243,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -53,6 +53,13 @@
       "type": "official",
       "particle": 3,
       "hof_name": "balGram App Bot",
+      "since": "2026-12"
+    },
+    {
+      "hash": "fe7d40856734b6e5",
+      "type": "diamond",
+      "hof": true,
+      "hof_name": "w",
       "since": "2026-12"
     },
     {
