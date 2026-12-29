@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798572938863,
+  "updated_at": 1798572942341,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -38,14 +38,6 @@
       "type": "official",
       "particle": 4,
       "hof_name": "balGram App Bot",
-      "since": "2026-12"
-    },
-    {
-      "hash": "3ccc90fc08260ddd",
-      "type": "diamond",
-      "particle": 4,
-      "hof": true,
-      "hof_name": "Pavel Durov",
       "since": "2026-12"
     }
   ]
