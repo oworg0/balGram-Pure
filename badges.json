@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798571003435,
+  "updated_at": 1798571054376,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -60,16 +60,16 @@
       "type": "emerald"
     },
     {
-      "hash": "2a3ea0e903d5c9cc",
-      "type": "gold"
-    },
-    {
       "hash": "fe7d40856734b6e5",
-      "type": "gold",
+      "type": "emerald",
       "particle": 6,
       "hof": true,
       "hof_name": "w",
       "since": "2026-12"
+    },
+    {
+      "hash": "2a3ea0e903d5c9cc",
+      "type": "gold"
     },
     {
       "hash": "38178b9700ff7381",
