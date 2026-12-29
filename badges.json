@@ -1,11 +1,49 @@
 {
-  "9088022116": "developer", 
-  "8230583023": "developer", 
-  "7006419134": "supporter", 
-  "-1004442449494": "official",
-  "-1004371912009": "official",
-  "9181253934": "official",
-  "00000000": "gold",
-  "00000001": "diamond",
-  "00000002": "emerald"
+  "version": 2,
+  "updated_at": 1798569487095,
+  "badges": [
+    {
+      "hash": "3f35ef838a893823",
+      "type": "developer"
+    },
+    {
+      "hash": "567ce59723cb8d68",
+      "type": "developer"
+    },
+    {
+      "hash": "5791af8cb74179c9",
+      "type": "official"
+    },
+    {
+      "hash": "b5a882c10d4fd808",
+      "type": "official"
+    },
+    {
+      "hash": "fca6e4c1139c221b",
+      "type": "official"
+    },
+    {
+      "hash": "5218ddc8c6bf259a",
+      "type": "diamond"
+    },
+    {
+      "hash": "e29d53ac1ec36a57",
+      "type": "emerald"
+    },
+    {
+      "hash": "2a3ea0e903d5c9cc",
+      "type": "gold"
+    },
+    {
+      "hash": "fe7d40856734b6e5",
+      "type": "gold",
+      "particle": 6,
+      "hof_name": "w",
+      "since": "2026-12"
+    },
+    {
+      "hash": "38178b9700ff7381",
+      "type": "supporter"
+    }
+  ]
 }
