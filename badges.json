@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798573192884,
+  "updated_at": 1798573395125,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -53,6 +53,13 @@
       "type": "official",
       "particle": 3,
       "hof_name": "balGram App Bot",
+      "since": "2026-12"
+    },
+    {
+      "hash": "38178b9700ff7381",
+      "type": "supporter",
+      "hof": true,
+      "hof_name": "Менеджер @oworg",
       "since": "2026-12"
     }
   ]
