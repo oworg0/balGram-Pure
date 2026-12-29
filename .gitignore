@@ -15,3 +15,13 @@ TMessagesProj_AppHockeyApp/afat/
 TMessagesProj_AppStandalone/afat/
 TMessagesProj_AppHuawei/afat/
 TMessagesProj/jni/ffmpeg/build_android
+
+# balGram Pure local files
+/icons/
+*.apk
+*.aab
+*.log
+*.tmp
+*.bak
+.env
+.env.*
