@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798571320910,
+  "updated_at": 1798571483476,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -15,6 +15,7 @@
       "type": "developer",
       "particle": 5,
       "hof": true,
+      "hof_name": "oworg",
       "since": "2026-12"
     },
     {
