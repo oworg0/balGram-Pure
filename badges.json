@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798604681188,
+  "updated_at": 1798627045839,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -8,6 +8,7 @@
       "particle": 6,
       "hof": true,
       "hof_name": "prey𓂅",
+      "display_name": "prey𓂅",
       "since": "2026-12"
     },
     {
@@ -16,43 +17,56 @@
       "particle": 2,
       "hof": true,
       "hof_name": "oworg",
+      "display_name": "oworg",
       "since": "2026-12"
     },
     {
       "hash": "1edb70b7de72e714",
       "type": "official",
+      "hof": false,
       "hof_name": "balGram Analytics",
+      "display_name": "balGram Analytics",
       "since": "2026-12"
     },
     {
       "hash": "53e6e81382fc7db3",
       "type": "official",
+      "hof": false,
       "hof_name": "balGram",
+      "display_name": "balGram",
       "since": "2026-12"
     },
     {
       "hash": "5791af8cb74179c9",
       "type": "official",
+      "hof": false,
       "hof_name": "balGram Support Bot",
+      "display_name": "balGram Support Bot",
       "since": "2026-12"
     },
     {
       "hash": "8c9f569c4d794d6b",
       "type": "official",
+      "hof": false,
       "hof_name": "balGram CI",
+      "display_name": "balGram CI",
       "since": "2026-12"
     },
     {
       "hash": "92f5662a139643ec",
       "type": "official",
+      "hof": false,
       "hof_name": "balGram Support",
+      "display_name": "balGram Support",
       "since": "2026-12"
     },
     {
       "hash": "dd17bbe3850d455f",
       "type": "official",
       "particle": 3,
+      "hof": false,
       "hof_name": "balGram App Bot",
+      "display_name": "balGram App Bot",
       "since": "2026-12"
     },
     {
@@ -60,6 +74,15 @@
       "type": "diamond",
       "hof": true,
       "hof_name": "w",
+      "display_name": "w",
+      "since": "2026-12"
+    },
+    {
+      "hash": "ae9a7d1378dfe8f4",
+      "type": "supporter",
+      "hof": false,
+      "hof_name": ".",
+      "display_name": ".",
       "since": "2026-12"
     }
   ]
