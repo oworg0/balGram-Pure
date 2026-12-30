@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798627045839,
+  "updated_at": 1798627136924,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -80,6 +80,7 @@
     {
       "hash": "ae9a7d1378dfe8f4",
       "type": "supporter",
+      "particle": 1,
       "hof": false,
       "hof_name": ".",
       "display_name": ".",
