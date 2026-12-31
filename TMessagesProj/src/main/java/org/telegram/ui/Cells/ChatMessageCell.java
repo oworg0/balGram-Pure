@@ -17949,7 +17949,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
             int backgroundLeft = backgroundDrawableLeft;
-            if (!forceMediaByGroup && transitionParams.changePinnedBottomProgress != 1) {
+            if (!mediaBackground && com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail()) {
+                backgroundDrawableRight -= dp(6);
+            } else if (!forceMediaByGroup && transitionParams.changePinnedBottomProgress != 1) {
                 if (!mediaBackground) {
                     backgroundDrawableRight -= dp(6);
                 }
@@ -17998,7 +18000,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             if (forceMediaByGroup) {
                 setDrawableBoundsInner(currentBackgroundDrawable, backgroundLeft, backgroundDrawableTop - additionalTop, backgroundDrawableRight, backgroundHeight - additionalBottom + 10);
-                setDrawableBoundsInner(currentBackgroundSelectedDrawable, backgroundDrawableLeft, backgroundDrawableTop, backgroundDrawableRight - dp(6), backgroundHeight);
+                setDrawableBoundsInner(currentBackgroundSelectedDrawable, backgroundDrawableLeft, backgroundDrawableTop, backgroundDrawableRight - (com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !mediaBackground ? 0 : dp(6)), backgroundHeight);
             } else {
                 setDrawableBoundsInner(currentBackgroundDrawable, backgroundLeft, backgroundDrawableTop, backgroundDrawableRight, backgroundHeight);
                 setDrawableBoundsInner(currentBackgroundSelectedDrawable, backgroundLeft, backgroundDrawableTop, backgroundDrawableRight, backgroundHeight);
@@ -18032,7 +18034,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     backgroundDrawableLeft += (int) Math.ceil(currentPosition.leftSpanOffset / 1000.0f * getGroupPhotosWidth());
                 }
             }
-            if ((!mediaBackground && drawPinnedBottom) || !forceMediaByGroup && transitionParams.changePinnedBottomProgress != 1) {
+            if ((!mediaBackground && (drawPinnedBottom || com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail())) || !forceMediaByGroup && transitionParams.changePinnedBottomProgress != 1) {
                 if (!(!drawPinnedBottom && mediaBackground)) {
                     backgroundDrawableRight -= dp(6);
                 }
@@ -18081,14 +18083,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             setDrawableBoundsInner(currentBackgroundDrawable, backgroundDrawableLeft, backgroundDrawableTop, backgroundDrawableRight, backgroundHeight);
             if (forceMediaByGroup) {
-                setDrawableBoundsInner(currentBackgroundSelectedDrawable, backgroundDrawableLeft + dp(6), backgroundDrawableTop, backgroundDrawableRight - dp(6), backgroundHeight);
+                final int selTailInset = com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !mediaBackground ? 0 : dp(6);
+                setDrawableBoundsInner(currentBackgroundSelectedDrawable, backgroundDrawableLeft + selTailInset, backgroundDrawableTop, backgroundDrawableRight - selTailInset, backgroundHeight);
             } else {
                 setDrawableBoundsInner(currentBackgroundSelectedDrawable, backgroundDrawableLeft, backgroundDrawableTop, backgroundDrawableRight, backgroundHeight);
             }
             setDrawableBoundsInner(currentBackgroundShadowDrawable, backgroundDrawableLeft, backgroundDrawableTop, backgroundDrawableRight, backgroundHeight);
         }
 
-        if (!currentMessageObject.isOutOwner() && transitionParams.changePinnedBottomProgress != 1 && !mediaBackground && !drawPinnedBottom) {
+        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !currentMessageObject.isOutOwner() && transitionParams.changePinnedBottomProgress != 1 && !mediaBackground && !drawPinnedBottom) {
             backgroundDrawableLeft -= dp(6);
             backgroundDrawableRight += dp(6);
         }
@@ -18217,12 +18220,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     currentBackgroundShadowDrawable.draw(canvas);
                 }
 
-                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null) {
+                if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && transitionParams.changePinnedBottomProgress != 1f && currentPosition == null) {
                     if (currentMessageObject.isOutOwner()) {
-                        MessageDrawable drawable = outBubbleDrawable(Theme.key_drawable_msgOut);
+                        final boolean removeTail = com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail();
+                        MessageDrawable drawable = outBubbleDrawable(removeTail ? Theme.key_drawable_msgOutMedia : Theme.key_drawable_msgOut);
 
                         Rect rect = currentBackgroundDrawable.getBounds();
-                        drawable.setBounds(rect.left, rect.top, rect.right + dp(6), rect.bottom);
+                        drawable.setBounds(rect.left, rect.top, rect.right + (removeTail ? 0 : dp(6)), rect.bottom);
                         canvas.save();
                         canvas.translate(-pinnedBottomOffset, 0);
                         canvas.clipRect(rect.right - dp(16), rect.bottom - dp(16), rect.right + dp(16), rect.bottom);
@@ -18245,8 +18249,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         drawable.setAlpha(255);
                         canvas.restore();
                     } else {
+                        final boolean removeTail = com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail();
                         MessageDrawable drawable;
-                        if (transitionParams.drawPinnedBottomBackground) {
+                        if (!removeTail && transitionParams.drawPinnedBottomBackground) {
                             drawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgIn);
                         } else {
                             drawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgInMedia);
@@ -18254,7 +18259,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         float alpha = !mediaBackground && !pinnedBottom ? transitionParams.changePinnedBottomProgress : (1f - transitionParams.changePinnedBottomProgress);
                         drawable.setAlpha((int) (255 * alpha));
                         Rect rect = currentBackgroundDrawable.getBounds();
-                        drawable.setBounds(rect.left - dp(6), rect.top, rect.right, rect.bottom);
+                        drawable.setBounds(rect.left - (removeTail ? 0 : dp(6)), rect.top, rect.right, rect.bottom);
                         canvas.save();
                         canvas.translate(pinnedBottomOffset, 0);
                         canvas.clipRect(rect.left - dp(6), rect.bottom - dp(16), rect.left + dp(6 + 12), rect.bottom);
@@ -19310,7 +19315,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (drawPinnedBottom) {
                     r += (int) (dp(6) * (1f - getVideoTranscriptionProgress()));
                 }
-            } else if (!mediaBackground && drawPinnedBottom) {
+            } else if (!mediaBackground && (drawPinnedBottom || com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail())) {
                 r += dp(6);
             }
             return r;
@@ -19330,7 +19335,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return getBackgroundDrawableLeft() + right;
         }
         right -= (mediaBackground ? 0 : dp(3));
-        if (!mediaBackground && drawPinnedBottom) {
+        if (!mediaBackground && (drawPinnedBottom || com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail())) {
             right -= dp(6);
         }
         return getBackgroundDrawableLeft() + right;
@@ -19386,13 +19391,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public void drawBackground(Canvas canvas, int left, int top, int right, int bottom, boolean pinnedTop, boolean pinnedBottom, boolean selected, int keyboardHeight) {
         if (currentMessageObject != null && currentMessageObject.isOutOwner()) {
-            if (!mediaBackground && !pinnedBottom) {
+            if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !mediaBackground && !pinnedBottom) {
                 currentBackgroundDrawable = outBubbleDrawable(selected ? Theme.key_drawable_msgOutSelected : Theme.key_drawable_msgOut);
             } else {
                 currentBackgroundDrawable = outBubbleDrawable(selected ? Theme.key_drawable_msgOutMediaSelected : Theme.key_drawable_msgOutMedia);
             }
         } else {
-            if (!mediaBackground && !pinnedBottom) {
+            if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !mediaBackground && !pinnedBottom) {
                 currentBackgroundDrawable = (MessageDrawable) getThemedDrawable(selected ? Theme.key_drawable_msgInSelected : Theme.key_drawable_msgIn);
             } else {
                 currentBackgroundDrawable = (MessageDrawable) getThemedDrawable(selected ? Theme.key_drawable_msgInMediaSelected : Theme.key_drawable_msgInMedia);
@@ -20665,13 +20670,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (update) {
             boolean forceMediaByGroup = currentPosition != null && (currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) == 0 && currentMessagesGroup.isDocuments && !drawPinnedBottom;
             if (currentMessageObject.isOutOwner()) {
-                if (!mediaBackground && !drawPinnedBottom && !forceMediaByGroup) {
+                if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !mediaBackground && !drawPinnedBottom && !forceMediaByGroup) {
                     currentBackgroundDrawable = outBubbleDrawable(Theme.key_drawable_msgOut);
                 } else {
                     currentBackgroundDrawable = outBubbleDrawable(Theme.key_drawable_msgOutMedia);
                 }
             } else {
-                if (!mediaBackground && !drawPinnedBottom && !forceMediaByGroup) {
+                if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !mediaBackground && !drawPinnedBottom && !forceMediaByGroup) {
                     currentBackgroundDrawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgIn);
                 } else {
                     currentBackgroundDrawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgInMedia);
@@ -24084,7 +24089,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return 0;
         }
         int left = currentBackgroundDrawable.getBounds().left;
-        if (!currentMessageObject.isOutOwner() && transitionParams.changePinnedBottomProgress != 1 && (isRoundVideo || !mediaBackground) && !drawPinnedBottom) {
+        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && !currentMessageObject.isOutOwner() && transitionParams.changePinnedBottomProgress != 1 && (isRoundVideo || !mediaBackground) && !drawPinnedBottom) {
             if (isRoundVideo) {
                 left -= dp(6) * (getVideoTranscriptionProgress());
             } else {
@@ -24099,7 +24104,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return getWidth();
         }
         int right = currentBackgroundDrawable.getBounds().right;
-        if (currentMessageObject.isOutOwner() && transitionParams.changePinnedBottomProgress != 1 && (isRoundVideo || !mediaBackground) && !drawPinnedBottom) {
+        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && currentMessageObject.isOutOwner() && transitionParams.changePinnedBottomProgress != 1 && (isRoundVideo || !mediaBackground) && !drawPinnedBottom) {
             if (isRoundVideo) {
                 right += dp(6) * (getVideoTranscriptionProgress());
             } else {

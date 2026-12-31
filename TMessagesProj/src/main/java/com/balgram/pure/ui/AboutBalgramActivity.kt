@@ -453,7 +453,7 @@ class AboutBalgramActivity : BaseFragment(),
             setTextColor(textPrimary)
         })
         cText.addView(TextView(context).apply {
-            text = BalgramLocale.tr("Канал, чат и бот", "Channel, chat & bot")
+            text = BalgramLocale.tr("Канал, релизы, форум и боты", "Channel, releases, forum & bots")
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, BalgramSettingsUi.ROW_SUBTITLE_SP)
             setTextColor(textSecondary)
             maxLines = 1

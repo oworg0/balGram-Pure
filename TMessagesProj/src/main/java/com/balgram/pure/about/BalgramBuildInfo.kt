@@ -11,7 +11,7 @@ import com.balgram.pure.i18n.BalgramLocale
 object BalgramBuildInfo {
 
     const val APP_NAME = "balGram Pure"
-    const val VERSION_NAME = "1.0.0"
+    const val VERSION_NAME = "1.0.0-beta.1"
     const val BASE_VERSION = "13.4.6"
 
     @JvmStatic

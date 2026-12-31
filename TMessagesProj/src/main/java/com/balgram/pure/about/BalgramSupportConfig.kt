@@ -23,12 +23,16 @@ object BalgramSupportConfig {
     const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/oworg0/balgram-pure/releases/latest"
 
     // Community links
-    const val OFFICIAL_CHANNEL_USERNAME = "balgramoff"
-    const val OFFICIAL_CHANNEL_URL = "https://t.me/balgramoff"
-    const val OFFICIAL_COMMUNITY_CHAT_USERNAME = "balgramchat"
-    const val OFFICIAL_COMMUNITY_CHAT_URL = "https://t.me/balgramchat"
-    const val BADGE_BOT_USERNAME = "balgrambot"
-    const val BADGE_BOT_URL = "https://t.me/balgrambot"
+    const val OFFICIAL_CHANNEL_USERNAME = "balGramPure"
+    const val OFFICIAL_CHANNEL_URL = "https://t.me/balGramPure"
+    const val RELEASES_CHANNEL_USERNAME = "balGramReleases"
+    const val RELEASES_CHANNEL_URL = "https://t.me/balGramReleases"
+    const val OFFICIAL_COMMUNITY_CHAT_USERNAME = "balGramForum"
+    const val OFFICIAL_COMMUNITY_CHAT_URL = "https://t.me/balGramForum"
+    const val BADGE_BOT_USERNAME = "balGramBot"
+    const val BADGE_BOT_URL = "https://t.me/balGramBot"
+    const val CLIENT_PROFILE_BOT_USERNAME = "balGramAppBot"
+    const val CLIENT_PROFILE_BOT_URL = "https://t.me/balGramAppBot"
 
     // SBP / Ozon Tips
     const val OZON_SBP_TIPS_URL =

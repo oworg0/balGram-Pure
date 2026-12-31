@@ -360,8 +360,9 @@ object PredictiveBackHelper {
     }
 
     /**
-     * Helper for LaunchActivity (API 34+): yields back to Android when at root screen
-     * so the OS plays its native predictive back-to-home animation.
+     * Helper for LaunchActivity (API 34+): keeps callback registered on root screen too
+     * when double-back exit protection is active, so the first Back gesture warns instead
+     * of immediately closing the app.
      */
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @JvmStatic
@@ -384,5 +385,63 @@ object PredictiveBackHelper {
         } catch (_: Throwable) {
             currentlyRegistered
         }
+    }
+
+    private const val DOUBLE_BACK_EXIT_WINDOW_MS = 2000L
+    private var lastRootBackPressedAtMs: Long = 0L
+
+    /**
+     * Double-back-to-exit guard for the root screen (DialogsActivity / MainTabsActivity).
+     * Returns true ONLY when the user performs a second Back within 2 seconds;
+     * on the first Back, shows a subtle bulletin/toast and returns false.
+     */
+    @JvmStatic
+    fun shouldAllowRootExit(
+        activity: android.app.Activity?,
+        fragment: org.telegram.ui.ActionBar.BaseFragment?
+    ): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastRootBackPressedAtMs > 0L && (now - lastRootBackPressedAtMs) <= DOUBLE_BACK_EXIT_WINDOW_MS) {
+            lastRootBackPressedAtMs = 0L
+            return true
+        }
+        lastRootBackPressedAtMs = now
+        val message = com.balgram.pure.i18n.BalgramLocale.tr(
+            "Нажмите «Назад» ещё раз для выхода",
+            "Press Back again to exit"
+        )
+        var shown = false
+        if (fragment != null) {
+            try {
+                org.telegram.ui.Components.BulletinFactory.of(fragment)
+                    .createSimpleBulletin(org.telegram.messenger.R.raw.info, message)
+                    .setDuration(org.telegram.ui.Components.Bulletin.DURATION_SHORT)
+                    .show()
+                shown = true
+            } catch (_: Throwable) {
+            }
+        }
+        if (!shown && activity != null) {
+            try {
+                android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_SHORT).show()
+            } catch (_: Throwable) {
+            }
+        }
+        return false
+    }
+
+    @JvmStatic
+    fun resetRootBackExit() {
+        lastRootBackPressedAtMs = 0L
+    }
+
+    /**
+     * Determines whether a partially revealed hidden Archive row should snap open or closed.
+     * Returns true to snap fully open, false to snap fully hidden.
+     */
+    @JvmStatic
+    fun shouldSnapHiddenArchiveOpen(visiblePx: Int, itemHeightPx: Int, canOpenOnPull: Boolean): Boolean {
+        if (!canOpenOnPull || itemHeightPx <= 0) return false
+        return visiblePx >= (itemHeightPx * 0.48f)
     }
 }

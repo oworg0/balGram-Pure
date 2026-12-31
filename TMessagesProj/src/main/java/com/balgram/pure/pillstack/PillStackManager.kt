@@ -57,6 +57,27 @@ object PillStackManager {
     private var reactiveHooksRegistered = false
 
     @Volatile
+    private var dialogsNotifyPending = false
+
+    private val dialogsReloadRunnable = Runnable {
+        dialogsNotifyPending = false
+        if (isEnabled() && widgetsCache.any { it.active && it.presetKind == PillPresetKind.UNREAD_MENTIONS }) {
+            notifyChanged()
+        }
+    }
+
+    private val dialogsNotificationDelegate = org.telegram.messenger.NotificationCenter.NotificationCenterDelegate { id, _, _ ->
+        if (id == org.telegram.messenger.NotificationCenter.dialogsNeedReload ||
+            id == org.telegram.messenger.NotificationCenter.updateInterfaces
+        ) {
+            if (!dialogsNotifyPending && isEnabled() && widgetsCache.any { it.active && it.presetKind == PillPresetKind.UNREAD_MENTIONS }) {
+                dialogsNotifyPending = true
+                AndroidUtilities.runOnUIThread(dialogsReloadRunnable, 300L)
+            }
+        }
+    }
+
+    @Volatile
     private var widgetsCache: MutableList<PillWidget> = ArrayList()
 
     private fun ensureReactiveHooks() {
@@ -82,6 +103,14 @@ object PillStackManager {
             }
             com.balgram.pure.player.BalgramSleepTimer.addListener { _, _, _ ->
                 notifyChanged()
+            }
+            AndroidUtilities.runOnUIThread {
+                try {
+                    val nc = org.telegram.messenger.NotificationCenter.getInstance(org.telegram.messenger.UserConfig.selectedAccount)
+                    nc.addObserver(dialogsNotificationDelegate, org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+                    nc.addObserver(dialogsNotificationDelegate, org.telegram.messenger.NotificationCenter.updateInterfaces)
+                } catch (_: Throwable) {
+                }
             }
         }
     }
@@ -195,6 +224,17 @@ object PillStackManager {
         }
         loadDiskCacheLocked()
         seedPurePresetsOnceLocked()
+        seedUnreadPresetOnceLocked()
+    }
+
+    private fun seedUnreadPresetOnceLocked() {
+        val seedKey = "pure_pillstack_unread_seeded_v1"
+        if (!BalgramConfig.isInitialized() || BalgramConfig.getBoolean(seedKey, false)) return
+        if (widgetsCache.none { it.presetKind == PillPresetKind.UNREAD_MENTIONS }) {
+            widgetsCache.add(PillStackPresets.createUnreadMentionsWidget(id = "preset_unread_mentions", active = false))
+            persistWidgetsLocked()
+        }
+        BalgramConfig.setBoolean(seedKey, true)
     }
 
     private fun seedPurePresetsOnceLocked() {
@@ -437,6 +477,7 @@ object PillStackManager {
         val now = System.currentTimeMillis()
         val values = LinkedHashMap<String, String>()
         var dynamicColor = 0
+        var dynamicIcon = ""
         when (widget.presetKind) {
             PillPresetKind.MEMORY -> {
                 val rt = Runtime.getRuntime()
@@ -520,6 +561,41 @@ object PillStackManager {
                 values["sleep"] = label
                 values["response"] = label
             }
+            PillPresetKind.UNREAD_MENTIONS -> {
+                var unreadChats = 0
+                var unreadMentions = 0
+                try {
+                    val dialogs = org.telegram.messenger.MessagesController.getInstance(
+                        org.telegram.messenger.UserConfig.selectedAccount
+                    ).allDialogs
+                    for (i in 0 until dialogs.size) {
+                        val d = dialogs[i]
+                        if (d.unread_count > 0 || d.unread_mark) {
+                            unreadChats++
+                        }
+                        if (d.unread_mentions_count > 0) {
+                            unreadMentions += d.unread_mentions_count
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                val label = when {
+                    unreadChats == 0 && unreadMentions == 0 -> BalgramLocale.tr("Всё прочитано", "All read")
+                    unreadMentions == 0 -> "$unreadChats"
+                    else -> "$unreadChats · @$unreadMentions"
+                }
+                if (unreadChats == 0 && unreadMentions == 0) {
+                    dynamicColor = 0xFF71717A.toInt()
+                    dynamicIcon = "check"
+                } else {
+                    dynamicColor = if (widget.colorArgb != 0) widget.colorArgb else com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor()
+                    dynamicIcon = widget.iconKey.ifBlank { "unread" }
+                }
+                values["unread"] = label
+                values["unread_chats"] = unreadChats.toString()
+                values["unread_mentions"] = unreadMentions.toString()
+                values["response"] = label
+            }
             PillPresetKind.COUNTDOWN -> {
                 val target = if (widget.countdownTargetMs > 0L) widget.countdownTargetMs else now + 86400_000L
                 val diff = target - now
@@ -537,6 +613,7 @@ object PillStackManager {
         return PillRuntimeState(
             text = rendered.ifBlank { "—" },
             colorArgb = dynamicColor,
+            iconKey = dynamicIcon,
             statusCode = values["status_code"]?.toIntOrNull() ?: 200,
             latencyMs = values["latency"]?.toLongOrNull() ?: 0L,
             updatedAtMs = now,
@@ -716,7 +793,7 @@ object PillStackManager {
 
     private fun applyConditions(widget: PillWidget, state: PillRuntimeState): PillRuntimeState {
         var color = if (state.colorArgb != 0) state.colorArgb else widget.colorArgb
-        var icon = widget.iconKey
+        var icon = if (state.iconKey.isNotBlank()) state.iconKey else widget.iconKey
         var text = state.text
 
         for (cond in widget.conditions) {

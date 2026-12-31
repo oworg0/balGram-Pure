@@ -94,8 +94,12 @@
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
 
-# balGram Pure: config, JSON models (backup, badges, analytics, player, wallet, pillstack),
-# background proxy service, font metadata, NoOp providers, and reflection-invoked hooks.
+# Preserve stacktrace readability and generic/reflection metadata for BalgramCrashHandler & JSON models.
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod
+
+# balGram Pure: config, JSON models (backup, badges, analytics, player, wallet, pillstack, relay,
+# seasonal, smarttext, ai, speech), background proxy service, icon pack resources, NoOp providers,
+# PDF/HTML viewers, and reflection-invoked hooks.
 -keepnames class com.balgram.pure.**
 -keep class com.balgram.pure.NoOp* { *; }
 -keep class com.balgram.pure.config.** { *; }
@@ -108,6 +112,12 @@
 -keep class com.balgram.pure.pillstack.** { *; }
 -keep class com.balgram.pure.data.** { *; }
 -keep class com.balgram.pure.network.** { *; }
+-keep class com.balgram.pure.relay.** { *; }
+-keep class com.balgram.pure.seasonal.** { *; }
+-keep class com.balgram.pure.smarttext.** { *; }
+-keep class com.balgram.pure.media.** { *; }
+-keep class com.balgram.pure.profile.** { *; }
+-keep class com.balgram.pure.noref.** { *; }
 -keep class com.balgram.pure.ui.fonts.** { *; }
 -keep class com.balgram.pure.premium.** { *; }
 -keep class com.balgram.pure.ai.** { *; }

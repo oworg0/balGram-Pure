@@ -701,7 +701,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 }
             }
             boolean drawPinnedBottom = chatMessageCell.isDrawPinnedBottom();
-            if (params.drawPinnedBottomBackground != drawPinnedBottom) {
+            if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldRemoveMessageTail() && params.drawPinnedBottomBackground != drawPinnedBottom) {
                 moveInfo.animatePinnedBottom = true;
                 params.changePinnedBottomProgress = 0;
             }

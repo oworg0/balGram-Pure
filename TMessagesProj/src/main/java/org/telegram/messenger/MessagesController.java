@@ -8180,6 +8180,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteDialog(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
+        if (did > 0 && (onlyHistory == 0 || onlyHistory == 3)) {
+            com.balgram.pure.data.ayu.AyuMessageManager.markLocalDialogDeleting(currentAccount, did);
+        }
         if (onlyHistory == 2) {
             if (did == getUserConfig().getClientUserId()) {
                 getSavedMessagesController().deleteAllDialogs();
@@ -11922,6 +11925,17 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
+
+                com.balgram.pure.data.ayu.AyuMessageManager.syncAndInjectPreservedDialogs(
+                        currentAccount,
+                        folderId,
+                        isCacheLoad,
+                        offset == 0 || resetEnd,
+                        dialogsRes.dialogs.size() == 0 || dialogsRes.dialogs.size() != count,
+                        dialogsRes.dialogs,
+                        dialogs_dict,
+                        dialogMessage
+                );
 
                 allDialogs.clear();
                 for (int a = 0, size = dialogs_dict.size(); a < size; a++) {

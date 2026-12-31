@@ -481,6 +481,20 @@ object BalgramSettingsSearchIndex {
                 { com.balgram.pure.player.PlaylistsActivity() }
             ),
             SearchItem(
+                "music_artists", "Артисты", "Artists",
+                "Музыка по исполнителям из плейлистов, файлов и рекапа", "Tracks grouped by artist offline",
+                "Чаты и медиа → Плеер и музыка → Артисты", "Chats & media → Player & music → Artists", R.drawable.msg_contacts,
+                listOf("артисты", "исполнители", "автор", "artists", "performers", "музыка", "music"),
+                { com.balgram.pure.player.MusicArtistsActivity() }
+            ),
+            SearchItem(
+                "local_music", "Локальная музыка", "Local music",
+                "Импорт аудиофайлов с устройства (MP3, M4A, FLAC, OGG, WAV)", "Import audio files from device (MP3, M4A, FLAC, OGG, WAV)",
+                "Чаты и медиа → Плеер и музыка → Локальная музыка", "Chats & media → Player & music → Local music", R.drawable.msg_add,
+                listOf("локальная музыка", "импорт музыки", "импорт с устройства", "mp3", "m4a", "flac", "ogg", "wav", "local music", "import audio"),
+                { com.balgram.pure.player.BalgramMusicTabActivity() }
+            ),
+            SearchItem(
                 "music_recap", "Музыкальный Рекап", "Music Recap",
                 "Статистика прослушиваний и топ треков", "Listening stats & top tracks",
                 "Чаты и медиа → Плеер и музыка → Рекап", "Chats & media → Player & music → Recap", R.drawable.msg_stats,
@@ -717,7 +731,7 @@ object BalgramSettingsSearchIndex {
                 "about", "О balGram Pure", "About balGram Pure",
                 "Версия, поддержка, обновления и исходный код", "Version, support, updates & source code",
                 "О balGram Pure", "About balGram Pure", R.drawable.balgram_logo_mark,
-                listOf("о приложении", "about", "версия", "version", "github", "донат", "поддержка", "donate", "support", "крипта", "сбп", "ozon", "сброс", "reset", "balgramoff", "balgrambot"),
+                listOf("о приложении", "about", "версия", "version", "github", "донат", "поддержка", "donate", "support", "крипта", "сбп", "ozon", "сброс", "reset", "balgrampure", "balgrambot", "balgramappbot"),
                 { AboutBalgramActivity() }
             ),
             SearchItem(
@@ -754,9 +768,9 @@ object BalgramSettingsSearchIndex {
             ),
             SearchItem(
                 "community", "Сообщество", "Community",
-                "Канал, чат, бот поддержки и GitHub", "Channel, chat, support bot & GitHub",
+                "Канал, релизы, форум и боты", "Channel, releases, forum & bots",
                 "О balGram Pure → Сообщество", "About balGram Pure → Community", R.drawable.msg_groups,
-                listOf("сообщество", "канал", "чат", "обсуждение", "balgramoff", "balgrambot", "community", "channel", "chat"),
+                listOf("сообщество", "канал", "релизы", "форум", "чат", "обсуждение", "поддержка", "профиль", "balgrampure", "balgramreleases", "balgramforum", "balgrambot", "balgramappbot", "community", "channel", "releases", "forum", "chat"),
                 { AboutBalgramActivity() },
                 action = { fragment -> BalgramCommunityHelper.openCommunity(fragment, fragment.currentAccount) }
             ),

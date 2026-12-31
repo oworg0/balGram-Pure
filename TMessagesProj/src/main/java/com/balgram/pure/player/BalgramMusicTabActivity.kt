@@ -1,6 +1,7 @@
 package com.balgram.pure.player
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -8,13 +9,18 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -35,28 +41,37 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.SharedConfig
 import org.telegram.ui.ActionBar.ActionBar
+import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.AudioPlayerAlert
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.PlayPauseDrawable
 import org.telegram.ui.DialogsActivity
 import org.telegram.ui.MainTabsActivity
+import java.util.Locale
 import kotlin.math.min
 
 /**
  * Compact Music tab screen embedded inside MainTabsActivity when enabled in dock settings.
- * Shows active playback controls, upcoming queue preview, and quick links to
- * My Playlists, Music Recap, Sleep Timer, and Player Settings.
+ * Shows local search with history chips, active playback controls, quick access (Playlists,
+ * Artists, Import from device, Music Recap, Sleep Timer, Player Settings), local imported
+ * audio library, and upcoming queue preview.
  */
 class BalgramMusicTabActivity : BaseFragment(),
     MainTabsActivity.TabFragmentDelegate,
     NotificationCenter.NotificationCenterDelegate,
     BalgramSleepTimer.Listener,
-    BalgramPlaylistManager.Listener {
+    BalgramPlaylistManager.Listener,
+    LocalAudioLibraryManager.Listener {
 
     private var rootFrame: FrameLayout? = null
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
+    private var resultsContainer: LinearLayout? = null
+    private var mainContentContainer: LinearLayout? = null
+    private var searchInputRef: EditText? = null
+    private var searchClearBtn: ImageView? = null
+    private var currentQuery: String = ""
     private var observersGroup: NotificationCenter.ObserversGroup? = null
     private var topInsetPx = 0
     private var bottomInsetPx = 0
@@ -71,6 +86,7 @@ class BalgramMusicTabActivity : BaseFragment(),
             .add(NotificationCenter.musicDidLoad)
         BalgramSleepTimer.addListener(this)
         BalgramPlaylistManager.addListener(this)
+        LocalAudioLibraryManager.addListener(this)
         return super.onFragmentCreate()
     }
 
@@ -79,7 +95,18 @@ class BalgramMusicTabActivity : BaseFragment(),
         observersGroup = null
         BalgramSleepTimer.removeListener(this)
         BalgramPlaylistManager.removeListener(this)
+        LocalAudioLibraryManager.removeListener(this)
         super.onFragmentDestroy()
+    }
+
+    override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (LocalAudioLibraryManager.handleActivityResult(parentActivity, requestCode, resultCode, data) {
+                parentActivity?.let { rebuildUi(it) }
+            }
+        ) {
+            return
+        }
+        super.onActivityResultFragment(requestCode, resultCode, data)
     }
 
     override fun onResume() {
@@ -113,6 +140,13 @@ class BalgramMusicTabActivity : BaseFragment(),
     }
 
     override fun onPlaylistsChanged() {
+        AndroidUtilities.runOnUIThread {
+            val ctx = parentActivity ?: return@runOnUIThread
+            rebuildUi(ctx)
+        }
+    }
+
+    override fun onLocalLibraryChanged() {
         AndroidUtilities.runOnUIThread {
             val ctx = parentActivity ?: return@runOnUIThread
             rebuildUi(ctx)
@@ -155,6 +189,18 @@ class BalgramMusicTabActivity : BaseFragment(),
             orientation = LinearLayout.VERTICAL
         }
         contentLayout = content
+
+        // Persistent search bar (not recreated on every player/progress refresh so focus stays intact)
+        content.addView(buildSearchBar(context))
+
+        val resWrap = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        resultsContainer = resWrap
+        content.addView(resWrap)
+
+        val mainWrap = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        mainContentContainer = mainWrap
+        content.addView(mainWrap)
+
         scroll.addView(
             content,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -180,8 +226,419 @@ class BalgramMusicTabActivity : BaseFragment(),
         rootScroll?.setPadding(0, topInsetPx + actionH + AndroidUtilities.dp(4f), 0, bottomInsetPx + dockExtra)
     }
 
+    private fun buildSearchBar(context: Context): View {
+        val sideM = BalgramSettingsUi.sideMarginPx()
+        val wrap = FrameLayout(context).apply {
+            setPadding(sideM, AndroidUtilities.dp(6f), sideM, AndroidUtilities.dp(4f))
+        }
+        val barBg = BalgramSettingsUi.cardBackgroundColor()
+        val textPrimary = BalgramSettingsUi.textPrimary()
+        val textSecondary = BalgramSettingsUi.textSecondary()
+
+        val pill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = PureDrawableFactory.createPill(barBg, 21f)
+            setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f))
+            minimumHeight = AndroidUtilities.dp(42f)
+        }
+        pill.addView(ImageView(context).apply {
+            setImageResource(R.drawable.outline_search_1_24)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setColorFilter(textSecondary)
+        }, LinearLayout.LayoutParams(AndroidUtilities.dp(19f), AndroidUtilities.dp(19f)).apply {
+            rightMargin = AndroidUtilities.dp(10f)
+        })
+
+        val edit = EditText(context).apply {
+            hint = BalgramLocale.tr("Поиск треков, артистов, плейлистов", "Search tracks, artists, playlists")
+            setText(currentQuery)
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = null
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.8f)
+            setTextColor(textPrimary)
+            setHintTextColor(textSecondary)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    val next = s?.toString().orEmpty()
+                    if (next != currentQuery) {
+                        currentQuery = next
+                        searchClearBtn?.visibility = if (next.isNotEmpty()) View.VISIBLE else View.GONE
+                        parentActivity?.let { renderSearchSection(it) }
+                    }
+                }
+            })
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    val q = text?.toString()?.trim().orEmpty()
+                    if (q.length >= 2) {
+                        LocalAudioLibraryManager.addSearchQuery(q)
+                        parentActivity?.let { renderSearchSection(it) }
+                    }
+                    AndroidUtilities.hideKeyboard(this)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        searchInputRef = edit
+        pill.addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val clearBtn = ImageView(context).apply {
+            setImageResource(R.drawable.msg_close)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setColorFilter(textSecondary)
+            setPadding(AndroidUtilities.dp(6f), AndroidUtilities.dp(6f), AndroidUtilities.dp(6f), AndroidUtilities.dp(6f))
+            background = BalgramSettingsUi.createRowRipple()
+            visibility = if (currentQuery.isNotEmpty()) View.VISIBLE else View.GONE
+            setOnClickListener {
+                searchInputRef?.setText("")
+                currentQuery = ""
+                visibility = View.GONE
+                parentActivity?.let { renderSearchSection(it) }
+            }
+        }
+        searchClearBtn = clearBtn
+        pill.addView(clearBtn, LinearLayout.LayoutParams(AndroidUtilities.dp(30f), AndroidUtilities.dp(30f)))
+
+        wrap.addView(pill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+        return wrap
+    }
+
+    private fun renderSearchSection(context: Context) {
+        val wrap = resultsContainer ?: return
+        val mainWrap = mainContentContainer ?: return
+        wrap.removeAllViews()
+
+        val accent = BalgramSettingsUi.accentColor()
+        val textPrimary = BalgramSettingsUi.textPrimary()
+        val textSecondary = BalgramSettingsUi.textSecondary()
+        val isDark = BalgramSettingsUi.isDark()
+        val query = currentQuery.trim()
+
+        if (query.isEmpty()) {
+            mainWrap.visibility = View.VISIBLE
+            val history = LocalAudioLibraryManager.getSearchHistory()
+            if (history.isEmpty()) return
+
+            val sideM = BalgramSettingsUi.sideMarginPx()
+            val headerRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    sideM + AndroidUtilities.dp(16f),
+                    AndroidUtilities.dp(6f),
+                    sideM + AndroidUtilities.dp(12f),
+                    AndroidUtilities.dp(4f)
+                )
+            }
+            headerRow.addView(TextView(context).apply {
+                text = BalgramLocale.tr("История поиска", "Search history")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.8f)
+                typeface = AndroidUtilities.bold()
+                setTextColor(accent)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            headerRow.addView(TextView(context).apply {
+                text = BalgramLocale.tr("Очистить", "Clear")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+                setTextColor(textSecondary)
+                setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(2f), AndroidUtilities.dp(6f), AndroidUtilities.dp(2f))
+                background = BalgramSettingsUi.createRowRipple()
+                setOnClickListener {
+                    LocalAudioLibraryManager.clearSearchHistory()
+                    renderSearchSection(context)
+                }
+            })
+            wrap.addView(headerRow)
+
+            val hScroll = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                setPadding(sideM, AndroidUtilities.dp(2f), sideM, AndroidUtilities.dp(4f))
+                clipToPadding = false
+            }
+            val chipRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            history.forEach { term ->
+                val chip = TextView(context).apply {
+                    text = term
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+                    setTextColor(textPrimary)
+                    maxLines = 1
+                    background = PureDrawableFactory.createPill(
+                        PureThemePalette.withAlpha(textPrimary, if (isDark) 0x16 else 0x0C),
+                        14f
+                    )
+                    setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(6f), AndroidUtilities.dp(12f), AndroidUtilities.dp(6f))
+                    setOnClickListener {
+                        searchInputRef?.setText(term)
+                        searchInputRef?.setSelection(term.length)
+                    }
+                }
+                chipRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    rightMargin = AndroidUtilities.dp(6f)
+                })
+            }
+            hScroll.addView(chipRow)
+            wrap.addView(hScroll)
+            return
+        }
+
+        // Active search mode: filter local tracks, playlist tracks, and playlists
+        mainWrap.visibility = View.GONE
+        val needle = query.lowercase(Locale.ROOT).replace('ё', 'е')
+        val matchLocal = LocalAudioLibraryManager.getTracks().filter {
+            it.title.lowercase(Locale.ROOT).replace('ё', 'е').contains(needle) ||
+                it.artist.lowercase(Locale.ROOT).replace('ё', 'е').contains(needle) ||
+                it.album.lowercase(Locale.ROOT).replace('ё', 'е').contains(needle)
+        }
+        val allPlaylists = BalgramPlaylistManager.getPlaylists()
+        val matchPlaylists = allPlaylists.filter {
+            it.name.lowercase(Locale.ROOT).replace('ё', 'е').contains(needle)
+        }
+        val matchPlaylistTracks = ArrayList<Pair<BalgramPlaylistManager.Playlist, BalgramPlaylistManager.TrackRef>>()
+        for (pl in allPlaylists) {
+            for (ref in pl.tracks) {
+                if (ref.title.lowercase(Locale.ROOT).replace('ё', 'е').contains(needle) ||
+                    ref.artist.lowercase(Locale.ROOT).replace('ё', 'е').contains(needle)
+                ) {
+                    matchPlaylistTracks.add(pl to ref)
+                }
+            }
+        }
+
+        if (matchLocal.isEmpty() && matchPlaylists.isEmpty() && matchPlaylistTracks.isEmpty()) {
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 22f).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            emptyCard.addView(TextView(context).apply {
+                text = BalgramLocale.tr("Ничего не найдено", "Nothing found")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
+                typeface = AndroidUtilities.bold()
+                setTextColor(textPrimary)
+            })
+            emptyCard.addView(TextView(context).apply {
+                text = BalgramLocale.trFmt("По запросу «%s» совпадений нет.", "No matches for \"%s\".", query)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+                setTextColor(textSecondary)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = AndroidUtilities.dp(4f)
+            })
+            BalgramSettingsUi.addCardWithEdges(wrap, emptyCard, topDp = 8f)
+            return
+        }
+
+        if (matchPlaylists.isNotEmpty()) {
+            wrap.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Плейлисты", "Playlists")))
+            val pCard = BalgramSettingsUi.createCard(context)
+            matchPlaylists.forEachIndexed { idx, pl ->
+                pCard.addView(
+                    BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = pl.name,
+                        subtitle = BalgramLocale.trFmt("Треков: %d", "Tracks: %d", pl.tracks.size),
+                        iconRes = R.drawable.msg_filled_data_music,
+                        iconTint = pl.color,
+                        showDivider = idx < matchPlaylists.lastIndex
+                    ) {
+                        LocalAudioLibraryManager.addSearchQuery(query)
+                        presentFragment(PlaylistDetailActivity(pl.id))
+                    }
+                )
+            }
+            BalgramSettingsUi.addCardWithEdges(wrap, pCard)
+        }
+
+        if (matchLocal.isNotEmpty()) {
+            wrap.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Локальная музыка", "Local music")))
+            val lCard = BalgramSettingsUi.createCard(context)
+            matchLocal.forEachIndexed { idx, track ->
+                lCard.addView(buildLocalTrackRow(context, track, matchLocal, showDivider = idx < matchLocal.lastIndex) {
+                    LocalAudioLibraryManager.addSearchQuery(query)
+                })
+            }
+            BalgramSettingsUi.addCardWithEdges(wrap, lCard)
+        }
+
+        if (matchPlaylistTracks.isNotEmpty()) {
+            wrap.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Треки в плейлистах", "Tracks in playlists")))
+            val tCard = BalgramSettingsUi.createCard(context)
+            matchPlaylistTracks.take(25).forEachIndexed { idx, (pl, ref) ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = BalgramSettingsUi.createRowRipple()
+                    setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(10f), AndroidUtilities.dp(16f), AndroidUtilities.dp(10f))
+                    setOnClickListener {
+                        LocalAudioLibraryManager.addSearchQuery(query)
+                        BalgramPlaylistManager.playPlaylist(context, pl, shuffle = false, startTrackId = ref.id, fragment = this@BalgramMusicTabActivity)
+                    }
+                }
+                BalgramSettingsUi.markSegmentRow(row)
+                val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(TextView(context).apply {
+                    text = ref.title
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+                    setTextColor(textPrimary)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                col.addView(TextView(context).apply {
+                    text = "${ref.artist} · ${pl.name}"
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+                    setTextColor(textSecondary)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(context).apply {
+                    text = AndroidUtilities.formatShortDuration(ref.durationSec.coerceAtLeast(0))
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
+                    setTextColor(textSecondary)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = AndroidUtilities.dp(8f)
+                })
+                tCard.addView(row)
+                if (idx < min(matchPlaylistTracks.size, 25) - 1) {
+                    tCard.addView(BalgramSettingsUi.createDivider(context, 16f))
+                }
+            }
+            BalgramSettingsUi.addCardWithEdges(wrap, tCard)
+        }
+    }
+
+    private fun buildLocalTrackRow(
+        context: Context,
+        track: LocalAudioLibraryManager.LocalTrack,
+        allTracks: List<LocalAudioLibraryManager.LocalTrack>,
+        showDivider: Boolean,
+        onBeforePlay: (() -> Unit)? = null
+    ): View {
+        val accent = BalgramSettingsUi.accentColor()
+        val textPrimary = BalgramSettingsUi.textPrimary()
+        val textSecondary = BalgramSettingsUi.textSecondary()
+        val isDark = BalgramSettingsUi.isDark()
+
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = BalgramSettingsUi.createRowRipple()
+            setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(9f), AndroidUtilities.dp(8f), AndroidUtilities.dp(9f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                onBeforePlay?.invoke()
+                LocalAudioLibraryManager.playTracks(context, allTracks, startTrackId = track.id, shuffle = false, fragment = this@BalgramMusicTabActivity)
+            }
+            setOnLongClickListener {
+                showLocalTrackMenu(context, track)
+                true
+            }
+        }
+        BalgramSettingsUi.markSegmentRow(row)
+
+        val thumbWrap = FrameLayout(context).apply {
+            background = PureDrawableFactory.createRoundedRect(
+                PureThemePalette.withAlpha(accent, if (isDark) 0x2A else 0x16),
+                10f
+            )
+            clipToOutline = true
+        }
+        val fallbackIcon = ImageView(context).apply {
+            setImageResource(R.drawable.msg_filled_data_music)
+            setColorFilter(accent)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+        }
+        val coverIv = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+        }
+        thumbWrap.addView(fallbackIcon, LayoutHelper.createFrame(20, 20, Gravity.CENTER))
+        thumbWrap.addView(coverIv, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
+        val cached = LocalAudioLibraryManager.getCachedCover(track.id)
+        if (cached != null) {
+            coverIv.setImageBitmap(cached)
+            coverIv.visibility = View.VISIBLE
+            fallbackIcon.visibility = View.GONE
+        } else {
+            LocalAudioLibraryManager.loadCoverAsync(track) { bmp ->
+                if (bmp != null) {
+                    coverIv.setImageBitmap(bmp)
+                    coverIv.visibility = View.VISIBLE
+                    fallbackIcon.visibility = View.GONE
+                }
+            }
+        }
+        row.addView(thumbWrap, LinearLayout.LayoutParams(AndroidUtilities.dp(40f), AndroidUtilities.dp(40f)).apply {
+            rightMargin = AndroidUtilities.dp(12f)
+        })
+
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(context).apply {
+            text = track.title
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            setTextColor(textPrimary)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(TextView(context).apply {
+            text = track.artist
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+            setTextColor(textSecondary)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (track.durationSec > 0) {
+            row.addView(TextView(context).apply {
+                text = AndroidUtilities.formatShortDuration(track.durationSec)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
+                setTextColor(textSecondary)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = AndroidUtilities.dp(6f)
+            })
+        }
+
+        val delBtn = ImageView(context).apply {
+            setImageResource(R.drawable.msg_delete)
+            setColorFilter(textSecondary)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(8f), AndroidUtilities.dp(8f), AndroidUtilities.dp(8f))
+            background = BalgramSettingsUi.createRowRipple()
+            setOnClickListener { showLocalTrackMenu(context, track) }
+        }
+        row.addView(delBtn, LinearLayout.LayoutParams(AndroidUtilities.dp(34f), AndroidUtilities.dp(34f)))
+
+        wrapper.addView(row)
+        if (showDivider) {
+            wrapper.addView(BalgramSettingsUi.createDivider(context, 66f))
+        }
+        return wrapper
+    }
+
+    private fun showLocalTrackMenu(context: Context, track: LocalAudioLibraryManager.LocalTrack) {
+        AlertDialog.Builder(context)
+            .setTitle(BalgramLocale.tr("Удалить трек?", "Remove track?"))
+            .setMessage(BalgramLocale.trFmt("Удалить «%s» из локальной библиотеки?", "Remove \"%s\" from local library?", track.title))
+            .setPositiveButton(BalgramLocale.tr("Удалить", "Remove")) { _, _ ->
+                LocalAudioLibraryManager.deleteTrack(track.id)
+            }
+            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+            .show()
+    }
+
     private fun rebuildUi(context: Context) {
-        val container = contentLayout ?: return
+        val container = mainContentContainer ?: return
         container.removeAllViews()
         trackProgressBar = null
         trackElapsedTv = null
@@ -190,6 +647,7 @@ class BalgramMusicTabActivity : BaseFragment(),
         rootFrame?.setBackgroundColor(BalgramSettingsUi.screenBackgroundColor())
         actionBar?.setTitle(BalgramLocale.tr("Музыка", "Music"))
         PureUiStyleHelper.applyActionBarStyle(actionBar)
+        renderSearchSection(context)
 
         val accent = BalgramSettingsUi.accentColor()
         val onAccent = BalgramSettingsUi.onAccentColor(accent)
@@ -390,8 +848,8 @@ class BalgramMusicTabActivity : BaseFragment(),
             })
             col.addView(TextView(context).apply {
                 text = BalgramLocale.tr(
-                    "Откройте плейлист или включите любой трек в чате",
-                    "Open a playlist or start a track in any chat"
+                    "Откройте плейлист, импортируйте файлы или включите трек в чате",
+                    "Open a playlist, import local files, or start a track in any chat"
                 )
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
                 setTextColor(textSecondary)
@@ -401,16 +859,19 @@ class BalgramMusicTabActivity : BaseFragment(),
             emptyRow.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             playerCard.addView(emptyRow)
         }
-        BalgramSettingsUi.addCardWithEdges(container, playerCard, topDp = 8f, bottomDp = 4f)
+        BalgramSettingsUi.addCardWithEdges(container, playerCard, topDp = 6f, bottomDp = 4f)
 
         // 2. Quick Links Card
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Быстрый доступ", "Quick access")))
         val linksCard = BalgramSettingsUi.createCard(context)
         val playlistCount = BalgramPlaylistManager.getPlaylists().size
+        val artistCount = MusicArtistsRepository.getArtistCount()
+        val localTracks = LocalAudioLibraryManager.getTracks()
+
         linksCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Мои плейлисты", "My Playlists"),
+                title = BalgramLocale.tr("Мои плейлисты", "My playlists"),
                 subtitle = BalgramLocale.tr("Локальные подборки из чатов Telegram", "Local playlists from Telegram chats"),
                 value = if (playlistCount > 0) "$playlistCount" else null,
                 valueColor = accent,
@@ -418,6 +879,30 @@ class BalgramMusicTabActivity : BaseFragment(),
                 iconTint = accent,
                 showDivider = true
             ) { presentFragment(PlaylistsActivity()) }
+        )
+        linksCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Артисты", "Artists"),
+                subtitle = BalgramLocale.tr("Треки по исполнителям без сети", "Grouped by artist offline"),
+                value = if (artistCount > 0) "$artistCount" else null,
+                valueColor = accent,
+                iconRes = R.drawable.msg_contacts,
+                iconTint = accent,
+                showDivider = true
+            ) { presentFragment(MusicArtistsActivity()) }
+        )
+        linksCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Импорт с устройства", "Import from device"),
+                subtitle = BalgramLocale.tr("MP3, M4A, FLAC, OGG, WAV", "MP3, M4A, FLAC, OGG, WAV"),
+                value = if (localTracks.isNotEmpty()) "${localTracks.size}" else null,
+                valueColor = accent,
+                iconRes = R.drawable.msg_add,
+                iconTint = accent,
+                showDivider = true
+            ) { LocalAudioLibraryManager.launchAudioPicker(this) }
         )
         linksCard.addView(
             BalgramSettingsUi.createNavRow(
@@ -457,7 +942,23 @@ class BalgramMusicTabActivity : BaseFragment(),
         )
         BalgramSettingsUi.addCardWithEdges(container, linksCard)
 
-        // 3. Compact Queue Preview
+        // 3. Local Music Library section
+        if (localTracks.isNotEmpty()) {
+            container.addView(
+                BalgramSettingsUi.createSectionHeader(
+                    context,
+                    BalgramLocale.trFmt("Локальная музыка (%d)", "Local music (%d)", localTracks.size)
+                )
+            )
+            val localCard = BalgramSettingsUi.createCard(context)
+            val previewLocal = localTracks.take(15)
+            previewLocal.forEachIndexed { idx, track ->
+                localCard.addView(buildLocalTrackRow(context, track, localTracks, showDivider = idx < previewLocal.lastIndex))
+            }
+            BalgramSettingsUi.addCardWithEdges(container, localCard)
+        }
+
+        // 4. Compact Queue Preview
         val rawQueue = if (SharedConfig.shuffleMusic) {
             mc.getBalgramShuffledPlaylist() ?: mc.playlist
         } else {

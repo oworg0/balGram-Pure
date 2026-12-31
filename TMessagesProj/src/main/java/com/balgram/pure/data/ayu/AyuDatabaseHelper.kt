@@ -41,6 +41,17 @@ class AyuDatabaseHelper private constructor(context: Context) :
         val savedAt: Long
     )
 
+    data class PreservedDialogRecord(
+        val account: Int,
+        val dialogId: Long,
+        val peerName: String,
+        val peerUsername: String,
+        val lastMessageId: Int,
+        val lastMessageDate: Int,
+        val deletedAt: Long,
+        val isDeletedByPeer: Boolean
+    )
+
     data class DbStats(
         val deletedCount: Long,
         val editedCount: Long,
@@ -107,6 +118,22 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 msg_id INTEGER NOT NULL,
                 read_date INTEGER NOT NULL,
                 PRIMARY KEY(account, dialog_id, msg_id)
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_PRESERVED_DIALOGS (
+                account INTEGER NOT NULL,
+                dialog_id INTEGER NOT NULL,
+                peer_name TEXT NOT NULL DEFAULT '',
+                peer_username TEXT NOT NULL DEFAULT '',
+                last_message_id INTEGER NOT NULL DEFAULT 0,
+                last_message_date INTEGER NOT NULL DEFAULT 0,
+                deleted_at INTEGER NOT NULL,
+                is_deleted_by_peer INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY(account, dialog_id)
             )
             """.trimIndent()
         )
@@ -438,6 +465,151 @@ class AyuDatabaseHelper private constructor(context: Context) :
         }
     }
 
+    fun upsertPreservedDialog(
+        account: Int,
+        dialogId: Long,
+        peerName: String,
+        peerUsername: String,
+        lastMessageId: Int,
+        lastMessageDate: Int,
+        deletedAt: Long = System.currentTimeMillis() / 1000L,
+        isDeletedByPeer: Boolean = true
+    ) {
+        if (dialogId <= 0L) return
+        try {
+            val cv = ContentValues().apply {
+                put("account", account)
+                put("dialog_id", dialogId)
+                put("peer_name", peerName)
+                put("peer_username", peerUsername)
+                put("last_message_id", lastMessageId)
+                put("last_message_date", lastMessageDate)
+                put("deleted_at", deletedAt)
+                put("is_deleted_by_peer", if (isDeletedByPeer) 1 else 0)
+            }
+            writableDatabase.insertWithOnConflict(
+                TABLE_PRESERVED_DIALOGS,
+                null,
+                cv,
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB upsertPreservedDialog error", t)
+        }
+    }
+
+    fun removePreservedDialog(account: Int, dialogId: Long) {
+        try {
+            writableDatabase.delete(
+                TABLE_PRESERVED_DIALOGS,
+                "account=? AND dialog_id=?",
+                arrayOf(account.toString(), dialogId.toString())
+            )
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB removePreservedDialog error", t)
+        }
+    }
+
+    fun getPreservedDialog(account: Int, dialogId: Long): PreservedDialogRecord? {
+        var cursor: Cursor? = null
+        return try {
+            cursor = readableDatabase.rawQuery(
+                "SELECT account, dialog_id, peer_name, peer_username, last_message_id, last_message_date, deleted_at, is_deleted_by_peer FROM $TABLE_PRESERVED_DIALOGS WHERE account=? AND dialog_id=?",
+                arrayOf(account.toString(), dialogId.toString())
+            )
+            if (cursor.moveToFirst()) readPreservedDialog(cursor) else null
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB getPreservedDialog error", t)
+            null
+        } finally {
+            cursor?.close()
+        }
+    }
+
+    fun getPreservedDialogsForAccount(account: Int): List<PreservedDialogRecord> {
+        val result = ArrayList<PreservedDialogRecord>()
+        var cursor: Cursor? = null
+        try {
+            cursor = readableDatabase.rawQuery(
+                "SELECT account, dialog_id, peer_name, peer_username, last_message_id, last_message_date, deleted_at, is_deleted_by_peer FROM $TABLE_PRESERVED_DIALOGS WHERE account=? AND is_deleted_by_peer=1 ORDER BY last_message_date DESC",
+                arrayOf(account.toString())
+            )
+            while (cursor.moveToNext()) {
+                result.add(readPreservedDialog(cursor))
+            }
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB getPreservedDialogsForAccount error", t)
+        } finally {
+            cursor?.close()
+        }
+        return result
+    }
+
+    fun getLatestDeletedMessageForDialog(account: Int, dialogId: Long): DeletedMessageRecord? {
+        var cursor: Cursor? = null
+        return try {
+            cursor = readableDatabase.rawQuery(
+                "SELECT id, account, dialog_id, msg_id, from_id, text, caption, media_path, media_mime, media_size, original_date, deleted_at, raw_tl FROM $TABLE_DELETED WHERE account=? AND dialog_id=? ORDER BY original_date DESC, msg_id DESC LIMIT 1",
+                arrayOf(account.toString(), dialogId.toString())
+            )
+            if (cursor.moveToFirst()) {
+                DeletedMessageRecord(
+                    id = cursor.getLong(0),
+                    account = cursor.getInt(1),
+                    dialogId = cursor.getLong(2),
+                    msgId = cursor.getInt(3),
+                    fromId = cursor.getLong(4),
+                    text = cursor.getString(5) ?: "",
+                    caption = cursor.getString(6) ?: "",
+                    mediaPath = cursor.getString(7) ?: "",
+                    mediaMime = cursor.getString(8) ?: "",
+                    mediaSize = cursor.getLong(9),
+                    originalDate = cursor.getInt(10),
+                    deletedAt = cursor.getLong(11),
+                    rawTl = if (cursor.isNull(12)) null else cursor.getBlob(12)
+                )
+            } else {
+                null
+            }
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB getLatestDeletedMessageForDialog error", t)
+            null
+        } finally {
+            cursor?.close()
+        }
+    }
+
+    fun getPrivateDialogIdsWithDeletedMessages(account: Int): List<Long> {
+        val result = ArrayList<Long>()
+        var cursor: Cursor? = null
+        try {
+            cursor = readableDatabase.rawQuery(
+                "SELECT DISTINCT dialog_id FROM $TABLE_DELETED WHERE account=? AND dialog_id > 0",
+                arrayOf(account.toString())
+            )
+            while (cursor.moveToNext()) {
+                result.add(cursor.getLong(0))
+            }
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB getPrivateDialogIdsWithDeletedMessages error", t)
+        } finally {
+            cursor?.close()
+        }
+        return result
+    }
+
+    private fun readPreservedDialog(cursor: Cursor): PreservedDialogRecord =
+        PreservedDialogRecord(
+            account = cursor.getInt(0),
+            dialogId = cursor.getLong(1),
+            peerName = cursor.getString(2) ?: "",
+            peerUsername = cursor.getString(3) ?: "",
+            lastMessageId = cursor.getInt(4),
+            lastMessageDate = cursor.getInt(5),
+            deletedAt = cursor.getLong(6),
+            isDeletedByPeer = cursor.getInt(7) != 0
+        )
+
     fun clearAll() {
         try {
             val db = writableDatabase
@@ -445,6 +617,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             db.delete(TABLE_EDITED, null, null)
             db.delete(TABLE_ACTIVITY, null, null)
             db.delete(TABLE_READ_DATES, null, null)
+            db.delete(TABLE_PRESERVED_DIALOGS, null, null)
         } catch (t: Throwable) {
             FileLog.e("AyuDB clearAll error", t)
         }
@@ -499,12 +672,13 @@ class AyuDatabaseHelper private constructor(context: Context) :
 
     companion object {
         const val DB_NAME = "balgram_ayu.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
 
         private const val TABLE_DELETED = "deleted_messages"
         private const val TABLE_EDITED = "edited_messages"
         private const val TABLE_ACTIVITY = "user_activity"
         private const val TABLE_READ_DATES = "read_dates"
+        private const val TABLE_PRESERVED_DIALOGS = "preserved_deleted_dialogs"
 
         @Volatile
         private var instance: AyuDatabaseHelper? = null

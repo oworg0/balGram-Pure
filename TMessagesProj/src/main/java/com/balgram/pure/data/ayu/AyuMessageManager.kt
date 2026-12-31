@@ -49,6 +49,12 @@ object AyuMessageManager {
     private val userDeletingKeys = ConcurrentHashMap<String, Long>()
     private const val USER_DELETING_TTL_MS = 30_000L
 
+    // Short-lived markers for owner-initiated dialog deletions (key = "account:dialogId" -> timestamp ms)
+    private val locallyDeletingDialogIds = ConcurrentHashMap<String, Long>()
+    // Preserved dialogs deleted by peer (key = "account:dialogId" -> true)
+    private val preservedDeletedDialogs = ConcurrentHashMap<String, Boolean>()
+    private val preservedDialogsLoaded = ConcurrentHashMap<Int, Boolean>()
+
     // Last-seen in-memory cache: key = "account:userId" -> unix seconds
     private val lastSeenCache = ConcurrentHashMap<String, Int>()
 
@@ -86,6 +92,275 @@ object AyuMessageManager {
 
     private fun isEngineEnabled(): Boolean =
         BalgramConfig.isInitialized() && BalgramConfig.isPrivacyEngineEnabled()
+
+    // --- Preserved peer-deleted dialogs ---
+
+    private fun ensurePreservedDialogsLoaded(account: Int) {
+        if (preservedDialogsLoaded.putIfAbsent(account, true) != null) return
+        val database = db() ?: return
+        ioExecutor.execute {
+            try {
+                val rows = database.getPreservedDialogsForAccount(account)
+                for (row in rows) {
+                    if (row.isDeletedByPeer) {
+                        preservedDeletedDialogs[dialogKey(account, row.dialogId)] = true
+                    }
+                }
+            } catch (t: Throwable) {
+                FileLog.e("AyuMessageManager load preserved dialogs failed", t)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun getDeletedByPeerLabel(): String =
+        BalgramLocale.tr("Чат удалён собеседником", "Chat deleted by peer")
+
+    @JvmStatic
+    fun isDialogDeletedByPeer(account: Int, dialogId: Long): Boolean {
+        if (!isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted() || !DialogObject.isUserDialog(dialogId)) {
+            return false
+        }
+        ensurePreservedDialogsLoaded(account)
+        return preservedDeletedDialogs[dialogKey(account, dialogId)] == true
+    }
+
+    @JvmStatic
+    fun isLocallyDeletingDialog(account: Int, dialogId: Long): Boolean {
+        if (dialogId <= 0L) return false
+        val k = dialogKey(account, dialogId)
+        val ts = locallyDeletingDialogIds[k] ?: return false
+        if (System.currentTimeMillis() - ts > USER_DELETING_TTL_MS) {
+            locallyDeletingDialogIds.remove(k)
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Marks a dialog deletion as initiated locally by the owner so we never preserve it
+     * as a peer-deleted dialog and cleanly remove any previous preserved record.
+     */
+    @JvmStatic
+    fun markLocalDialogDeleting(account: Int, dialogId: Long) {
+        if (dialogId <= 0L) return
+        val k = dialogKey(account, dialogId)
+        locallyDeletingDialogIds[k] = System.currentTimeMillis()
+        preservedDeletedDialogs.remove(k)
+        val database = db() ?: return
+        ioExecutor.execute {
+            try {
+                database.removePreservedDialog(account, dialogId)
+            } catch (t: Throwable) {
+                FileLog.e("AyuMessageManager markLocalDialogDeleting error", t)
+            }
+        }
+    }
+
+    /**
+     * Called when the owner sends a new message in a dialog.
+     * Clears the "Chat deleted by peer" marker while keeping old deleted messages intact.
+     */
+    @JvmStatic
+    fun onNewMessageSentInDialog(account: Int, dialogId: Long) {
+        if (dialogId <= 0L) return
+        val k = dialogKey(account, dialogId)
+        if (preservedDeletedDialogs.remove(k) != true) return
+        val database = db() ?: return
+        ioExecutor.execute {
+            try {
+                database.removePreservedDialog(account, dialogId)
+            } catch (t: Throwable) {
+                FileLog.e("AyuMessageManager onNewMessageSentInDialog error", t)
+            }
+        }
+    }
+
+    /**
+     * Formats the dialog preview text in DialogCell when the peer deleted the chat.
+     */
+    @JvmStatic
+    fun formatDialogPreviewIfDeletedByPeer(
+        account: Int,
+        dialogId: Long,
+        original: CharSequence?
+    ): CharSequence? {
+        if (!isDialogDeletedByPeer(account, dialogId)) return original
+        val label = getDeletedByPeerLabel()
+        val sb = SpannableStringBuilder(label)
+        sb.setSpan(ForegroundColorSpan(0xFFE53935.toInt()), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (!original.isNullOrBlank()) {
+            val origStr = original.toString()
+            if (!origStr.contains(label)) {
+                sb.append(" · ").append(original)
+            }
+        }
+        return sb
+    }
+
+    private fun markPreservedDialogSync(
+        account: Int,
+        dialogId: Long,
+        lastMsgId: Int,
+        lastMsgDate: Int
+    ) {
+        if (dialogId <= 0L || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) return
+        if (isLocallyDeletingDialog(account, dialogId)) return
+        val database = db() ?: return
+        val user = try {
+            MessagesController.getInstance(account).getUser(dialogId)
+        } catch (_: Throwable) {
+            null
+        }
+        val peerName = user?.let {
+            listOfNotNull(it.first_name, it.last_name).joinToString(" ").trim()
+        }.orEmpty()
+        val peerUsername = user?.username.orEmpty()
+        preservedDeletedDialogs[dialogKey(account, dialogId)] = true
+        preservedDialogsLoaded[account] = true
+        database.upsertPreservedDialog(
+            account = account,
+            dialogId = dialogId,
+            peerName = peerName,
+            peerUsername = peerUsername,
+            lastMessageId = lastMsgId,
+            lastMessageDate = lastMsgDate,
+            deletedAt = System.currentTimeMillis() / 1000L,
+            isDeletedByPeer = true
+        )
+    }
+
+    /**
+     * Called on storageQueue right after MessagesStorage deletes messages from messages_v2.
+     * Detects private dialogs that were emptied by the peer (not locally by the owner)
+     * and preserves them in preserved_deleted_dialogs.
+     */
+    @JvmStatic
+    fun checkDialogsEmptiedByPeerSync(
+        account: Int,
+        sqliteDb: org.telegram.SQLite.SQLiteDatabase?,
+        deletedMessages: List<TLRPC.Message>?
+    ) {
+        if (sqliteDb == null || deletedMessages.isNullOrEmpty() || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) {
+            return
+        }
+        val checked = HashSet<Long>()
+        for (m in deletedMessages) {
+            val did = MessageObject.getDialogId(m)
+            if (did <= 0L || !checked.add(did)) continue
+            if (isLocallyDeletingDialog(account, did)) continue
+            if (!shouldSaveDeleted(account, did, m)) continue
+            var cursor: org.telegram.SQLite.SQLiteCursor? = null
+            try {
+                cursor = sqliteDb.queryFinalized("SELECT COUNT(*) FROM messages_v2 WHERE uid = $did")
+                val remaining = if (cursor.next()) cursor.intValue(0) else 0
+                if (remaining == 0) {
+                    val latest = db()?.getLatestDeletedMessageForDialog(account, did)
+                    val lastId = latest?.msgId ?: m.id
+                    val lastDate = latest?.originalDate ?: m.date
+                    markPreservedDialogSync(account, did, lastId, lastDate)
+                }
+            } catch (t: Throwable) {
+                FileLog.e("AyuMessageManager checkDialogsEmptiedByPeerSync error", t)
+            } finally {
+                cursor?.dispose()
+            }
+        }
+    }
+
+    /**
+     * Called from MessagesController.processLoadedDialogs (stageQueue).
+     * 1. On full server sync of folder 0, detects private dialogs that disappeared on server
+     *    while having saved deleted messages locally and marks them as preserved.
+     * 2. Injects preserved dialogs back into dialogs_dict / dialogMessage so they stay visible
+     *    in DialogsActivity at their original position by date.
+     */
+    @JvmStatic
+    fun syncAndInjectPreservedDialogs(
+        account: Int,
+        folderId: Int,
+        isCacheLoad: Boolean,
+        isFirstPage: Boolean,
+        dialogsEndReachedForPage: Boolean,
+        serverDialogs: List<TLRPC.Dialog>?,
+        dialogsDict: androidx.collection.LongSparseArray<TLRPC.Dialog>,
+        dialogMessage: androidx.collection.LongSparseArray<ArrayList<MessageObject>>
+    ) {
+        if (folderId != 0 || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) return
+        val database = db() ?: return
+        try {
+            // 1. Detect dialogs that disappeared on server sync
+            if (!isCacheLoad && isFirstPage && serverDialogs != null) {
+                val serverIds = HashSet<Long>(serverDialogs.size * 2)
+                var oldestServerDate = Int.MAX_VALUE
+                for (d in serverDialogs) {
+                    serverIds.add(d.id)
+                    if (d.last_message_date in 1 until oldestServerDate) {
+                        oldestServerDate = d.last_message_date
+                    }
+                }
+                val savedPrivateIds = database.getPrivateDialogIdsWithDeletedMessages(account)
+                for (did in savedPrivateIds) {
+                    if (serverIds.contains(did)) continue
+                    if (isLocallyDeletingDialog(account, did)) continue
+                    val latest = database.getLatestDeletedMessageForDialog(account, did) ?: continue
+                    val inWindow = dialogsEndReachedForPage ||
+                        oldestServerDate == Int.MAX_VALUE ||
+                        latest.originalDate >= oldestServerDate
+                    if (inWindow) {
+                        markPreservedDialogSync(account, did, latest.msgId, latest.originalDate)
+                    }
+                }
+            }
+
+            // 2. Inject all preserved dialogs into dialogsDict if missing
+            val preservedList = database.getPreservedDialogsForAccount(account)
+            if (preservedList.isEmpty()) return
+            preservedDialogsLoaded[account] = true
+            val controller = MessagesController.getInstance(account)
+            val selfId = try {
+                UserConfig.getInstance(account).clientUserId
+            } catch (_: Throwable) {
+                0L
+            }
+            for (rec in preservedList) {
+                if (!rec.isDeletedByPeer || isLocallyDeletingDialog(account, rec.dialogId)) continue
+                preservedDeletedDialogs[dialogKey(account, rec.dialogId)] = true
+                if (dialogsDict.indexOfKey(rec.dialogId) >= 0) continue
+
+                val latest = database.getLatestDeletedMessageForDialog(account, rec.dialogId)
+                val topMsgId = latest?.msgId ?: rec.lastMessageId
+                val lastDate = if (latest != null && latest.originalDate > 0) latest.originalDate else rec.lastMessageDate
+
+                val synthetic = TLRPC.TL_dialog().apply {
+                    id = rec.dialogId
+                    peer = TLRPC.TL_peerUser().apply { user_id = rec.dialogId }
+                    top_message = topMsgId
+                    last_message_date = lastDate
+                    folder_id = 0
+                    notify_settings = TLRPC.TL_peerNotifySettings()
+                }
+                DialogObject.initDialog(synthetic)
+                dialogsDict.put(rec.dialogId, synthetic)
+
+                if (latest != null && dialogMessage.indexOfKey(rec.dialogId) < 0) {
+                    val resolvedPath = latest.mediaPath.takeIf { it.isNotEmpty() && File(it).exists() }
+                        ?: AyuMediaManager.findCachedMediaFile(account, rec.dialogId, latest.msgId)?.absolutePath.orEmpty()
+                    val msg = deserializeDeletedMessage(account, latest, rec.dialogId, selfId, resolvedPath)
+                    if (msg != null) {
+                        val msgObj = MessageObject(account, msg, controller.users, controller.chats, false, false).apply {
+                            deleted = true
+                        }
+                        val list = ArrayList<MessageObject>(1)
+                        list.add(msgObj)
+                        dialogMessage.put(rec.dialogId, list)
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            FileLog.e("AyuMessageManager syncAndInjectPreservedDialogs error", t)
+        }
+    }
 
     // --- Preload / lookup deleted status ---
 

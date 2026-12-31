@@ -292,14 +292,15 @@ object BalgramChatUtils {
 
     @JvmStatic
     fun formatWholeNumberIfDisabled(value: Int): String? {
-        if (!BalgramConfig.isDisableNumberRounding()) return null
+        if (!BalgramConfig.isInitialized() || !BalgramConfig.isDisableNumberRounding()) return null
         return AndroidUtilities.formatCount(value)
     }
 
     // --- Quick tweaks: Format time with seconds ---
 
     @JvmStatic
-    fun shouldFormatTimeWithSeconds(): Boolean = BalgramConfig.isFormatTimeWithSeconds()
+    fun shouldFormatTimeWithSeconds(): Boolean =
+        BalgramConfig.isInitialized() && BalgramConfig.isFormatTimeWithSeconds()
 
     // --- Quick tweaks: Zalgo filter ---
 

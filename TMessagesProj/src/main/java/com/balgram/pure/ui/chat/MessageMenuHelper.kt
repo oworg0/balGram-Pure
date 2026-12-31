@@ -407,6 +407,29 @@ object MessageMenuHelper {
     }
 
     @JvmStatic
+    fun createThinDivider(
+        context: Context,
+        resourcesProvider: Theme.ResourcesProvider?
+    ): View {
+        val palette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette()
+        val isDark = BalgramSettingsUi.isDark()
+        val color = palette?.divider ?: PureThemePalette.withAlpha(
+            if (isDark) Color.WHITE else Color.BLACK,
+            if (isDark) 0x22 else 0x16
+        )
+        return View(context).apply {
+            setBackgroundColor(color)
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(0.75f).coerceAtLeast(1)).apply {
+                topMargin = AndroidUtilities.dp(4f)
+                bottomMargin = AndroidUtilities.dp(4f)
+                marginStart = AndroidUtilities.dp(12f)
+                marginEnd = AndroidUtilities.dp(12f)
+            }
+            layoutParams = lp
+        }
+    }
+
+    @JvmStatic
     fun adjustMenuItemHeightIfCompact(item: View) {
         if (!BalgramConfig.isInitialized() || getMenuStyle() != MessageMenuStyle.COMPACT) return
         if (item is org.telegram.ui.ActionBar.ActionBarMenuSubItem) {

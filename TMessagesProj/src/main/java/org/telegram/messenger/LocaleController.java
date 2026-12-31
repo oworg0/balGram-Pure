@@ -112,7 +112,12 @@ public class LocaleController {
                         lang = "en";
                     }
                     lang = lang.toLowerCase();
-                    formatterDayWithSeconds = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, is24HourFormat ? getStringInternal("formatterDayWithSeconds24H", R.string.formatterDayWithSeconds24H) : getStringInternal("formatterDayWithSeconds12H", R.string.formatterDayWithSeconds12H), is24HourFormat ? "HH:mm:ss" : "h:mm:ss a");
+                    String fallbackFmt = is24HourFormat ? "HH:mm:ss" : "h:mm:ss a";
+                    String resolvedFmt = is24HourFormat ? getStringInternal("formatterDayWithSeconds24H", R.string.formatterDayWithSeconds24H) : getStringInternal("formatterDayWithSeconds12H", R.string.formatterDayWithSeconds12H);
+                    if (resolvedFmt == null || !resolvedFmt.contains("s")) {
+                        resolvedFmt = fallbackFmt;
+                    }
+                    formatterDayWithSeconds = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, resolvedFmt, fallbackFmt);
                 }
             }
         }
@@ -2897,6 +2902,13 @@ public class LocaleController {
     }
 
     public static String formatShortNumber(int number, int[] rounded) {
+        String whole = com.balgram.pure.utils.BalgramChatUtils.formatWholeNumberIfDisabled(number);
+        if (whole != null) {
+            if (rounded != null && rounded.length > 0) {
+                rounded[0] = number;
+            }
+            return whole;
+        }
         StringBuilder K = new StringBuilder();
         int lastDec = 0;
         int KCount = 0;

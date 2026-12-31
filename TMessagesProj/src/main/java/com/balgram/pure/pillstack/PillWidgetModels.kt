@@ -91,7 +91,8 @@ enum class PillPresetKind(val key: String) {
     PURE_PROXY("pure_proxy"),
     PURE_UPDATE("pure_update"),
     PURE_THEME("pure_theme"),
-    PURE_SLEEP("pure_sleep");
+    PURE_SLEEP("pure_sleep"),
+    UNREAD_MENTIONS("unread_mentions");
 
     companion object {
         @JvmStatic

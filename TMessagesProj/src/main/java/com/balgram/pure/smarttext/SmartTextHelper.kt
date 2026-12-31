@@ -174,18 +174,51 @@ object SmartTextHelper {
             val lineStart = layout.getLineForOffset(start)
             val lineEnd = layout.getLineForOffset(end)
             for (line in lineStart..lineEnd) {
-                val segStart = if (line == lineStart) start else layout.getLineStart(line)
-                val segEnd = if (line == lineEnd) end else layout.getLineEnd(line)
-                if (segEnd <= segStart) continue
-                val x1 = layout.getPrimaryHorizontal(segStart)
-                val x2 = layout.getPrimaryHorizontal(segEnd)
-                val left = minOf(x1, x2) - padH
-                val right = maxOf(x1, x2) + padH
-                if (right - left < 4f) continue
+                val left: Float
+                val right: Float
+                if (lineStart == lineEnd) {
+                    val x1 = layout.getPrimaryHorizontal(start)
+                    val x2 = layout.getPrimaryHorizontal(end)
+                    left = minOf(x1, x2)
+                    right = maxOf(x1, x2)
+                } else {
+                    val lineLeft = layout.getLineLeft(line)
+                    val lineRight = layout.getLineRight(line)
+                    val isRtl = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
+                    when (line) {
+                        lineStart -> {
+                            val startX = layout.getPrimaryHorizontal(start)
+                            if (isRtl) {
+                                left = lineLeft
+                                right = startX
+                            } else {
+                                left = startX
+                                right = lineRight
+                            }
+                        }
+                        lineEnd -> {
+                            val endX = layout.getPrimaryHorizontal(end)
+                            if (isRtl) {
+                                left = endX
+                                right = lineRight
+                            } else {
+                                left = lineLeft
+                                right = endX
+                            }
+                        }
+                        else -> {
+                            left = lineLeft
+                            right = lineRight
+                        }
+                    }
+                }
+                val drawLeft = minOf(left, right) - padH
+                val drawRight = maxOf(left, right) + padH
+                if (drawRight - drawLeft < 4f) continue
                 val baseline = layout.getLineBaseline(line).toFloat()
                 val top = maxOf(layout.getLineTop(line).toFloat(), baseline - textSize * 0.96f - padTopExtra)
                 val bottom = minOf(layout.getLineBottom(line).toFloat(), baseline + textSize * 0.24f + padBotExtra)
-                pillRect.set(left, top, right, bottom)
+                pillRect.set(drawLeft, top, drawRight, bottom)
                 canvas.drawRoundRect(pillRect, radius, radius, pillPaint)
             }
         }

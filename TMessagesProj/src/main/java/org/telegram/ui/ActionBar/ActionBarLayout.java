@@ -2633,10 +2633,21 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
     }
 
+    public void dismissPreviewMenu() {
+        if (previewMenu != null) {
+            ViewGroup parent = (ViewGroup) previewMenu.getParent();
+            if (parent != null) {
+                parent.removeView(previewMenu);
+            }
+            previewMenu = null;
+        }
+    }
+
     @Override
     public void expandPreviewFragment() {
         previewOpenAnimationInProgress = true;
         inPreviewMode = false;
+        dismissPreviewMenu();
 
         BaseFragment prevFragment = fragmentsStack.get(fragmentsStack.size() - 2);
         BaseFragment fragment = fragmentsStack.get(fragmentsStack.size() - 1);
@@ -2680,6 +2691,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public void finishPreviewFragment() {
+        dismissPreviewMenu();
         if (!inPreviewMode && !transitionAnimationPreviewMode) {
             return;
         }

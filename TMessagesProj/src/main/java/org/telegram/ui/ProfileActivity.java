@@ -13205,7 +13205,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (com.balgram.pure.relay.DevAdminAuth.isDeviceAuthorized(getParentActivity())) {
                     otherItem.addSubItem(balgram_admin_badge, R.drawable.ic_badge_developer, com.balgram.pure.i18n.BalgramLocale.tr("Значок balGram…", "balGram badge…"));
                     if (!user.self && !isBot && !com.balgram.pure.relay.BalgramBanManager.isDeveloperUser(userId)) {
-                        otherItem.addSubItem(balgram_admin_ban, R.drawable.msg_warning, com.balgram.pure.i18n.BalgramLocale.tr("Заблокировать в balGram…", "Ban in balGram…"));
+                        otherItem.addSubItem(balgram_admin_ban, R.drawable.msg_block, com.balgram.pure.i18n.BalgramLocale.tr("Заблокировать в balGram…", "Ban in balGram…"));
                     }
                 }
             }

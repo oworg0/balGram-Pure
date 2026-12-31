@@ -440,7 +440,8 @@ class PillStackBadgeView(
         PillPresetKind.PURE_PROXY,
         PillPresetKind.PURE_UPDATE,
         PillPresetKind.PURE_THEME,
-        PillPresetKind.PURE_SLEEP -> true
+        PillPresetKind.PURE_SLEEP,
+        PillPresetKind.UNREAD_MENTIONS -> true
         else -> false
     }
 
@@ -520,6 +521,40 @@ class PillStackBadgeView(
             PillPresetKind.PURE_SLEEP -> {
                 com.balgram.pure.player.BalgramSleepTimer.showSleepTimerDialog(context) {
                     renderCurrent()
+                }
+            }
+            PillPresetKind.UNREAD_MENTIONS -> {
+                val mc = org.telegram.messenger.MessagesController.getInstance(
+                    org.telegram.messenger.UserConfig.selectedAccount
+                )
+                var mentionDialogId = 0L
+                var unreadDialogId = 0L
+                val dialogs = mc.allDialogs
+                for (i in 0 until dialogs.size) {
+                    val d = dialogs[i]
+                    if (mentionDialogId == 0L && d.unread_mentions_count > 0) {
+                        mentionDialogId = d.id
+                        break
+                    }
+                    if (unreadDialogId == 0L && (d.unread_count > 0 || d.unread_mark)) {
+                        unreadDialogId = d.id
+                    }
+                }
+                val targetId = if (mentionDialogId != 0L) mentionDialogId else unreadDialogId
+                if (targetId != 0L) {
+                    val args = android.os.Bundle()
+                    if (targetId > 0L) {
+                        args.putLong("user_id", targetId)
+                    } else {
+                        args.putLong("chat_id", -targetId)
+                    }
+                    hostFragment?.presentFragment(org.telegram.ui.ChatActivity(args))
+                } else {
+                    Toast.makeText(
+                        context,
+                        BalgramLocale.tr("Всё прочитано", "All read"),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
             else -> {

@@ -74,7 +74,7 @@ object BalgramCommunitySheet {
             setTextColor(textPrimary)
         })
         titleCol.addView(TextView(context).apply {
-            text = BalgramLocale.tr("Новости, чат, бот и исходный код", "News, chat, bot, and source code")
+            text = BalgramLocale.tr("Канал, релизы, форум и боты", "Channel, releases, forum & bots")
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
             setTextColor(textSecondary)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -89,7 +89,7 @@ object BalgramCommunitySheet {
         linksCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Официальный канал", "Official channel"),
+                title = BalgramLocale.tr("Официальный канал", "Official Channel"),
                 value = "@${BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME}",
                 valueColor = accent,
                 iconRes = R.drawable.msg_channel,
@@ -97,13 +97,37 @@ object BalgramCommunitySheet {
                 showDivider = true
             ) {
                 sheetRef[0]?.dismiss()
-                openTelegramUsername(fragment, account, BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME)
+                openTelegramUsername(
+                    fragment,
+                    account,
+                    BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME,
+                    BalgramSupportConfig.OFFICIAL_CHANNEL_URL
+                )
             }
         )
         linksCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Чат сообщества", "Community chat"),
+                title = BalgramLocale.tr("Релизы", "Releases"),
+                value = "@${BalgramSupportConfig.RELEASES_CHANNEL_USERNAME}",
+                valueColor = accent,
+                iconRes = R.drawable.msg_download,
+                iconTint = accent,
+                showDivider = true
+            ) {
+                sheetRef[0]?.dismiss()
+                openTelegramUsername(
+                    fragment,
+                    account,
+                    BalgramSupportConfig.RELEASES_CHANNEL_USERNAME,
+                    BalgramSupportConfig.RELEASES_CHANNEL_URL
+                )
+            }
+        )
+        linksCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Форум", "Forum"),
                 value = "@${BalgramSupportConfig.OFFICIAL_COMMUNITY_CHAT_USERNAME}",
                 valueColor = accent,
                 iconRes = R.drawable.msg_discussion,
@@ -111,13 +135,18 @@ object BalgramCommunitySheet {
                 showDivider = true
             ) {
                 sheetRef[0]?.dismiss()
-                openTelegramUsername(fragment, account, BalgramSupportConfig.OFFICIAL_COMMUNITY_CHAT_USERNAME)
+                openTelegramUsername(
+                    fragment,
+                    account,
+                    BalgramSupportConfig.OFFICIAL_COMMUNITY_CHAT_USERNAME,
+                    BalgramSupportConfig.OFFICIAL_COMMUNITY_CHAT_URL
+                )
             }
         )
         linksCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Бот поддержки и значков", "Support & badges bot"),
+                title = BalgramLocale.tr("Поддержка", "Support"),
                 value = "@${BalgramSupportConfig.BADGE_BOT_USERNAME}",
                 valueColor = accent,
                 iconRes = R.drawable.msg_message,
@@ -125,21 +154,31 @@ object BalgramCommunitySheet {
                 showDivider = true
             ) {
                 sheetRef[0]?.dismiss()
-                openTelegramUsername(fragment, account, BalgramSupportConfig.BADGE_BOT_USERNAME)
+                openTelegramUsername(
+                    fragment,
+                    account,
+                    BalgramSupportConfig.BADGE_BOT_USERNAME,
+                    BalgramSupportConfig.BADGE_BOT_URL
+                )
             }
         )
         linksCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = "GitHub",
-                value = "oworg0/balgram-pure",
-                valueColor = textSecondary,
-                iconRes = R.drawable.msg_link,
+                title = BalgramLocale.tr("Профиль клиента", "Client Profile"),
+                value = "@${BalgramSupportConfig.CLIENT_PROFILE_BOT_USERNAME}",
+                valueColor = accent,
+                iconRes = R.drawable.msg_bot,
                 iconTint = accent,
                 showDivider = false
             ) {
                 sheetRef[0]?.dismiss()
-                openExternalUrl(context, BalgramSupportConfig.GITHUB_REPO_URL)
+                openTelegramUsername(
+                    fragment,
+                    account,
+                    BalgramSupportConfig.CLIENT_PROFILE_BOT_USERNAME,
+                    BalgramSupportConfig.CLIENT_PROFILE_BOT_URL
+                )
             }
         )
         root.addView(linksCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
@@ -159,11 +198,16 @@ object BalgramCommunitySheet {
         fragment.showDialog(sheet)
     }
 
-    private fun openTelegramUsername(fragment: BaseFragment, account: Int, username: String) {
+    private fun openTelegramUsername(
+        fragment: BaseFragment,
+        account: Int,
+        username: String,
+        fallbackUrl: String
+    ) {
         try {
             MessagesController.getInstance(account).openByUserName(username, fragment, 1)
         } catch (_: Throwable) {
-            fragment.parentActivity?.let { Browser.openUrl(it, "https://t.me/$username") }
+            fragment.parentActivity?.let { Browser.openUrl(it, fallbackUrl) }
         }
     }
 

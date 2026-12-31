@@ -33523,7 +33523,11 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (addGap) {
-                    popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+                    if (balgramUseLiftOrder || com.balgram.pure.ui.theme.PureUiStyleHelper.isPurePopupStyleActive()) {
+                        popupLayout.addView(com.balgram.pure.ui.chat.MessageMenuHelper.createThinDivider(contentView.getContext(), themeDelegate));
+                    } else {
+                        popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+                    }
                 }
 
                 if (showMessageAuthor) {
@@ -34161,8 +34165,11 @@ public class ChatActivity extends BaseFragment implements
                         }
                     });
 
+                    if (balgramUseLiftOrder) {
+                        reactionsLayout.setHideTailBubbles(true);
+                    }
                     LinearLayout.LayoutParams params = balgramUseLiftOrder
-                        ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 0, 0, -16)
+                        ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 0, 0, -4)
                         : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, -20);
                     scrimPopupContainerLayout.addView(reactionsLayout, params);
                     scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
@@ -34203,7 +34210,11 @@ public class ChatActivity extends BaseFragment implements
                     balgramLiftSpacer.setFocusable(false);
                     scrimPopupContainerLayout.addView(balgramLiftSpacer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0));
                 }
-                scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
+                final boolean balgramAlignRight = balgramUseLiftOrder && message.isOutOwner();
+                final int balgramMenuGravity = balgramAlignRight ? Gravity.RIGHT : Gravity.LEFT;
+                final int balgramMenuMarginStart = isReactionsAvailable ? (balgramAlignRight ? 36 : 16) : 0;
+                final int balgramMenuMarginEnd = isReactionsAvailable ? (balgramAlignRight ? 16 : 36) : 0;
+                scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, balgramMenuGravity, balgramMenuMarginStart, 0, balgramMenuMarginEnd, 0));
                 scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);
                 if (balgramGroupedActions != null && !balgramGroupedActions.isEmpty()) {
                     LinearLayout groupedBar = com.balgram.pure.ui.chat.MessageMenuHelper.buildGroupedActionsBar(
@@ -34226,7 +34237,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     );
                     balgramGroupedBar = groupedBar;
-                    scrimPopupContainerLayout.addView(groupedBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 6, isReactionsAvailable ? 36 : 0, 0));
+                    scrimPopupContainerLayout.addView(groupedBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, balgramMenuGravity, balgramMenuMarginStart, 6, balgramMenuMarginEnd, 0));
                 }
                 if (showNoForwards) {
                     popupLayout.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -34374,10 +34385,17 @@ public class ChatActivity extends BaseFragment implements
 
                 @Override
                 public void dismiss(boolean animated) {
-                    super.dismiss(animated);
                     if (finalReactionsLayout1 != null) {
+                        if (animated) {
+                            finalReactionsLayout1.animate().cancel();
+                            finalReactionsLayout1.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f).setDuration(130L).start();
+                        } else {
+                            finalReactionsLayout1.setAlpha(0f);
+                            finalReactionsLayout1.setVisibility(View.INVISIBLE);
+                        }
                         finalReactionsLayout1.dismissParent(animated);
                     }
+                    super.dismiss(animated);
                 }
             };
             scrimPopupWindow.setPauseNotifications(true);
@@ -34398,7 +34416,12 @@ public class ChatActivity extends BaseFragment implements
 
             ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
 
-            int popupX = v.getLeft() + (int) x - scrimPopupContainerLayout.getMeasuredWidth() + backgroundPaddings.left - AndroidUtilities.dp(28);
+            int popupX;
+            if (balgramUseLiftOrder && message.isOutOwner()) {
+                popupX = chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth();
+            } else {
+                popupX = v.getLeft() + (int) x - scrimPopupContainerLayout.getMeasuredWidth() + backgroundPaddings.left - AndroidUtilities.dp(28);
+            }
             if (popupX < AndroidUtilities.dp(6)) {
                 popupX = AndroidUtilities.dp(6);
             } else if (popupX > chatListView.getMeasuredWidth() - AndroidUtilities.dp(6) - scrimPopupContainerLayout.getMeasuredWidth()) {

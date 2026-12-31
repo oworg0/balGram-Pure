@@ -450,9 +450,16 @@ object SmartConverterEngine {
                 val multStr = mu.group(2)
                 val unitRaw = mu.group(3) ?: continue
                 val start = mu.start()
+                var end = mu.end()
                 if (numStr.startsWith("-") && start > 0 && s[start - 1].isDigit()) continue
+                if (isYearAbbreviation(s, start, end, numStr, multStr, unitRaw)) continue
+                // Never include trailing punctuation or whitespace in highlighted range
+                while (end > start && (s[end - 1].isWhitespace() || s[end - 1] == ',' || s[end - 1] == ';' || s[end - 1] == ')' || s[end - 1] == ':' || s[end - 1] == '.')) {
+                    end--
+                }
+                if (end <= start) continue
                 val value = parseNumberWithMultiplier(numStr, multStr) ?: continue
-                buildUnitMatch(start, mu.end(), mu.group(0) ?: "", value, unitRaw)?.let(::addIfFree)
+                buildUnitMatch(start, end, s.substring(start, end), value, unitRaw)?.let(::addIfFree)
             }
         }
 
@@ -467,6 +474,41 @@ object SmartConverterEngine {
         val m = URL_HINT.matcher(s)
         while (m.find()) list.add(m.start() to m.end())
         return list
+    }
+
+    /**
+     * Prevents false-positive matches of Russian year abbreviations such as:
+     * "2026 г.", "2026 г.,", "1999 гг.", "2025 года", "2024 году", or bare "г." after a 4-digit year.
+     */
+    private fun isYearAbbreviation(
+        s: String,
+        start: Int,
+        end: Int,
+        numStr: String,
+        multStr: String?,
+        unitRaw: String
+    ): Boolean {
+        val u = unitRaw.lowercase(Locale.ROOT)
+        if (u != "г" && u != "g") return false
+        if (!multStr.isNullOrBlank()) return false
+
+        val after = if (end < s.length) s.substring(end) else ""
+        val startsWithDot = after.startsWith(".")
+        val startsWithYearSuffix = after.startsWith("г.", ignoreCase = true) ||
+            after.startsWith("ода", ignoreCase = true) ||
+            after.startsWith("оду", ignoreCase = true)
+
+        if (u == "г") {
+            // Any Cyrillic "г." (with dot), "гг.", "года", "году" is a year notation, never grams
+            if (startsWithDot || startsWithYearSuffix) return true
+            val cleanNum = numStr.trim().replace(" ", "").replace("\u00A0", "")
+            val isFourDigitYear = cleanNum.length == 4 && cleanNum.all { it.isDigit() }
+            if (isFourDigitYear) {
+                val yr = cleanNum.toIntOrNull()
+                if (yr != null && yr in 1900..2100) return true
+            }
+        }
+        return false
     }
 
     private fun normalizeCurrencyAlias(raw: String?): String? {

@@ -2798,6 +2798,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private MainTabsActivityController mainTabsActivityController;
     private final com.balgram.pure.ui.theme.PureDockScrollController pureDockScrollController = new com.balgram.pure.ui.theme.PureDockScrollController();
+    private float pureFabDockVisibility = 1f;
+    private ValueAnimator pureFabDockOffsetAnimator;
+    private java.lang.ref.WeakReference<ActionBarPopupWindow.ActionBarPopupWindowLayout> activePreviewMenuRef;
 
     public void setMainTabsActivityController(MainTabsActivityController controller) {
         mainTabsActivityController = controller;
@@ -4239,11 +4242,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             @Override
                             public void onAnimationEnd(Animator animation) {
                                 setStoriesOvercroll(viewPage, 0);
+                                if (viewPage.listView != null && viewPage.listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                                    snapHiddenArchiveIfNeeded(viewPage);
+                                }
                             }
                         });
                         storiesOverscrollAnimator.setDuration(200);
                         storiesOverscrollAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                         storiesOverscrollAnimator.start();
+                    }
+                    if (state == RecyclerView.SCROLL_STATE_IDLE) {
+                        snapHiddenArchiveIfNeeded(viewPage);
                     }
                 }
 
@@ -7458,8 +7467,97 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private void snapHiddenArchiveIfNeeded(ViewPage viewPage) {
+        if (viewPage == null || viewPage.listView == null || viewPage.layoutManager == null) {
+            return;
+        }
+        if (viewPage.dialogsType != DIALOGS_TYPE_DEFAULT || viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_PINNED || !hasHiddenArchive() || fixScrollYAfterArchiveOpened) {
+            return;
+        }
+        if (viewPage.listView.getViewOffset() != 0 || storiesOverscroll != 0) {
+            return;
+        }
+        int firstPos = viewPage.layoutManager.findFirstVisibleItemPosition();
+        if (firstPos != 0) {
+            return;
+        }
+        View archiveView = viewPage.layoutManager.findViewByPosition(0);
+        if (archiveView == null) {
+            return;
+        }
+        int pTop = viewPage.listView.getPaddingTop();
+        int h = archiveView.getMeasuredHeight() > 0 ? archiveView.getMeasuredHeight() : dp(SharedConfig.useThreeLinesLayout ? 76 : 70);
+        int visiblePart = archiveView.getBottom() - pTop;
+        if (visiblePart <= dp(1) || visiblePart >= h - dp(1)) {
+            if (visiblePart <= dp(1)) {
+                viewPage.archivePullViewState = ARCHIVE_ITEM_STATE_HIDDEN;
+                if (viewPage.pullForegroundDrawable != null) {
+                    viewPage.pullForegroundDrawable.resetText();
+                    viewPage.pullForegroundDrawable.setPullProgress(0f);
+                    viewPage.pullForegroundDrawable.setListView(viewPage.listView);
+                }
+            }
+            return;
+        }
+        boolean snapOpen = com.balgram.pure.ui.PredictiveBackHelper.shouldSnapHiddenArchiveOpen(
+            visiblePart,
+            h,
+            com.balgram.pure.utils.BalgramTweaksHelper.isOpenArchiveOnPull()
+        );
+        disableActionBarScrolling = true;
+        if (snapOpen) {
+            viewPage.listView.smoothScrollBy(0, archiveView.getTop() - pTop, CubicBezierInterpolator.EASE_OUT_QUINT);
+            viewPage.archivePullViewState = ARCHIVE_ITEM_STATE_SHOWED;
+            if (archiveView instanceof DialogCell) {
+                ((DialogCell) archiveView).startOutAnimation();
+            }
+        } else {
+            viewPage.listView.smoothScrollBy(0, visiblePart, CubicBezierInterpolator.EASE_OUT_QUINT);
+            viewPage.archivePullViewState = ARCHIVE_ITEM_STATE_HIDDEN;
+            startArchivePullingTime = 0;
+            canShowHiddenArchive = false;
+            if (viewPage.pullForegroundDrawable != null) {
+                viewPage.pullForegroundDrawable.resetText();
+                viewPage.pullForegroundDrawable.setPullProgress(0f);
+                viewPage.pullForegroundDrawable.setListView(viewPage.listView);
+            }
+        }
+    }
+
+    private void dismissFilterOptions() {
+        if (filterOptions != null) {
+            filterOptions.dismiss();
+            filterOptions = null;
+        }
+    }
+
+    private void dismissPreviewMenu() {
+        if (activePreviewMenuRef != null) {
+            ActionBarPopupWindow.ActionBarPopupWindowLayout menu = activePreviewMenuRef.get();
+            if (menu != null && menu.getParent() instanceof ViewGroup) {
+                ((ViewGroup) menu.getParent()).removeView(menu);
+            }
+            activePreviewMenuRef = null;
+        }
+        if (parentLayout instanceof org.telegram.ui.ActionBar.ActionBarLayout) {
+            ((org.telegram.ui.ActionBar.ActionBarLayout) parentLayout).dismissPreviewMenu();
+        }
+    }
+
+    @Override
+    public void onTransitionAnimationStart(boolean isOpen, boolean backward) {
+        if (!isOpen) {
+            dismissFilterOptions();
+        }
+        super.onTransitionAnimationStart(isOpen, backward);
+    }
+
     @Override
     public boolean presentFragment(BaseFragment fragment) {
+        dismissFilterOptions();
+        if (fragment == null || !fragment.isInPreviewMode()) {
+            dismissPreviewMenu();
+        }
         boolean b = super.presentFragment(fragment);
         if (b) {
             if (viewPages != null) {
@@ -7492,9 +7590,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (rightSlidingDialogContainer != null) {
             rightSlidingDialogContainer.onPause();
         }
-        if (filterOptions != null) {
-            filterOptions.dismiss();
-        }
+        dismissFilterOptions();
         if (commentView != null) {
             commentView.onPause();
         }
@@ -7515,8 +7611,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (hasShownSheet()) {
             if (invoked) closeSheet();
             return false;
-        } else if (rightSlidingDialogContainer.hasFragment() && rightSlidingDialogContainer.getFragment().onBackPressed(invoked)) {
-            if (invoked) {
+        } else if (rightSlidingDialogContainer.hasFragment()) {
+            if (rightSlidingDialogContainer.getFragment().onBackPressed(invoked) && invoked) {
                 rightSlidingDialogContainer.finishPreview();
                 if (searchViewPager != null) {
                     searchViewPager.updateTabs();
@@ -8128,6 +8224,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void onItemClick(View view, int position, RecyclerListView.Adapter adapter, float x, float y) {
         if (getParentActivity() == null) {
+            return;
+        }
+        if (parentLayout instanceof org.telegram.ui.ActionBar.ActionBarLayout && ((org.telegram.ui.ActionBar.ActionBarLayout) parentLayout).isInPreviewMenuMode()) {
+            dismissPreviewMenu();
+            finishPreviewFragment();
             return;
         }
         long dialogId = 0;
@@ -8882,6 +8983,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         final BaseFragment[] previewActivity = new BaseFragment[1];
         previewMenu[0] = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert4, getResourceProvider(), flags);
+        activePreviewMenuRef = new java.lang.ref.WeakReference<>(previewMenu[0]);
 
         if (hasFolders) {
             foldersMenu[0] = previewMenu[0].addViewToSwipeBack(foldersMenuView);
@@ -9138,7 +9240,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateFloatingButtonOffset() {
-        final float top = -navigationBarHeight - additionFloatingButtonOffset - additionalFloatingTranslation;
+        final int visibleOffset = additionFloatingButtonOffset;
+        final int hiddenOffset = hasMainTabs ? dp(2) : 0;
+        final float effectiveOffset = com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill()
+            ? lerp(hiddenOffset, visibleOffset, pureFabDockVisibility)
+            : visibleOffset;
+        final float top = -navigationBarHeight - effectiveOffset - additionalFloatingTranslation;
         final float baseTranslationY = top
             - floatingButtonPanOffset;
 
@@ -14265,6 +14372,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (mainTabsActivityController != null) {
             mainTabsActivityController.setTabsVisible(mainTabsVisible);
         }
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() && hasMainTabs) {
+            final float targetFabVis = mainTabsVisible ? 1f : 0f;
+            if (Math.abs(pureFabDockVisibility - targetFabVis) > 0.001f) {
+                if (pureFabDockOffsetAnimator != null) {
+                    pureFabDockOffsetAnimator.cancel();
+                }
+                pureFabDockOffsetAnimator = ValueAnimator.ofFloat(pureFabDockVisibility, targetFabVis);
+                pureFabDockOffsetAnimator.setDuration(220L);
+                pureFabDockOffsetAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+                pureFabDockOffsetAnimator.addUpdateListener(anim -> {
+                    pureFabDockVisibility = (float) anim.getAnimatedValue();
+                    updateFloatingButtonOffset();
+                });
+                pureFabDockOffsetAnimator.start();
+            }
+        } else if (pureFabDockVisibility != 1f) {
+            pureFabDockVisibility = 1f;
+            updateFloatingButtonOffset();
+        }
         if (balgramNoticeController != null) {
             final int navBottom = AndroidUtilities.navigationBarHeight;
             final int offset = (mainTabsVisible && hasMainTabs ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS + 10) : dp(12)) + navBottom;
@@ -14554,7 +14680,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (communityId != 0) {
             return navigationBarHeight + dp(12 + 48 + 12);
         } else {
-            return navigationBarHeight + additionNavigationBarHeight;
+            return navigationBarHeight + additionNavigationBarHeight + (hasMainTabs && com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() ? dp(52) : 0);
         }
     }
 

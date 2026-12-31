@@ -11,7 +11,7 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.community.CommunitySheet
 
 /**
- * Resolves @balgramoff, loads its ChatFull, and opens the native Telegram Communities sheet
+ * Resolves @balGramPure, loads its ChatFull, and opens the native Telegram Communities sheet
  * if a system community is linked to the channel. Falls back cleanly to [BalgramCommunitySheet].
  */
 object BalgramCommunityHelper {

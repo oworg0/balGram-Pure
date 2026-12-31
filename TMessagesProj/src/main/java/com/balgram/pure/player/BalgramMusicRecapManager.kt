@@ -441,6 +441,16 @@ object BalgramMusicRecapManager {
         )
     }
 
+    /**
+     * Lightweight snapshot of listening history entries for local artist grouping.
+     */
+    fun getAllListenEntries(): List<ListenEntry> {
+        synchronized(lock) {
+            ensureLoadedLocked()
+            return ArrayList(entries)
+        }
+    }
+
     fun resetStats() {
         synchronized(lock) {
             ensureLoadedLocked()

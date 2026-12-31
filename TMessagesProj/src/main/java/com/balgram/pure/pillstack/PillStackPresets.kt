@@ -33,6 +33,7 @@ object PillStackPresets {
         createPureUpdateWidget(id = "preset_pure_update", active = false),
         createPureThemeWidget(id = "preset_pure_theme", active = false),
         createPureSleepWidget(id = "preset_pure_sleep", active = false),
+        createUnreadMentionsWidget(id = "preset_unread_mentions", active = false),
         createWeatherWidget(id = "preset_weather", active = false),
         createGramWidget(id = "preset_gram", active = false),
         createBtcWidget(id = "preset_btc", active = false),
@@ -161,7 +162,16 @@ object PillStackPresets {
             subtitleEn = "Countdown & controls",
             iconKey = "sleep",
             colorArgb = 0xFF6366F1.toInt()
-        ) { createPureSleepWidget(newId("sleep"), active = true) }
+        ) { createPureSleepWidget(newId("sleep"), active = true) },
+        TemplateOption(
+            id = "unread_mentions",
+            titleRu = "Непрочитанные и упоминания",
+            titleEn = "Unread & mentions",
+            subtitleRu = "Живой счётчик чатов",
+            subtitleEn = "Live chat counter",
+            iconKey = "unread",
+            colorArgb = 0xFF10B981.toInt()
+        ) { createUnreadMentionsWidget(newId("unread"), active = true) }
     )
 
     fun createEmptyWidget(): PillWidget = PillWidget(
@@ -428,6 +438,20 @@ object PillStackPresets {
         template = "{sleep}",
         tapAction = PillTapAction.TOGGLE_PURE,
         presetKind = PillPresetKind.PURE_SLEEP,
+        active = active
+    )
+
+    fun createUnreadMentionsWidget(id: String = newId("unread"), active: Boolean = false): PillWidget = PillWidget(
+        id = id,
+        name = "Непрочитанные и упоминания",
+        nameEn = "Unread & mentions",
+        iconKey = "unread",
+        colorArgb = 0xFF10B981.toInt(),
+        sourceType = PillSourceType.NONE,
+        refreshIntervalSec = 0,
+        template = "{unread}",
+        tapAction = PillTapAction.TOGGLE_PURE,
+        presetKind = PillPresetKind.UNREAD_MENTIONS,
         active = active
     )
 }

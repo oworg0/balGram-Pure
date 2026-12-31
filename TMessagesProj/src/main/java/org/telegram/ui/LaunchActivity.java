@@ -895,8 +895,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (last != null) {
             if (last.hasShownSheet()) return true;
             if (!last.onBackPressed(false)) return true;
+            if (last instanceof MainTabsActivity || last instanceof DialogsActivity) {
+                return true;
+            }
         }
-        return false;
+        return !actionBarLayout.getFragmentStack().isEmpty();
     }
 
     public void syncPredictiveBackCallback() {
@@ -9069,6 +9072,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public boolean needCloseLastFragment(INavigationLayout layout) {
         if (AndroidUtilities.isTablet()) {
             if (layout == actionBarLayout && layout.getFragmentStack().size() <= 1 && !switchingAccount) {
+                if (!com.balgram.pure.ui.PredictiveBackHelper.shouldAllowRootExit(this, layout.getLastFragment())) {
+                    return false;
+                }
                 onFinish();
                 finish();
                 return false;
@@ -9077,12 +9083,18 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     backgroundTablet.setVisibility(View.VISIBLE);
                 }
             } else if (layout == layersActionBarLayout && actionBarLayout.getFragmentStack().isEmpty() && layersActionBarLayout.getFragmentStack().size() == 1) {
+                if (!com.balgram.pure.ui.PredictiveBackHelper.shouldAllowRootExit(this, layout.getLastFragment())) {
+                    return false;
+                }
                 onFinish();
                 finish();
                 return false;
             }
         } else {
             if (layout.getFragmentStack().size() <= 1) {
+                if (!switchingAccount && !com.balgram.pure.ui.PredictiveBackHelper.shouldAllowRootExit(this, layout.getLastFragment())) {
+                    return false;
+                }
                 onFinish();
                 finish();
                 return false;

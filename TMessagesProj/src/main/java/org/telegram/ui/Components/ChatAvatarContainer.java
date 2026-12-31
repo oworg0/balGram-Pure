@@ -1304,6 +1304,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     newStatus = LocaleController.formatUserStatus(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null);
                     useOnlineColor = isOnline[0];
                 }
+                if (user.id > 0 && com.balgram.pure.data.ayu.AyuMessageManager.isDialogDeletedByPeer(currentAccount, user.id)) {
+                    newStatus = com.balgram.pure.data.ayu.AyuMessageManager.getDeletedByPeerLabel();
+                    useOnlineColor = false;
+                }
                 newSubtitle = newStatus;
             } else {
                 newSubtitle = "";

@@ -203,6 +203,8 @@ object BalgramDeeplinkRouter {
             "about", "update", "support" -> AboutBalgramActivity()
             "player" -> com.balgram.pure.player.PlayerSettingsActivity()
             "playlists" -> com.balgram.pure.player.PlaylistsActivity()
+            "artists", "music_artists" -> com.balgram.pure.player.MusicArtistsActivity()
+            "local_music", "music" -> com.balgram.pure.player.BalgramMusicTabActivity()
             "recap" -> com.balgram.pure.player.MusicRecapActivity()
             "wallet_card", "walletcard" -> com.balgram.pure.wallet.WalletCardCustomizerActivity()
             "media", "camera" -> MediaCameraSettingsActivity()

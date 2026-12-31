@@ -1,6 +1,7 @@
 package com.balgram.pure.player
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.text.TextUtils
 import android.util.TypedValue
@@ -34,23 +35,39 @@ import java.util.Collections
  * Manage local Telegram-music playlists, launch full or shuffled playback,
  * and reorder or remove tracks inside any playlist.
  */
-class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
+class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener, LocalAudioLibraryManager.Listener {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
 
     override fun onFragmentCreate(): Boolean {
         BalgramPlaylistManager.addListener(this)
+        LocalAudioLibraryManager.addListener(this)
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
         BalgramPlaylistManager.removeListener(this)
+        LocalAudioLibraryManager.removeListener(this)
         super.onFragmentDestroy()
     }
 
     override fun onPlaylistsChanged() {
         parentActivity?.let { rebuildUi(it) }
+    }
+
+    override fun onLocalLibraryChanged() {
+        parentActivity?.let { rebuildUi(it) }
+    }
+
+    override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (LocalAudioLibraryManager.handleActivityResult(parentActivity, requestCode, resultCode, data) {
+                parentActivity?.let { rebuildUi(it) }
+            }
+        ) {
+            return
+        }
+        super.onActivityResultFragment(requestCode, resultCode, data)
     }
 
     override fun onResume() {
@@ -95,6 +112,10 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
         val textSecondary = BalgramSettingsUi.textSecondary()
         val playlists = BalgramPlaylistManager.getPlaylists()
 
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val createBtn = BalgramSettingsUi.createPrimaryButton(
             context = context,
             label = BalgramLocale.tr("Создать плейлист", "Create playlist"),
@@ -105,13 +126,51 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
                 rebuildUi(context)
             }
         }
+        val importBtn = BalgramSettingsUi.createSecondaryButton(
+            context = context,
+            label = BalgramLocale.tr("Импорт с устройства", "Import from device"),
+            tintColor = accent
+        ) {
+            LocalAudioLibraryManager.launchAudioPicker(this)
+        }
+        btnRow.addView(createBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = AndroidUtilities.dp(8f)
+        })
+        btnRow.addView(importBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val m = BalgramSettingsUi.sideMarginPx()
-        container.addView(createBtn, LinearLayout.LayoutParams(
+        container.addView(btnRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             setMargins(m, AndroidUtilities.dp(10f), m, AndroidUtilities.dp(10f))
         })
+
+        val localTracks = LocalAudioLibraryManager.getTracks()
+        if (localTracks.isNotEmpty()) {
+            container.addView(
+                BalgramSettingsUi.createSectionHeader(
+                    context,
+                    BalgramLocale.trFmt("Локальная музыка (%d)", "Local music (%d)", localTracks.size),
+                    topDp = 4f
+                )
+            )
+            val localCard = BalgramSettingsUi.createCard(context)
+            localCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Импортированные треки", "Imported tracks"),
+                    subtitle = BalgramLocale.tr("Нажмите, чтобы воспроизвести все", "Tap to play all"),
+                    value = "${localTracks.size}",
+                    valueColor = accent,
+                    iconRes = R.drawable.msg_filled_data_music,
+                    iconTint = accent,
+                    showDivider = false
+                ) {
+                    LocalAudioLibraryManager.playTracks(context, localTracks, shuffle = false, fragment = this)
+                }
+            )
+            BalgramSettingsUi.addCardWithEdges(container, localCard, bottomDp = 6f)
+        }
 
         if (playlists.isEmpty()) {
             val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 20f, 32f).apply {

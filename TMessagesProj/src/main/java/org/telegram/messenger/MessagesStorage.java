@@ -15734,6 +15734,9 @@ public class MessagesStorage extends BaseController {
                 }
 
                 deleteFromDownloadQueue(idsToDelete, true);
+                if (ayuDeletedMessages != null && !ayuDeletedMessages.isEmpty()) {
+                    com.balgram.pure.data.ayu.AyuMessageManager.checkDialogsEmptiedByPeerSync(currentAccount, database, ayuDeletedMessages);
+                }
                 AndroidUtilities.runOnUIThread(() -> getFileLoader().cancelLoadFiles(namesToDelete));
                 getFileLoader().deleteFiles(filesToDelete, 0);
 

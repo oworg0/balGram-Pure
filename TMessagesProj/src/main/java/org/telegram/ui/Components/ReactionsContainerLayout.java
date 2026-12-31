@@ -906,8 +906,17 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         drawBubbles(canvas, br, cPr, sr, alpha);
     }
 
+    private boolean hideTailBubbles;
+
+    public void setHideTailBubbles(boolean hide) {
+        if (this.hideTailBubbles != hide) {
+            this.hideTailBubbles = hide;
+            invalidate();
+        }
+    }
+
     private void drawBubbles(Canvas canvas, float br, float cPr, float sr, int alpha) {
-        if (type == TYPE_STORY) {
+        if (type == TYPE_STORY || hideTailBubbles) {
             return;
         }
         canvas.save();

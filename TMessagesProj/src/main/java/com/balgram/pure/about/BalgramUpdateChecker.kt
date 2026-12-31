@@ -330,25 +330,54 @@ object BalgramUpdateChecker {
     }
 
     /**
-     * Compares semver-like tags ("v1.2.3" vs "1.0.0").
+     * Compares semver-like tags with pre-release support (e.g. "v1.0.0" > "1.0.0-beta.2" > "1.0.0-beta.1").
      * Returns >0 if remote is newer, 0 if equal, <0 if older.
      */
     @JvmStatic
     fun compareVersions(remoteRaw: String, localRaw: String): Int {
-        fun parse(v: String): List<Int> =
-            v.trim().removePrefix("v").removePrefix("V")
-                .substringBefore('-')
-                .substringBefore('+')
-                .split('.')
-                .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        data class ParsedVersion(val core: List<Int>, val preRelease: List<String>)
+
+        fun parse(v: String): ParsedVersion {
+            val cleaned = v.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+            val corePart = cleaned.substringBefore('-')
+            val prePart = cleaned.substringAfter('-', missingDelimiterValue = "")
+            val core = corePart.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+            val pre = if (prePart.isBlank()) {
+                emptyList()
+            } else {
+                prePart.split('.').filter { it.isNotEmpty() }
+            }
+            return ParsedVersion(core, pre)
+        }
 
         val r = parse(remoteRaw)
         val l = parse(localRaw)
-        val maxLen = maxOf(r.size, l.size)
-        for (i in 0 until maxLen) {
-            val rv = r.getOrElse(i) { 0 }
-            val lv = l.getOrElse(i) { 0 }
+        val maxCore = maxOf(r.core.size, l.core.size)
+        for (i in 0 until maxCore) {
+            val rv = r.core.getOrElse(i) { 0 }
+            val lv = l.core.getOrElse(i) { 0 }
             if (rv != lv) return rv.compareTo(lv)
+        }
+
+        val rStable = r.preRelease.isEmpty()
+        val lStable = l.preRelease.isEmpty()
+        if (rStable && lStable) return 0
+        if (rStable) return 1
+        if (lStable) return -1
+
+        val maxPre = maxOf(r.preRelease.size, l.preRelease.size)
+        for (i in 0 until maxPre) {
+            val rt = r.preRelease.getOrNull(i) ?: return -1
+            val lt = l.preRelease.getOrNull(i) ?: return 1
+            val rn = rt.toIntOrNull()
+            val ln = lt.toIntOrNull()
+            val cmp = when {
+                rn != null && ln != null -> rn.compareTo(ln)
+                rn != null -> -1
+                ln != null -> 1
+                else -> rt.compareTo(lt, ignoreCase = true)
+            }
+            if (cmp != 0) return cmp
         }
         return 0
     }

@@ -71,8 +71,20 @@ object PureUiStyleHelper {
     @JvmStatic
     fun getFloatingButtonOffsetDp(stockOffsetDp: Int): Int {
         return when (getDesignStyle()) {
-            DesignStyle.OLD_CLASSIC -> 0
-            DesignStyle.MINIMAL_PILL -> 90
+            DesignStyle.OLD_CLASSIC -> 2
+            DesignStyle.MINIMAL_PILL -> {
+                val dockCompact = BalgramConfig.isDockCompact()
+                val hideLabels = BalgramConfig.isDockIconOnly() || BalgramConfig.isMinimalPillHideDockLabels()
+                val dockHeightDp = when {
+                    dockCompact && hideLabels -> 46
+                    dockCompact -> 50
+                    hideLabels -> 50
+                    else -> 56
+                }
+                val dockBottomMarginDp = if (dockCompact || hideLabels) 8 else 10
+                // FragmentFloatingButton already has 14dp bottom margin; sit cleanly 12dp above the dock
+                (dockHeightDp + dockBottomMarginDp + 12 - 14).coerceAtLeast(2)
+            }
             DesignStyle.CLASSIC -> stockOffsetDp
         }
     }

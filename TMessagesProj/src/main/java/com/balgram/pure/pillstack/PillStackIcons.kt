@@ -42,7 +42,9 @@ object PillStackIcons {
         IconOption("ghost", "Призрак", "Ghost"),
         IconOption("theme", "Тема", "Theme"),
         IconOption("update", "Обновление", "Update"),
-        IconOption("sleep", "Таймер сна", "Sleep timer")
+        IconOption("sleep", "Таймер сна", "Sleep timer"),
+        IconOption("unread", "Непрочитанные", "Unread"),
+        IconOption("check", "Прочитано", "All read")
     )
 
     val SWATCH_COLORS: IntArray = intArrayOf(
@@ -84,6 +86,8 @@ object PillStackIcons {
             "theme" -> safeResDrawable(context, R.drawable.ic_balgram_moon, tintColor)
             "update" -> safeResDrawable(context, R.drawable.msg_retry, tintColor)
             "sleep" -> safeResDrawable(context, R.drawable.msg_stories_timer, tintColor)
+            "unread" -> safeResDrawable(context, R.drawable.msg_message, tintColor)
+            "check" -> safeResDrawable(context, R.drawable.ic_ab_done, tintColor)
             else -> BarsGlyphDrawable(tintColor)
         }
     }

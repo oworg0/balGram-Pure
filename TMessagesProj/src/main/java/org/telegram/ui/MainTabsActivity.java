@@ -237,31 +237,39 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, true);
     private float tabsSpringVisibility = 1f;
     private boolean tabsSpringTargetVisible = true;
-    private androidx.dynamicanimation.animation.SpringAnimation tabsVisibilitySpring;
+    private android.animation.ValueAnimator tabsVisibilityAnimator;
 
     private void animateMinimalPillTabsVisible(boolean visible) {
         tabsSpringTargetVisible = visible;
         if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill()) {
+            if (tabsVisibilityAnimator != null) {
+                tabsVisibilityAnimator.cancel();
+                tabsVisibilityAnimator = null;
+            }
             animatorTabsVisible.setValue(visible, true);
             tabsSpringVisibility = visible ? 1f : 0f;
             return;
         }
         animatorTabsVisible.setValue(visible, false);
-        if (tabsVisibilitySpring == null) {
-            tabsVisibilitySpring = new androidx.dynamicanimation.animation.SpringAnimation(
-                new androidx.dynamicanimation.animation.FloatValueHolder(tabsSpringVisibility * 1000f)
-            );
-            tabsVisibilitySpring.setSpring(new androidx.dynamicanimation.animation.SpringForce(visible ? 1000f : 0f)
-                .setDampingRatio(0.78f)
-                .setStiffness(320f));
-            tabsVisibilitySpring.addUpdateListener((animation, value, velocity) -> {
-                tabsSpringVisibility = MathUtils.clamp(value / 1000f, 0f, 1.15f);
-                checkUi_tabsPosition();
-                checkUi_fadeView();
-            });
+        final float target = visible ? 1f : 0f;
+        if (Math.abs(tabsSpringVisibility - target) < 0.001f) {
+            tabsSpringVisibility = target;
+            checkUi_tabsPosition();
+            checkUi_fadeView();
+            return;
         }
-        tabsVisibilitySpring.setStartValue(tabsSpringVisibility * 1000f);
-        tabsVisibilitySpring.animateToFinalPosition(visible ? 1000f : 0f);
+        if (tabsVisibilityAnimator != null) {
+            tabsVisibilityAnimator.cancel();
+        }
+        tabsVisibilityAnimator = android.animation.ValueAnimator.ofFloat(tabsSpringVisibility, target);
+        tabsVisibilityAnimator.setDuration(220L);
+        tabsVisibilityAnimator.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        tabsVisibilityAnimator.addUpdateListener(anim -> {
+            tabsSpringVisibility = (float) anim.getAnimatedValue();
+            checkUi_tabsPosition();
+            checkUi_fadeView();
+        });
+        tabsVisibilityAnimator.start();
     }
 
 
@@ -1435,9 +1443,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
-        if (tabsVisibilitySpring != null) {
-            tabsVisibilitySpring.cancel();
-            tabsVisibilitySpring = null;
+        if (tabsVisibilityAnimator != null) {
+            tabsVisibilityAnimator.cancel();
+            tabsVisibilityAnimator = null;
         }
         if (dockConfigListener != null) {
             com.balgram.pure.config.BalgramConfig.removeListener(dockConfigListener);
