@@ -4001,7 +4001,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                final int height = Math.max(dp(44), getMeasuredHeight());
+                final int minH = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? dp(52) : dp(44);
+                final int height = Math.max(minH, getMeasuredHeight());
                 if (animatorInputFieldHeight.getFactor() > 0) {
                     // [DICTATION] during an Enhance rebuild the field height runs on the rebuild's clock / curve
                     if (animatorInputFieldHeight.getToFactor() != height) {
@@ -4119,7 +4120,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             }
         });
-        messageEditTextContainer.addView(emojiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 0, 0));
+        final int oldClassicBottom = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 4 : 0;
+        messageEditTextContainer.addView(emojiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 0, oldClassicBottom));
         setEmojiButtonImage(false, false);
 
         deleteRichDraftButton = new ImageView(context);
@@ -4171,7 +4173,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             attachLayout.setOrientation(LinearLayout.HORIZONTAL);
             attachLayout.setEnabled(false);
             attachLayout.setClipChildren(false);
-            messageEditTextContainer.addView(attachLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, DEFAULT_HEIGHT, 0));
+            messageEditTextContainer.addView(attachLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, DEFAULT_HEIGHT, oldClassicBottom));
 
             if (chatMode != ChatActivity.MODE_WELCOME_MESSAGES) {
                 notifyButton = new ImageView(context);
@@ -4235,7 +4237,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             ThemeBind.colorFilter(attachButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
             attachButton.setImageResource(R.drawable.msg_input_attach2);
             ThemeBind.selectorBackground(attachButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-            messageEditTextContainer.addView(attachButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT));
+            messageEditTextContainer.addView(attachButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 0, oldClassicBottom));
             attachButton.setOnClickListener(v -> {
                 if (adjustPanLayoutHelper != null && adjustPanLayoutHelper.animationInProgress() || attachLayoutPaddingAlpha == 0f) {
                     return;
@@ -8291,6 +8293,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 final float rox = getTotalPaddingLeft(), roy = getTotalPaddingTop() + getOffsetY();
                 if (rebuilding) rsc = fx.beginNew(canvas, rox, roy, getLayout().getWidth(), getLayout().getHeight());
                 super.onDraw(canvas);
+                com.balgram.pure.smarttext.SmartTextHelper.drawInlineInputHint(this, canvas);
                 if (rebuilding) fx.endNew(canvas, rsc, rox, roy, getLayout().getWidth(), getLayout().getHeight());
                 if (fade) {
                     if (dictFadeShader == null) {
@@ -8320,10 +8323,19 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return super.onTextContextMenuItem(id);
             }
 
+            @Override
+            protected void onSelectionChanged(int selStart, int selEnd) {
+                super.onSelectionChanged(selStart, selEnd);
+                com.balgram.pure.smarttext.SmartTextHelper.onInlineSelectionChanged(this);
+            }
+
             float touchX, touchY;
             boolean clickMaybe;
             @Override
             public boolean onTouchEvent(MotionEvent event) {
+                if (com.balgram.pure.smarttext.SmartTextHelper.handleInlineInputTouch(this, event)) {
+                    return true;
+                }
                 if (botCommandsMenuIsShowing()) {
                     if (event.getAction() == MotionEvent.ACTION_DOWN) {
                         touchX = event.getX();
@@ -8422,7 +8434,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         messageEditText.setMaxLines(6);
         messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         messageEditText.setGravity(Gravity.BOTTOM);
-        messageEditText.setPadding(0, dp(9), 0, dp(10));
+        final boolean isOldClassicInput = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+        messageEditText.setPadding(0, dp(isOldClassicInput ? 13 : 9), 0, dp(isOldClassicInput ? 14 : 10));
         messageEditText.setBackgroundDrawable(null);
         ThemeBind.textColor(messageEditText, Theme.key_chat_messagePanelText, resourcesProvider);
         ThemeBind.linkTextColor(messageEditText, Theme.key_chat_messageLinkOut, resourcesProvider);
@@ -8438,13 +8451,16 @@ public class ChatActivityEnterView extends FrameLayout implements
         richDraftPreview.setMaxHeight(dp(150));
         richDraftPreview.setMinHeight(dp(DEFAULT_HEIGHT + DEFAULT_HEIGHT));
         richDraftPreview.setVisibility(View.GONE);
-        richDraftPreview.setPadding(dp(8), dp(9), dp(8), dp(10));
+        richDraftPreview.setPadding(dp(8), dp(isOldClassicInput ? 13 : 9), dp(8), dp(isOldClassicInput ? 14 : 10));
         richDraftPreview.setOnClickListener(v -> openRichEditor());
         messageEditTextContainer.addView(richDraftPreview, 2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 52 - 8, 0, (isChat ? 50 : 2) - 8, 1.5f));
         messageEditText.setOnKeyListener(new OnKeyListener() {
 
             @Override
             public boolean onKey(View view, int keyCode, KeyEvent keyEvent) {
+                if (com.balgram.pure.smarttext.SmartTextHelper.handleInlineInputKey(messageEditText, keyCode, keyEvent)) {
+                    return true;
+                }
                 if (keyEvent != null) {
                     shiftPressed = keyEvent.isShiftPressed();
                     ctrlPressed = keyEvent.isCtrlPressed();
@@ -10852,7 +10868,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         textFieldContainer.setLayoutParams(layoutParams);
 
         resizeForTopViewLastShow = show;
-        setMinimumHeight(dp(44) + (show ? topView.getLayoutParams().height : 0));
+        setMinimumHeight(dp(com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() ? 52 : 44) + (show ? topView.getLayoutParams().height : 0));
         if (stickersExpanded) {
             if (searchingType == 0) {
                 setStickersExpanded(false, true, false);
@@ -11963,9 +11979,6 @@ public class ChatActivityEnterView extends FrameLayout implements
             return false;
         }
         final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
-        if (!isPremium && com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount)) {
-            return false;
-        }
         if (!isPremium && UserConfig.getInstance(currentAccount).getClientUserId() != dialogId && message instanceof Spanned) {
             AnimatedEmojiSpan[] animatedEmojis = ((Spanned) message).getSpans(0, message.length(), AnimatedEmojiSpan.class);
             if (animatedEmojis != null) {
@@ -12190,6 +12203,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         CharSequence[] message = new CharSequence[]{text};
         if (TextUtils.isEmpty(message[0]) && (editingMessageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage || editingMessageObject.messageOwner.media instanceof TLRPC.TL_messageMediaEmpty || editingMessageObject.messageOwner.media == null)) {
+            if (com.balgram.pure.utils.BalgramChatUtils.confirmDeleteOnEmptyEdit(parentFragment, editingMessageObject, () -> setEditingMessageObject(null, null, false))) {
+                return;
+            }
             AndroidUtilities.shakeViewSpring(messageEditText, -3);
             BotWebViewVibrationEffect.APP_ERROR.vibrate();
             return;
@@ -12394,33 +12410,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                     setWebPage(null, true);
                     parentFragment.fallbackFieldPanel();
-                }
-                if (start == 0 && end == text.length() && com.balgram.pure.premium.LocalPremiumEmojiSender.trySendSingleCustomEmojiAsSticker(
-                        currentAccount,
-                        dialog_id,
-                        part,
-                        entities,
-                        replyingMessageObject,
-                        replyToTopMsg,
-                        replyingQuote,
-                        messageWebPage,
-                        params.mediaWebPage,
-                        params.searchLinks,
-                        notify,
-                        scheduleDate,
-                        scheduleRepeatPeriod,
-                        params.effect_id,
-                        payStars,
-                        params.monoForumPeer,
-                        params.suggestionParams,
-                        params.sendMessageChatArguments,
-                        sendAnimationData,
-                        params.invert_media,
-                        params.replyToStoryItem,
-                        updateStickersOrder
-                )) {
-                    start = end + 1;
-                    continue;
                 }
                 SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
                 start = end + 1;
@@ -13317,7 +13306,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         slowModeButton.setVisibility(visible ? VISIBLE : GONE);
         int padding = visible ? dp(slowModeButton.isPremiumMode ? 26 : 16) : 0;
         if (messageEditText != null && messageEditText.getPaddingRight() != padding) {
-            messageEditText.setPadding(0, dp(9), padding, dp(10));
+            final boolean oldC = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
+            messageEditText.setPadding(0, dp(oldC ? 13 : 9), padding, dp(oldC ? 14 : 10));
         }
     }
 
@@ -19994,6 +19984,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 drawable = getContext().getResources().getDrawable(resId).mutate();
                 inactiveDrawable = getContext().getResources().getDrawable(resId).mutate();
                 drawableInverse = getContext().getResources().getDrawable(resId).mutate();
+                drawableColor = 0;
+                inactiveDrawableColor = 0;
+                drawableInverseColor = 0;
+                updateColors();
                 invalidate();
             }
         }
@@ -20493,6 +20487,17 @@ public class ChatActivityEnterView extends FrameLayout implements
             int color = isNewDesignSendButton ? Color.WHITE : Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider);
             int c = Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider);
             int inverseColor = Theme.getColor(Theme.key_chat_messagePanelVoicePressed, resourcesProvider);
+            int fillColor = 0;
+            if (isNewDesignSendButton) {
+                fillColor = Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider);
+            } else if (shouldDrawBackground()) {
+                fillColor = getFillColor();
+                inverseColor = com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonIcon(fillColor, inverseColor);
+                count.setTextColor(inverseColor);
+                priceText.setTextColor(inverseColor);
+            } else {
+                fillColor = ColorUtils.setAlphaComponent(Color.WHITE, 75);
+            }
             if (color != drawableColor || c != inactiveDrawableColor || inverseColor != drawableInverseColor) {
                 drawableColor = color;
                 inactiveDrawableColor = c;
@@ -20501,13 +20506,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 inactiveDrawable.setColorFilter(new PorterDuffColorFilter(Color.argb(0xb4, Color.red(c), Color.green(c), Color.blue(c)), PorterDuff.Mode.SRC_IN));
                 drawableInverse.setColorFilter(new PorterDuffColorFilter(inverseColor, PorterDuff.Mode.SRC_IN));
             }
-            if (isNewDesignSendButton) {
-                backgroundPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider));
-            } else if (shouldDrawBackground()) {
-                backgroundPaint.setColor(getFillColor());
-            } else {
-                backgroundPaint.setColor(ColorUtils.setAlphaComponent(Color.WHITE, 75));
-            }
+            backgroundPaint.setColor(fillColor);
         }
 
         public void setLoading(boolean shown, float progress) {

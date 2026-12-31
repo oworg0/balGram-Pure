@@ -98,9 +98,7 @@ class HallOfFameActivity : BaseFragment(), BalgramBadgeManager.Listener {
         val supporters = entries.filter { it.type == BadgeType.SUPPORTER }
 
         // Hero intro card
-        val hero = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(16f), AndroidUtilities.dp(18f), AndroidUtilities.dp(16f))
-        }
+        val hero = BalgramSettingsUi.createSurfaceCard(context, 18f, 16f)
         hero.addView(TextView(context).apply {
             text = BalgramLocale.tr("Список славы balGram Pure", "balGram Pure Hall of Fame")
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
@@ -121,9 +119,8 @@ class HallOfFameActivity : BaseFragment(), BalgramBadgeManager.Listener {
         BalgramSettingsUi.addCardWithEdges(container, hero, topDp = 8f, bottomDp = 4f)
 
         if (featured.isEmpty() && supporters.isEmpty()) {
-            val emptyCard = BalgramSettingsUi.createCard(context).apply {
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 20f, 24f).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(24f), AndroidUtilities.dp(20f), AndroidUtilities.dp(24f))
             }
             emptyCard.addView(TextView(context).apply {
                 text = BalgramLocale.tr("Список пока пуст", "The list is empty for now")
@@ -211,7 +208,7 @@ class HallOfFameActivity : BaseFragment(), BalgramBadgeManager.Listener {
         val roleColor = entry.type.colorArgb
         val cardRadius = BalgramSettingsUi.cardRadiusDp()
         val tintedBg = PureThemePalette.withAlpha(roleColor, if (isDark) 0x20 else 0x12)
-        val displayName = entry.hofName.ifBlank { entry.type.title }
+        val displayName = entry.effectiveDisplayName.ifBlank { entry.type.title }
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -294,7 +291,7 @@ class HallOfFameActivity : BaseFragment(), BalgramBadgeManager.Listener {
         textPrimary: Int,
         textSecondary: Int
     ): LinearLayout {
-        val displayName = entry.hofName.ifBlank { BalgramLocale.tr("Поддержавший", "Supporter") }
+        val displayName = entry.effectiveDisplayName.ifBlank { BalgramLocale.tr("Поддержавший", "Supporter") }
         val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = BalgramSettingsUi.createRowRipple()
@@ -304,6 +301,7 @@ class HallOfFameActivity : BaseFragment(), BalgramBadgeManager.Listener {
                 BalgramBadgeManager.showBadgeInfoSheet(this@HallOfFameActivity, entry.type, displayName, entry.particle)
             }
         }
+        BalgramSettingsUi.markSegmentRow(wrapper)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

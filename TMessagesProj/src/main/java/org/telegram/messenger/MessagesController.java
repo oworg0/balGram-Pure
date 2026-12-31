@@ -7448,6 +7448,9 @@ public class MessagesController extends BaseController implements NotificationCe
         if (com.balgram.pure.utils.BalgramChatUtils.maybeSplitDeleteMessages(this, messages, randoms, encryptedChat, dialogId, forAll, mode, cacheOnly, taskId, topicId)) {
             return;
         }
+        if (taskId == 0 && !scheduled && !quickReplies && !welcomeMessages) {
+            com.balgram.pure.data.ayu.AyuMessageManager.onUserDeletedMessages(currentAccount, dialogId, messages);
+        }
         ArrayList<Integer> toSend = null;
         long channelId;
         if (taskId == 0) {
@@ -8656,7 +8659,14 @@ public class MessagesController extends BaseController implements NotificationCe
         SimBindController.getInstance(currentAccount).onTimerTick();
 
         if (getUserConfig().isClientActivated()) {
-            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+            final boolean ghostOffline = com.balgram.pure.data.ayu.AyuGhostManager.shouldHideOwnOnline();
+            if (ghostOffline) {
+                if (statusRequest != 0) {
+                    getConnectionsManager().cancelRequest(statusRequest, false);
+                    statusRequest = 0;
+                    statusSettingState = 0;
+                }
+            } else if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
                         statusSettingState = 1;
@@ -20229,7 +20239,6 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         getNotificationCenter().postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messages, scheduled, mode);
-        com.balgram.pure.business.BalgramBusinessManager.onNewMessages(currentAccount, dialogId, messages, scheduled, mode);
 
         if (lastMessage == null || scheduled) {
             return false;

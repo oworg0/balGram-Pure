@@ -63,6 +63,10 @@ public class CounterView extends View {
         counterDrawable.setCount(count, animated);
     }
 
+    public void setBackgroundAlpha(int alpha) {
+        counterDrawable.setBackgroundAlpha(alpha);
+    }
+
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
     }
@@ -78,6 +82,7 @@ public class CounterView extends View {
         int animationType = -1;
 
         public Paint circlePaint;
+        private int backgroundAlpha = 255;
         public TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         public RectF rectF = new RectF();
         public boolean addServiceGradient;
@@ -146,6 +151,16 @@ public class CounterView extends View {
         }
 
 
+        public void setBackgroundAlpha(int alpha) {
+            backgroundAlpha = Math.max(0, Math.min(255, alpha));
+            if (circlePaint != null) {
+                circlePaint.setAlpha(backgroundAlpha);
+            }
+            if (parent != null) {
+                parent.invalidate();
+            }
+        }
+
         private void drawInternal(Canvas canvas) {
             float size = radius * 2;
             float countTop = (lastH - AndroidUtilities.dp(size)) / 2f;
@@ -158,6 +173,7 @@ public class CounterView extends View {
                     canvas.scale(circleScale, circleScale, rectF.centerX(), rectF.centerY());
                     needRestore = true;
                 }
+                circlePaint.setAlpha(backgroundAlpha);
                 canvas.drawRoundRect(rectF, radius * AndroidUtilities.density, radius * AndroidUtilities.density, circlePaint);
                 if (addServiceGradient && Theme.hasGradientService()) {
                     canvas.drawRoundRect(rectF, radius * AndroidUtilities.density, radius * AndroidUtilities.density, Theme.chat_actionBackgroundGradientDarkenPaint);
@@ -319,6 +335,7 @@ public class CounterView extends View {
                 if (circlePaint != null && this.circleColor != circleColor) {
                     this.circleColor = circleColor;
                     circlePaint.setColor(circleColor);
+                    circlePaint.setAlpha(backgroundAlpha);
                 }
             }
             if (countChangeProgress != 1f) {

@@ -696,7 +696,7 @@ public class QrShareActivity extends BaseFragment {
                 public void onEmojiPicked(long documentId, @Nullable TLRPC.Document document) {
                     if (view == null) return;
                     // without Premium only the presets apply; any other custom emoji: the Premium toast, nothing applied
-                    if (!getUserConfig().isPremium() && !com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji() && (emojiView == null || !emojiView.isPreset(documentId))) {
+                    if (!getUserConfig().isPremium() && (emojiView == null || !emojiView.isPreset(documentId))) {
                         view.showPremiumEmojiToast();
                         return;
                     }

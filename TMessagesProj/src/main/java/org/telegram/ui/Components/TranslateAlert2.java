@@ -474,10 +474,21 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
         final String toLng = _toLng;
 
-        alternativeTranslate(text, fromLng, toLng, (res, rateLimit) -> {
-            if (res != null) {
+        TLRPC.TL_textWithEntities srcWithEntities = new TLRPC.TL_textWithEntities();
+        srcWithEntities.text = text;
+        if (reqMessageEntities != null && !reqMessageEntities.isEmpty()) {
+            srcWithEntities.entities.addAll(reqMessageEntities);
+        }
+        com.balgram.pure.utils.RichTranslateHelper.translateWithEntities(srcWithEntities, fromLng, toLng, (res, rateLimit) -> {
+            if (res != null && res.text != null) {
                 firstTranslation = false;
-                textView.setText(preprocessText(res));
+                CharSequence rendered = res.entities != null && !res.entities.isEmpty()
+                    ? SpannableStringBuilder.valueOf(res.text)
+                    : res.text;
+                if (rendered instanceof SpannableStringBuilder && res.entities != null && !res.entities.isEmpty()) {
+                    MessageObject.addEntitiesToText(rendered, res.entities, false, true, false, false);
+                }
+                textView.setText(preprocessText(rendered));
                 adapter.updateMainView(textViewContainer);
             } else {
                 if (isDismissed()) return;

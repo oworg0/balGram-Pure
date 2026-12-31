@@ -81,6 +81,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final FlashViews.ImageViewInvertable flashButton;
     private final ImageView muteImageView;
     private final FlashViews flashViews;
+    private final com.balgram.pure.media.RoundVideoScreenFlashHelper.Controller balgramScreenFlash;
     private final int[] screenPosition = new int[2];
     private final Matrix previewBitmapMatrix = new Matrix();
     private final float[] previewBitmapMatrixValues = new float[9];
@@ -167,6 +168,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 LayoutHelper.MATCH_PARENT,
                 Gravity.FILL
         ));
+        balgramScreenFlash = com.balgram.pure.media.RoundVideoScreenFlashHelper.attach(this);
 
         cameraContainer = new CameraContainer(context);
         cameraContainer.setClipChildren(false);
@@ -286,6 +288,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         muteImageView.setImageResource(R.drawable.video_mute);
         muteImageView.setAlpha(0f);
         addView(muteImageView, LayoutHelper.createFrame(48, 48, Gravity.CENTER));
+        balgramScreenFlash.bringControlsToFront();
 
         textureView.setOnTouchListener(this::handleZoomTouch);
         super.setVisibility(INVISIBLE);
@@ -350,6 +353,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             upload = null;
         }
         setScreenFlashEnabled(false);
+        balgramScreenFlash.forceOff(resolveHostActivity());
         MediaController.getInstance().requestRecordAudioFocus(false);
         startHeavyOperations();
     }
@@ -642,12 +646,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         setScreenFlashEnabled(false);
+        balgramScreenFlash.forceOff(resolveHostActivity());
     }
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (visibility != VISIBLE) pauseForHiddenWindow();
+        if (visibility != VISIBLE) {
+            balgramScreenFlash.forceOff(resolveHostActivity());
+            pauseForHiddenWindow();
+        }
     }
 
     /**
@@ -755,6 +763,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     || info.getState() == RoundVideoSession.State.RELEASED) {
                 cancelCameraFlipAnimation();
                 startHeavyOperations();
+                balgramScreenFlash.forceOff(resolveHostActivity());
+            } else {
+                syncBalgramScreenFlash();
             }
             if (previous == RoundVideoSession.State.RECORDING
                     && info.getState() == RoundVideoSession.State.PAUSING) {
@@ -777,11 +788,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (cameraCapabilities.getActiveFacing() != null) {
                 SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
             }
+            syncBalgramScreenFlash();
             updateButtons();
         }
 
         @Override
         public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
+            if (facing == RoundVideoSession.CameraFacing.BACK) {
+                balgramScreenFlash.forceOff(resolveHostActivity());
+            }
             startCameraFlipAnimation(facing);
         }
 
@@ -838,6 +853,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onError(@NonNull Exception error) {
+            balgramScreenFlash.forceOff(resolveHostActivity());
             startHeavyOperations();
             FileLog.e(error);
             if (upload != null) upload.release(true);
@@ -1151,9 +1167,28 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomResetAnimator.start();
     }
 
-    private void setScreenFlashEnabled(boolean enabled) {
+    private Activity resolveHostActivity() {
         Activity activity = delegate.getParentActivity();
         if (activity == null) activity = AndroidUtilities.findActivity(getContext());
+        return activity;
+    }
+
+    private boolean isFrontCameraActive() {
+        return capabilities != null && capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
+    }
+
+    private void syncBalgramScreenFlash() {
+        boolean previewing = stateInfo != null && stateInfo.getState() == RoundVideoSession.State.PREVIEWING;
+        balgramScreenFlash.sync(isRecordingState(), isFrontCameraActive(), previewing, resolveHostActivity());
+    }
+
+    private void setScreenFlashEnabled(boolean enabled) {
+        if (com.balgram.pure.media.RoundVideoScreenFlashHelper.isAutoFlashEnabled()) {
+            balgramScreenFlash.setManualScreenFlash(enabled, isRecordingState(), isFrontCameraActive(), resolveHostActivity());
+            if (!enabled) flashViews.flashOut();
+            return;
+        }
+        Activity activity = resolveHostActivity();
         if (activity == null) return;
         WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
         if (enabled) {

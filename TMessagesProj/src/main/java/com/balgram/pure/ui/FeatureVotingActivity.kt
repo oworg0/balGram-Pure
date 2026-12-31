@@ -81,7 +81,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Голосование за фичи", "Feature Voting"))
+        actionBar.setTitle(BalgramLocale.tr("Голосование", "Voting"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -188,7 +188,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
 
     private fun parsePolls(json: JSONObject?, rawBody: String): List<PollItem> {
         val arr: JSONArray = when {
-            json?.optJSONArray("polls") != null -> json.optJSONArray("polls")!!
+            json?.optJSONArray("polls") != null -> json.optJSONArray("polls") ?: JSONArray()
             rawBody.trimStart().startsWith("[") -> try { JSONArray(rawBody) } catch (_: Throwable) { JSONArray() }
             else -> JSONArray()
         }
@@ -225,7 +225,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar.setTitle(BalgramLocale.tr("Голосование за фичи", "Feature Voting"))
+        actionBar.setTitle(BalgramLocale.tr("Голосование", "Voting"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -236,9 +236,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
         val m = BalgramSettingsUi.sideMarginPx()
 
         // Intro status card
-        val infoCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
-        }
+        val infoCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 14f)
         infoCard.addView(TextView(context).apply {
             text = BalgramLocale.tr("Приоритетное голосование", "Priority Voting")
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f)
@@ -265,8 +263,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
         BalgramSettingsUi.addCardWithEdges(container, infoCard, topDp = 8f, bottomDp = 6f)
 
         if (loading && polls.isEmpty()) {
-            val loadCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(22f), AndroidUtilities.dp(16f), AndroidUtilities.dp(22f))
+            val loadCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 22f).apply {
                 gravity = Gravity.CENTER
             }
             loadCard.addView(TextView(context).apply {
@@ -280,9 +277,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
         }
 
         if (errorText.isNotEmpty() && polls.isEmpty()) {
-            val errCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(18f), AndroidUtilities.dp(16f), AndroidUtilities.dp(18f))
-            }
+            val errCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 18f)
             errCard.addView(TextView(context).apply {
                 text = BalgramLocale.tr("Не удалось загрузить опросы", "Failed to load polls")
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
@@ -312,8 +307,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
         }
 
         if (polls.isEmpty()) {
-            val emptyCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(22f), AndroidUtilities.dp(18f), AndroidUtilities.dp(22f))
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 18f, 22f).apply {
                 gravity = Gravity.CENTER
             }
             emptyCard.addView(TextView(context).apply {
@@ -327,9 +321,7 @@ class FeatureVotingActivity : BaseFragment(), DonorAuthManager.Listener {
         }
 
         polls.forEach { poll ->
-            val card = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(15f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
-            }
+            val card = BalgramSettingsUi.createSurfaceCard(context, 16f, 15f)
             val headerRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL

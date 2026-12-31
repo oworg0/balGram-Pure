@@ -62,11 +62,25 @@ object BalgramTweaksHelper {
         BalgramConfig.isInitialized() && BalgramConfig.isHideShareButton()
 
     @JvmStatic
-    fun appendForwardCountIfEnabled(baseViews: String, messageObject: MessageObject?): String {
+    fun appendForwardCountIfEnabled(baseViews: String, messageObject: MessageObject?): String =
+        appendForwardCountIfEnabled(baseViews, messageObject, null)
+
+    @JvmStatic
+    fun appendForwardCountIfEnabled(
+        baseViews: String,
+        messageObject: MessageObject?,
+        groupedMessages: MessageObject.GroupedMessages?
+    ): String {
         if (!BalgramConfig.isInitialized() || !BalgramConfig.isShowForwardCount() || messageObject == null) {
             return baseViews
         }
-        val forwards = messageObject.messageOwner?.forwards ?: 0
+        var forwards = messageObject.messageOwner?.forwards ?: 0
+        if (groupedMessages != null && groupedMessages.messages.isNotEmpty()) {
+            for (i in 0 until groupedMessages.messages.size) {
+                val f = groupedMessages.messages[i]?.messageOwner?.forwards ?: 0
+                if (f > forwards) forwards = f
+            }
+        }
         if (forwards <= 0) return baseViews
         val fwdStr = LocaleController.formatShortNumber(forwards, null)
         return "$baseViews  ↗$fwdStr"
@@ -376,16 +390,14 @@ object BalgramTweaksHelper {
         BalgramConfig.isInitialized() && BalgramConfig.isAddQuickBalgramButton()
 
     @JvmStatic
-    fun shouldShowScrollToFirstButton(): Boolean =
-        BalgramConfig.isInitialized() && BalgramConfig.isAddScrollToFirstButton()
+    fun shouldShowScrollToFirstButton(): Boolean = true
 
     @JvmStatic
     fun shouldShowHeaderThemeToggle(): Boolean =
         BalgramConfig.isInitialized() && BalgramConfig.isAddThemeToggleButton()
 
     @JvmStatic
-    fun isFastCopyIdInProfile(): Boolean =
-        BalgramConfig.isInitialized() && BalgramConfig.isFastCopyIdInProfile()
+    fun isFastCopyIdInProfile(): Boolean = true
 
     // --- Bottom dock (MainTabsActivity) ---
 
@@ -527,12 +539,17 @@ object BalgramTweaksHelper {
                     io.add(
                         R.drawable.msg_stories_stealth2,
                         com.balgram.pure.i18n.BalgramLocale.tr(
-                            if (enabled) "Выключить режим призрака" else "Включить режим призрака",
-                            if (enabled) "Disable ghost mode" else "Enable ghost mode"
+                            if (enabled) "Выключить призрака" else "Включить призрака",
+                            if (enabled) "Disable ghost" else "Enable ghost"
                         )
                     ) {
+                        val wasHideOnline = com.balgram.pure.data.ayu.AyuGhostManager.shouldHideOwnOnline()
                         val next = !BalgramConfig.isAyuGhostEnabled()
                         BalgramConfig.setAyuGhostEnabled(next)
+                        val nowHideOnline = com.balgram.pure.data.ayu.AyuGhostManager.shouldHideOwnOnline()
+                        if (wasHideOnline != nowHideOnline) {
+                            com.balgram.pure.data.ayu.AyuGhostManager.onGhostModeStateChanged(nowHideOnline)
+                        }
                         Toast.makeText(
                             ctx,
                             com.balgram.pure.i18n.BalgramLocale.tr(
@@ -579,8 +596,7 @@ object BalgramTweaksHelper {
 
     @JvmStatic
     fun shouldHideSimilarBots(): Boolean =
-        BalgramConfig.isInitialized() &&
-            (BalgramConfig.isHideSimilarBots() || com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners())
+        BalgramConfig.isInitialized() && BalgramConfig.isHideSimilarBots()
 
     // --- Built-in Telegram AI ---
 

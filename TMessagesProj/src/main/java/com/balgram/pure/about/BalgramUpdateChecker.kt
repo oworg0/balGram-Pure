@@ -27,6 +27,10 @@ object BalgramUpdateChecker {
     const val KEY_LATEST_NOTES = "update_latest_notes"
     const val KEY_DISMISSED_TAG = "update_dismissed_tag"
     const val KEY_LAST_STATUS = "update_last_status"
+    const val KEY_LATEST_BETA_TAG = "update_latest_beta_tag"
+    const val KEY_LATEST_BETA_URL = "update_latest_beta_url"
+    const val KEY_LATEST_BETA_APK_URL = "update_latest_beta_apk_url"
+    const val KEY_LATEST_BETA_NOTES = "update_latest_beta_notes"
 
     private const val CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
     private const val STATUS_UP_TO_DATE = "code:up_to_date"
@@ -165,6 +169,20 @@ object BalgramUpdateChecker {
     }
 
     @JvmStatic
+    fun getAvailableBetaUpdate(): UpdateInfo? {
+        if (!BalgramConfig.isInitialized() || !isBetaChannelEnabled()) return null
+        if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) return null
+        val tag = BalgramConfig.getString(KEY_LATEST_BETA_TAG, "").trim()
+        if (tag.isEmpty()) return null
+        if (compareVersions(tag, BalgramSupportConfig.BALGRAM_VERSION_NAME) <= 0) return null
+        val htmlUrl = BalgramConfig.getString(KEY_LATEST_BETA_URL, BalgramSupportConfig.GITHUB_RELEASES_URL)
+            .ifBlank { BalgramSupportConfig.GITHUB_RELEASES_URL }
+        val apkUrl = BalgramConfig.getString(KEY_LATEST_BETA_APK_URL, "").ifBlank { htmlUrl }
+        val notes = BalgramConfig.getString(KEY_LATEST_BETA_NOTES, "")
+        return UpdateInfo(tag, htmlUrl, apkUrl, notes, true)
+    }
+
+    @JvmStatic
     fun dismissCurrentBanner() {
         if (!BalgramConfig.isInitialized()) return
         val tag = BalgramConfig.getString(KEY_LATEST_TAG, "").trim()
@@ -212,14 +230,38 @@ object BalgramUpdateChecker {
                     val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val json: JSONObject? = if (includeBeta && body.trimStart().startsWith("[")) {
                         val arr = org.json.JSONArray(body)
-                        var best: JSONObject? = null
+                        var bestStable: JSONObject? = null
+                        var bestBeta: JSONObject? = null
                         for (i in 0 until arr.length()) {
                             val item = arr.optJSONObject(i) ?: continue
                             if (item.optBoolean("draft", false)) continue
-                            best = item
-                            break
+                            if (item.optBoolean("prerelease", false)) {
+                                if (bestBeta == null) bestBeta = item
+                            } else {
+                                if (bestStable == null) bestStable = item
+                            }
                         }
-                        best
+                        if (bestBeta != null && BalgramConfig.isInitialized()) {
+                            val bTag = bestBeta.optString("tag_name", "").trim()
+                            val bHtml = bestBeta.optString("html_url", BalgramSupportConfig.GITHUB_RELEASES_URL)
+                            val bNotes = bestBeta.optString("body", "").take(600)
+                            var bApk = ""
+                            val bAssets = bestBeta.optJSONArray("assets")
+                            if (bAssets != null) {
+                                for (k in 0 until bAssets.length()) {
+                                    val asset = bAssets.optJSONObject(k) ?: continue
+                                    if (asset.optString("name", "").endsWith(".apk", ignoreCase = true)) {
+                                        bApk = asset.optString("browser_download_url", "")
+                                        break
+                                    }
+                                }
+                            }
+                            BalgramConfig.setString(KEY_LATEST_BETA_TAG, bTag)
+                            BalgramConfig.setString(KEY_LATEST_BETA_URL, bHtml)
+                            BalgramConfig.setString(KEY_LATEST_BETA_APK_URL, bApk)
+                            BalgramConfig.setString(KEY_LATEST_BETA_NOTES, bNotes)
+                        }
+                        bestStable ?: bestBeta
                     } else {
                         JSONObject(body)
                     }

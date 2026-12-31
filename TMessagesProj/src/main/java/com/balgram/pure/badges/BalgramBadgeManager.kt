@@ -82,8 +82,12 @@ object BalgramBadgeManager {
         val hofName: String = "",
         val since: String = "",
         val numericId: Long = 0L,
-        val hash: String = ""
-    )
+        val hash: String = "",
+        val displayName: String = ""
+    ) {
+        val effectiveDisplayName: String
+            get() = displayName.ifBlank { hofName }
+    }
 
     data class ParsedRegistry(
         val numeric: Map<Long, BadgeEntry>,
@@ -558,8 +562,9 @@ object BalgramBadgeManager {
             else if (e.numericId != 0L) put("id", e.numericId)
             put("type", e.type.key)
             if (e.particle > 0) put("particle", e.particle)
-            if (e.hof) put("hof", true)
+            put("hof", e.hof)
             if (e.hofName.isNotBlank()) put("hof_name", e.hofName)
+            if (e.effectiveDisplayName.isNotBlank()) put("display_name", e.effectiveDisplayName)
             if (e.since.isNotBlank()) put("since", e.since)
         }
     }
@@ -606,10 +611,25 @@ object BalgramBadgeManager {
         val nextHashed = HashMap(remoteHashedBadges)
         if (targetId != 0L) {
             nextNumeric.remove(targetId)
+            val numericKeysByEntryId = nextNumeric.entries
+                .filter { it.value.numericId == targetId }
+                .map { it.key }
+            for (k in numericKeysByEntryId) nextNumeric.remove(k)
         }
         if (hashNorm.isNotEmpty()) {
-            val toRemove = nextHashed.keys.filter { hashesMatch(it, hashNorm) }
+            val numericKeysByHash = nextNumeric.entries
+                .filter { hashesMatch(it.value.hash, hashNorm) || (it.value.numericId != 0L && hashesMatch(hashBadgeId(it.value.numericId), hashNorm)) }
+                .map { it.key }
+            for (k in numericKeysByHash) nextNumeric.remove(k)
+
+            val toRemove = nextHashed.keys.filter { hashesMatch(it, hashNorm) || hashesMatch(nextHashed[it]?.hash.orEmpty(), hashNorm) }
             for (k in toRemove) nextHashed.remove(k)
+        }
+        if (targetId != 0L) {
+            val hashedByUid = nextHashed.entries
+                .filter { it.value.numericId == targetId }
+                .map { it.key }
+            for (k in hashedByUid) nextHashed.remove(k)
         }
         if (entry != null) {
             val resolvedHash = entry.hash.trim().lowercase(Locale.ROOT).ifEmpty { hashNorm }
@@ -621,6 +641,89 @@ object BalgramBadgeManager {
         }
         clearSelfParticleOverrideIfNeeded(targetId, hashNorm)
         persistCanonicalDoc(nextNumeric, nextHashed, System.currentTimeMillis())
+    }
+
+    /**
+     * Reverse-lookup for legacy hash-only badges.json entries against Telegram's local
+     * MessagesController cache and MessagesStorage SQLite users table.
+     * Must be called from a background thread.
+     */
+    @JvmStatic
+    fun findUserByBadgeHash(account: Int, rawHash: String?): TLRPC.User? {
+        val targetHash = rawHash?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (targetHash.length < 16) return null
+        val mc = try {
+            MessagesController.getInstance(account)
+        } catch (_: Throwable) {
+            return null
+        }
+
+        // 1. Fast path: in-memory MessagesController users map
+        try {
+            for (user in mc.users.values) {
+                if (user == null || user.id <= 0L) continue
+                val h = hashBadgeId(user.id)
+                if (hashesMatch(h, targetHash)) {
+                    return user
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        // 2. Local SQLite users table scan via MessagesStorage queue
+        val foundUid = LongArray(1)
+        try {
+            val storage = org.telegram.messenger.MessagesStorage.getInstance(account)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            storage.storageQueue.postRunnable {
+                var cursor: org.telegram.SQLite.SQLiteCursor? = null
+                try {
+                    cursor = storage.database.queryFinalized("SELECT uid FROM users")
+                    while (cursor.next()) {
+                        val uid = cursor.longValue(0)
+                        if (uid <= 0L) continue
+                        if (hashesMatch(hashBadgeId(uid), targetHash)) {
+                            foundUid[0] = uid
+                            break
+                        }
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    try { cursor?.dispose() } catch (_: Throwable) {}
+                    latch.countDown()
+                }
+            }
+            latch.await(6L, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+        }
+
+        val uid = foundUid[0]
+        if (uid <= 0L) return null
+        mc.getUser(uid)?.let { return it }
+
+        val loaded = arrayOfNulls<TLRPC.User>(1)
+        try {
+            val storage = org.telegram.messenger.MessagesStorage.getInstance(account)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            storage.storageQueue.postRunnable {
+                try {
+                    val users = storage.getUsers(arrayListOf(uid))
+                    loaded[0] = users.firstOrNull()
+                } catch (_: Throwable) {
+                } finally {
+                    latch.countDown()
+                }
+            }
+            latch.await(4L, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+        }
+        val user = loaded[0]
+        if (user != null) {
+            AndroidUtilities.runOnUIThread {
+                try { mc.putUser(user, true) } catch (_: Throwable) {}
+            }
+        }
+        return user
     }
 
     @JvmStatic
@@ -693,31 +796,26 @@ object BalgramBadgeManager {
     }
 
     /**
-     * Returns all entries flagged with `hof = true` sorted by role priority:
-     * DEVELOPER -> GOLD -> DIAMOND -> EMERALD -> SUPPORTER -> OFFICIAL.
+     * Returns all badge holders sorted by role priority for Hall of Fame:
+     * strictly includes only entries with `hof = true`.
      */
     @JvmStatic
     fun getHallOfFameEntries(): List<BadgeEntry> {
         val all = ArrayList<BadgeEntry>()
         val seenKeys = HashSet<String>()
-        for (e in localBadges.values) {
+        val collect: (BadgeEntry) -> Unit = { e ->
             if (e.hof) {
-                val key = if (e.numericId != 0L) "id:${e.numericId}" else "h:${e.hash}"
+                val key = when {
+                    e.hash.isNotBlank() -> "h:${e.hash.take(16).lowercase(Locale.ROOT)}"
+                    e.numericId != 0L -> "id:${e.numericId}"
+                    else -> "t:${e.type.key}:${e.effectiveDisplayName}"
+                }
                 if (seenKeys.add(key)) all.add(e)
             }
         }
-        for (e in remoteBadges.values) {
-            if (e.hof) {
-                val key = if (e.numericId != 0L) "id:${e.numericId}" else "h:${e.hash}"
-                if (seenKeys.add(key)) all.add(e)
-            }
-        }
-        for (e in remoteHashedBadges.values) {
-            if (e.hof) {
-                val key = "h:${e.hash}"
-                if (seenKeys.add(key)) all.add(e)
-            }
-        }
+        for (e in localBadges.values) collect(e)
+        for (e in remoteBadges.values) collect(e)
+        for (e in remoteHashedBadges.values) collect(e)
         return all.sortedWith(compareBy<BadgeEntry> {
             when (it.type) {
                 BadgeType.DEVELOPER -> 0
@@ -727,7 +825,29 @@ object BalgramBadgeManager {
                 BadgeType.SUPPORTER -> 4
                 BadgeType.OFFICIAL -> 5
             }
-        }.thenBy { it.since }.thenBy { it.hofName.lowercase(Locale.ROOT) })
+        }.thenBy { it.since }.thenBy { it.effectiveDisplayName.lowercase(Locale.ROOT) })
+    }
+
+    /**
+     * Returns count of unique supporter/donor/developer entries in the registry.
+     */
+    @JvmStatic
+    fun getTotalSupportersCount(): Int {
+        val seen = HashSet<String>()
+        val collect: (BadgeEntry) -> Unit = { e ->
+            if (e.type.isSupporterOrHigher) {
+                val key = when {
+                    e.hash.isNotBlank() -> "h:${e.hash.take(16).lowercase(Locale.ROOT)}"
+                    e.numericId != 0L -> "id:${e.numericId}"
+                    else -> null
+                }
+                if (key != null) seen.add(key)
+            }
+        }
+        for (e in localBadges.values) collect(e)
+        for (e in remoteBadges.values) collect(e)
+        for (e in remoteHashedBadges.values) collect(e)
+        return seen.size
     }
 
     private fun loadCachedRegistryAsync() {
@@ -1006,14 +1126,18 @@ object BalgramBadgeManager {
                 val type = BadgeType.fromKey(value.optString("type", value.optString("badge"))) ?: return null
                 val rawParticle = value.optInt("particle", 0).coerceIn(0, 6)
                 val safeParticle = if (canUseParticle(type, rawParticle)) rawParticle else 0
+                val disp = value.optString("display_name", "").trim()
+                val hofN = value.optString("hof_name", "").trim()
+                val resolvedName = hofN.ifBlank { disp }
                 BadgeEntry(
                     type = type,
                     particle = safeParticle,
                     hof = value.optBoolean("hof", false),
-                    hofName = value.optString("hof_name", "").trim(),
+                    hofName = resolvedName,
                     since = value.optString("since", "").trim(),
                     numericId = value.optLong("id", value.optLong("user_id", 0L)),
-                    hash = value.optString("hash", keyLabel).trim().lowercase(Locale.ROOT)
+                    hash = value.optString("user_hash", value.optString("hash", keyLabel)).trim().lowercase(Locale.ROOT),
+                    displayName = disp.ifBlank { hofN }
                 )
             }
             else -> null

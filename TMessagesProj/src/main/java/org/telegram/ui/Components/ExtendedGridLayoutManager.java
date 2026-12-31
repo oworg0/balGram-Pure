@@ -57,13 +57,13 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
         firstRowMax = 0;
 
         final int itemsCount = getFlowItemCount();
-        lastSpanCount = itemsCount;
+        final int spanCount = getSpanCount();
+        lastSpanCount = spanCount;
         if (itemsCount == 0) {
             return;
         }
 
-        final int preferredRowSize = AndroidUtilities.dp(100);
-        final int spanCount = getSpanCount();
+        final int preferredRowSize = getPreferredRowSize(viewPortAvailableSize);
 
         int spanLeft = spanCount;
         int currentItemsInRow = 0;
@@ -155,6 +155,18 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
             size.height = size.width = Math.max(size.width, size.height);
         }
         return size;
+    }
+
+    protected int getPreferredRowSize(float viewPortAvailableSize) {
+        return AndroidUtilities.dp(100);
+    }
+
+    public void invalidateLayoutMetrics() {
+        calculatedWidth = 0;
+        rowsCount = 0;
+        itemSpans.clear();
+        itemsToRow.clear();
+        requestLayout();
     }
 
     protected Size getSizeForItem(int i) {

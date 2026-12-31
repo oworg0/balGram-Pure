@@ -4,39 +4,47 @@ import android.net.Uri
 import android.widget.Toast
 import com.balgram.pure.network.TgWsProxyManager
 import com.balgram.pure.ui.AboutBalgramActivity
+import com.balgram.pure.ui.AiRolesActivity
+import com.balgram.pure.ui.AiServicesListActivity
 import com.balgram.pure.ui.AiSettingsActivity
 import com.balgram.pure.ui.AppearanceSettingsActivity
 import com.balgram.pure.ui.AyuGramSettingsActivity
 import com.balgram.pure.ui.BadgesSettingsActivity
 import com.balgram.pure.ui.BalgramPureSettingsActivity
+import com.balgram.pure.ui.CalcResultsSettingsActivity
+import com.balgram.pure.ui.ChatsMediaSettingsActivity
 import com.balgram.pure.ui.ChatsSettingsActivity
-import com.balgram.pure.ui.DevAdminActivity
 import com.balgram.pure.ui.DevAdminUiHelper
 import com.balgram.pure.ui.DiagnosticsSettingsActivity
 import com.balgram.pure.ui.FeatureVotingActivity
 import com.balgram.pure.ui.HallOfFameActivity
-import com.balgram.pure.relay.DonorAuthManager
-import com.balgram.pure.ui.InterfaceElementsSettingsActivity
+import com.balgram.pure.ui.HideClutterSettingsActivity
+import com.balgram.pure.ui.IconPacksSettingsActivity
+import com.balgram.pure.ui.InterfaceHubSettingsActivity
 import com.balgram.pure.ui.InterfaceTweaksActivity
-import com.balgram.pure.ui.LocalPremiumSettingsActivity
 import com.balgram.pure.ui.MediaCameraSettingsActivity
+import com.balgram.pure.ui.MoreFeaturesSettingsActivity
+import com.balgram.pure.ui.NavigationSettingsActivity
 import com.balgram.pure.ui.SpeechSettingsActivity
 import com.balgram.pure.ui.TgWsProxySettingsActivity
+import com.balgram.pure.relay.DonorAuthManager
 import com.balgram.pure.ui.community.BalgramCommunityHelper
+import com.balgram.pure.ui.search.BalgramSettingsSearchIndex
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.LaunchActivity
+import org.telegram.ui.PremiumPreviewFragment
 import java.util.Locale
 
 /**
  * Handles internal balGram Pure deeplinks:
  * - tg://balgram/<route>
  * - balgram://<route>
+ * - https://t.me/balgramSettings?s=<key>
  *
- * Supported routes:
- * settings, appearance, chats, privacy, proxy, proxy/toggle, ai, speech,
- * premium, badges, about, elements, pillstack, player, diagnostics.
+ * Preserves legacy route aliases ("elements", "dock", "drawer", "privacy", "more", etc.)
+ * mapped cleanly to the new 6-category settings architecture.
  */
 object BalgramDeeplinkRouter {
 
@@ -45,16 +53,21 @@ object BalgramDeeplinkRouter {
         if (uri == null) return false
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
         val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
-        return (scheme == "tg" && host == "balgram") || scheme == "balgram"
+        if ((scheme == "tg" && host == "balgram") || scheme == "balgram") return true
+        return SettingsDeeplinkPreviewHelper.extractSettingKey(uri.toString()) != null
     }
 
     @JvmStatic
     fun canHandle(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val lower = url.trim().lowercase(Locale.ROOT)
-        return lower.startsWith("tg://balgram") ||
+        if (lower.startsWith("tg://balgram") ||
             lower.startsWith("tg:balgram") ||
             lower.startsWith("balgram://")
+        ) {
+            return true
+        }
+        return SettingsDeeplinkPreviewHelper.extractSettingKey(url) != null
     }
 
     @JvmStatic
@@ -93,6 +106,27 @@ object BalgramDeeplinkRouter {
     }
 
     private fun executeRoute(activity: LaunchActivity, route: String, uri: Uri? = null) {
+        val settingKey = SettingsDeeplinkPreviewHelper.extractSettingKey(uri?.toString())
+        if (!settingKey.isNullOrBlank()) {
+            val entry = BalgramSettingsSearchIndex.findVisibleEntryByKey(settingKey) ?: return
+            val customAction = entry.action
+            if (customAction != null) {
+                val host = LaunchActivity.getLastFragment() ?: run {
+                    val hub = BalgramPureSettingsActivity()
+                    try { activity.presentFragment(hub, false, false) } catch (_: Throwable) {}
+                    hub
+                }
+                customAction(host)
+            } else {
+                BalgramSettingsSearchIndex.setPendingHighlight(entry.targetQuery)
+                try {
+                    activity.presentFragment(entry.fragmentFactory(), false, false)
+                } catch (_: Throwable) {
+                }
+            }
+            return
+        }
+
         when (route) {
             "auth" -> {
                 val code = uri?.getQueryParameter("code").orEmpty()
@@ -139,28 +173,38 @@ object BalgramDeeplinkRouter {
 
         val target: BaseFragment = when (route) {
             "settings", "hub", "" -> BalgramPureSettingsActivity()
-            "appearance", "theme", "icons", "fonts" -> AppearanceSettingsActivity()
-            "chats", "messages" -> ChatsSettingsActivity()
-            "privacy", "ghost", "history" -> AyuGramSettingsActivity()
-            "proxy", "network" -> TgWsProxySettingsActivity()
-            "ai", "assistant" -> AiSettingsActivity()
+            "appearance", "theme", "icons", "fonts", "seasonal" -> AppearanceSettingsActivity()
+            "icon_packs", "iconpacks", "icon_pack", "settings/icon_packs" -> IconPacksSettingsActivity()
+            "interface", "elements" -> InterfaceHubSettingsActivity()
+            "navigation", "dock", "drawer" -> NavigationSettingsActivity()
+            "pillstack" -> com.balgram.pure.pillstack.PillStackSettingsActivity()
+            "chatlist", "tweaks" -> InterfaceTweaksActivity()
+            "profiles", "id_dc", "profile" -> MoreFeaturesSettingsActivity()
+            "hide", "clutter", "hide_clutter" -> HideClutterSettingsActivity()
+            "chats", "chats_media" -> ChatsMediaSettingsActivity()
+            "messages" -> ChatsSettingsActivity()
+            "calc", "calc_results", "calculator", "smart_input" -> CalcResultsSettingsActivity()
+            "privacy", "ghost", "history" -> {
+                if (com.balgram.pure.config.BalgramConfig.isPrivacySubsystemDisabled()) {
+                    BalgramPureSettingsActivity()
+                } else {
+                    AyuGramSettingsActivity()
+                }
+            }
+            "proxy", "network", "ws", "websocket", "wsproxy" -> TgWsProxySettingsActivity()
+            "more", "useful", "features", "general" -> MoreFeaturesSettingsActivity()
+            "ai", "assistant", "ai_chat" -> AiSettingsActivity()
+            "ai_services", "services" -> AiServicesListActivity()
+            "ai_roles", "roles" -> AiRolesActivity()
             "speech", "stt", "tts" -> SpeechSettingsActivity()
-            "premium" -> LocalPremiumSettingsActivity()
-            "business" -> com.balgram.pure.business.LocalBusinessSettingsActivity()
             "badges" -> BadgesSettingsActivity()
             "hall_of_fame", "hof" -> HallOfFameActivity()
             "voting", "polls" -> FeatureVotingActivity()
             "about", "update", "support" -> AboutBalgramActivity()
-            "elements", "dock", "drawer" -> InterfaceElementsSettingsActivity()
-            "pillstack" -> com.balgram.pure.pillstack.PillStackSettingsActivity()
-            "tweaks", "chatlist" -> InterfaceTweaksActivity()
             "player" -> com.balgram.pure.player.PlayerSettingsActivity()
             "playlists" -> com.balgram.pure.player.PlaylistsActivity()
             "recap" -> com.balgram.pure.player.MusicRecapActivity()
-            "wallet_card", "walletcard" -> {
-                if (!com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()) return
-                com.balgram.pure.wallet.WalletCardCustomizerActivity()
-            }
+            "wallet_card", "walletcard" -> com.balgram.pure.wallet.WalletCardCustomizerActivity()
             "media", "camera" -> MediaCameraSettingsActivity()
             "diagnostics", "stats", "logs" -> DiagnosticsSettingsActivity()
             "noref", "noreferral" -> com.balgram.pure.noref.NoReferralSettingsActivity()

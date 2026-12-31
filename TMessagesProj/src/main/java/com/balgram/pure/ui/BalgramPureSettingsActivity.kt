@@ -11,18 +11,16 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
+import com.balgram.pure.about.BalgramBuildInfo
 import com.balgram.pure.about.BalgramSupportConfig
 import com.balgram.pure.about.BalgramUpdateChecker
+import com.balgram.pure.analytics.BalgramAnalyticsManager
 import com.balgram.pure.config.BalgramConfig
-import com.balgram.pure.data.gid.GidScamBaseManager
 import com.balgram.pure.i18n.BalgramLocale
-import com.balgram.pure.network.TgWsProxyEngine
-import com.balgram.pure.network.TgWsProxyManager
+import com.balgram.pure.icons.BalgramIconManager
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.search.BalgramSettingsSearchIndex
 import com.balgram.pure.ui.theme.PureDrawableFactory
-import com.balgram.pure.ui.theme.PureThemePalette
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
@@ -32,14 +30,14 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.LayoutHelper
 
 /**
- * Compact, clean main settings hub for balGram Pure.
- * Right side of rows stays completely clean (version shown ONLY on "О balGram Pure").
- * Secondary and infrequent modules are grouped inside [MoreFeaturesSettingsActivity].
+ * Minimalist main settings hub for balGram Pure.
+ * Features a clean borderless centered header (active rounded app icon + bold title + muted version),
+ * monochrome accent icons on every menu row, and compact spacing.
  */
 class BalgramPureSettingsActivity : BaseFragment(),
-    TgWsProxyManager.StatusListener,
-    GidScamBaseManager.Listener,
-    BalgramUpdateChecker.Listener {
+    BalgramUpdateChecker.Listener,
+    BalgramIconManager.Listener,
+    BalgramNoticeBannerHelper.Listener {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
@@ -47,20 +45,34 @@ class BalgramPureSettingsActivity : BaseFragment(),
     private var searchQuery: String = ""
 
     override fun onFragmentCreate(): Boolean {
-        TgWsProxyManager.addStatusListener(this)
-        GidScamBaseManager.addListener(this)
         BalgramUpdateChecker.addListener(this)
+        BalgramIconManager.addListener(this)
+        BalgramNoticeBannerHelper.addListener(this)
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
-        TgWsProxyManager.removeStatusListener(this)
-        GidScamBaseManager.removeListener(this)
         BalgramUpdateChecker.removeListener(this)
+        BalgramIconManager.removeListener(this)
+        BalgramNoticeBannerHelper.removeListener(this)
         super.onFragmentDestroy()
     }
 
+    override fun onNoticeChanged() {
+        val ctx = parentActivity ?: return
+        AndroidUtilities.runOnUIThread {
+            if (parentActivity != null) rebuildUi(ctx)
+        }
+    }
+
     override fun onUpdateStateChanged() {
+        val ctx = parentActivity ?: return
+        AndroidUtilities.runOnUIThread {
+            if (parentActivity != null) rebuildUi(ctx)
+        }
+    }
+
+    override fun onActiveIconChanged(icon: BalgramIconManager.AppIcon) {
         val ctx = parentActivity ?: return
         AndroidUtilities.runOnUIThread {
             if (parentActivity != null) rebuildUi(ctx)
@@ -71,20 +83,9 @@ class BalgramPureSettingsActivity : BaseFragment(),
         super.onResume()
         actionBar?.setTitle("balGram Pure")
         searchItem?.setSearchFieldHint(BalgramLocale.tr("Поиск по настройкам…", "Search settings…"))
-        parentActivity?.let { rebuildUi(it) }
-    }
-
-    override fun onStatusChanged() {
-        val ctx = parentActivity ?: return
-        AndroidUtilities.runOnUIThread {
-            if (parentActivity != null) rebuildUi(ctx)
-        }
-    }
-
-    override fun onCacheUpdated(count: Int, lastUpdatedMillis: Long) {
-        val ctx = parentActivity ?: return
-        AndroidUtilities.runOnUIThread {
-            if (parentActivity != null) rebuildUi(ctx)
+        parentActivity?.let {
+            BalgramNoticeBannerHelper.refreshActivePollIfNeeded(it)
+            rebuildUi(it)
         }
     }
 
@@ -120,26 +121,13 @@ class BalgramPureSettingsActivity : BaseFragment(),
         item.setSearchFieldHint(BalgramLocale.tr("Поиск по настройкам…", "Search settings…"))
         searchItem = item
 
-        val (scroll, content) = BalgramSettingsUi.createScrollRoot(context, actionBar, bottomExtraDp = 30)
+        val (scroll, content) = BalgramSettingsUi.createScrollRoot(context, actionBar, bottomExtraDp = 28)
         rootScroll = scroll
         contentLayout = content
         fragmentView = scroll
 
         rebuildUi(context)
         return scroll
-    }
-
-    private fun proxyDotColor(): Int {
-        if (!BalgramConfig.isTgWsEnabled()) return BalgramSettingsUi.neutralDotColor()
-        if (TgWsProxyManager.getPauseReason() != TgWsProxyManager.PauseReason.NONE) {
-            return BalgramSettingsUi.warningColor()
-        }
-        return when (TgWsProxyEngine.getSnapshot().state) {
-            TgWsProxyEngine.State.RUNNING -> BalgramSettingsUi.successColor()
-            TgWsProxyEngine.State.STARTING -> BalgramSettingsUi.warningColor()
-            TgWsProxyEngine.State.ERROR -> BalgramSettingsUi.dangerColor()
-            TgWsProxyEngine.State.STOPPED -> BalgramSettingsUi.neutralDotColor()
-        }
     }
 
     private fun rebuildUi(context: Context) {
@@ -154,85 +142,115 @@ class BalgramPureSettingsActivity : BaseFragment(),
         val textPrimary = BalgramSettingsUi.textPrimary()
         val textSecondary = BalgramSettingsUi.textSecondary()
 
-        // Search mode: live filtered index across all balGram Pure sections
+        // Search mode
         if (searchQuery.isNotBlank()) {
-            val privacyDisabled = BalgramConfig.isPrivacySubsystemDisabled()
             val results = BalgramSettingsSearchIndex.search(searchQuery)
-                .filterNot { privacyDisabled && it.targetQuery.contains("призрак", true) }
             container.addView(
                 BalgramSettingsUi.createSectionHeader(
                     context,
                     if (results.isEmpty()) {
                         BalgramLocale.tr("Ничего не найдено", "Nothing found")
                     } else {
-                        BalgramLocale.tr("Результаты (${results.size})", "Results (${results.size})")
+                        BalgramLocale.trFmt("Результаты (%d)", "Results (%d)", results.size)
                     },
-                    topDp = 8f
+                    topDp = 6f
                 )
             )
-            if (results.isEmpty()) {
-                container.addView(
-                    BalgramSettingsUi.createHintText(
-                        context,
-                        BalgramLocale.tr(
-                            "По запросу «${searchQuery.trim()}» настроек не найдено. Попробуйте: «тема», «иконки», «прокси», «шрифты».",
-                            "No settings found for “${searchQuery.trim()}”. Try: “theme”, “icons”, “proxy”, “fonts”."
-                        ),
-                        topDp = 8f,
-                        bottomDp = 12f
-                    )
-                )
-            } else {
+            if (results.isNotEmpty()) {
                 val searchCard = BalgramSettingsUi.createCard(context)
                 results.forEachIndexed { idx, entry ->
-                    searchCard.addView(
-                        BalgramSettingsUi.createNavRow(
-                            context = context,
-                            title = entry.title,
-                            subtitle = "${entry.section} · ${entry.subtitle}",
-                            iconRes = entry.iconRes,
-                            iconTint = accent,
-                            showDivider = idx < results.lastIndex
-                        ) {
-                            val customAction = entry.action
-                            if (customAction != null) {
-                                customAction(this)
-                            } else {
-                                BalgramSettingsSearchIndex.setPendingHighlight(entry.targetQuery)
-                                presentFragment(entry.fragmentFactory())
-                            }
+                    val row = BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = entry.title,
+                        subtitle = entry.section,
+                        iconRes = entry.iconRes,
+                        iconTint = accent,
+                        showDivider = idx < results.lastIndex
+                    ) {
+                        val customAction = entry.action
+                        if (customAction != null) {
+                            customAction(this)
+                        } else {
+                            BalgramSettingsSearchIndex.setPendingHighlight(entry.targetQuery)
+                            presentFragment(entry.fragmentFactory())
                         }
-                    )
+                    }
+                    row.setOnLongClickListener {
+                        BalgramSettingsSearchIndex.copySettingLink(context, entry.id)
+                        true
+                    }
+                    searchCard.addView(row)
                 }
                 BalgramSettingsUi.addCardWithEdges(container, searchCard)
             }
             return
         }
 
-        // Optional update banner when GitHub release is newer
+        // Minimalist borderless centered header
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(
+                AndroidUtilities.dp(16f),
+                AndroidUtilities.dp(14f),
+                AndroidUtilities.dp(16f),
+                AndroidUtilities.dp(14f)
+            )
+        }
+        val activeIcon = BalgramIconManager.getActiveIcon(context)
+        val iconHolder = FrameLayout(context).apply {
+            clipToOutline = true
+            background = PureDrawableFactory.createRoundedRect(BalgramSettingsUi.cardBackgroundColor(), 20f)
+            elevation = AndroidUtilities.dpf2(2f)
+            addView(
+                ImageView(context).apply {
+                    setImageResource(activeIcon.previewRes)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                },
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat())
+            )
+        }
+        header.addView(iconHolder, LinearLayout.LayoutParams(AndroidUtilities.dp(72f), AndroidUtilities.dp(72f)))
+        header.addView(
+            TextView(context).apply {
+                text = BalgramBuildInfo.APP_NAME
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
+                typeface = AndroidUtilities.bold()
+                setTextColor(textPrimary)
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = AndroidUtilities.dp(10f)
+            }
+        )
+        header.addView(
+            TextView(context).apply {
+                val buildCode = BalgramAnalyticsManager.getAppVersionInfo(context).second
+                text = "v${BalgramBuildInfo.VERSION_NAME} ($buildCode)"
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+                setTextColor(textSecondary)
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = AndroidUtilities.dp(2f)
+            }
+        )
+        container.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+
+        // Compact update banner (only when newer release exists)
         val pendingUpdate = BalgramUpdateChecker.getAvailableUpdate(includeDismissed = false)
         if (pendingUpdate != null) {
-            val updCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(
-                    AndroidUtilities.dp(14f),
-                    AndroidUtilities.dp(12f),
-                    AndroidUtilities.dp(14f),
-                    AndroidUtilities.dp(12f)
-                )
-            }
+            val updCard = BalgramSettingsUi.createSurfaceCard(context, 12f, 10f)
             val topLine = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val dot = BalgramSettingsUi.createStatusDot(context, accent, 8f)
+            val dot = BalgramSettingsUi.createStatusDot(context, accent, 7f)
             (dot.layoutParams as LinearLayout.LayoutParams).rightMargin = AndroidUtilities.dp(8f)
             topLine.addView(dot)
             topLine.addView(TextView(context).apply {
-                text = BalgramLocale.tr(
-                    "Доступно обновление ${pendingUpdate.tag}",
-                    "Update ${pendingUpdate.tag} available"
-                )
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f)
+                text = BalgramLocale.trFmt("Обновление %s", "Update %s", pendingUpdate.tag)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
                 typeface = AndroidUtilities.bold()
                 setTextColor(textPrimary)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -260,282 +278,141 @@ class BalgramPureSettingsActivity : BaseFragment(),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             )
             updCard.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = AndroidUtilities.dp(10f)
+                topMargin = AndroidUtilities.dp(8f)
             })
-            BalgramSettingsUi.addCardWithEdges(container, updCard, topDp = 6f, bottomDp = 2f)
+            BalgramSettingsUi.addCardWithEdges(container, updCard, topDp = 0f, bottomDp = 8f)
         }
-
-        // Compact Hero Card
-        val heroCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(14f)
-            )
-        }
-
-        val heroTop = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = BalgramSettingsUi.createRowRipple()
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { presentFragment(AboutBalgramActivity()) }
-        }
-
-        val logoBox = FrameLayout(context).apply {
-            val radius = if (BalgramSettingsUi.isOldClassic()) 8f else 14f
-            background = PureDrawableFactory.createRoundedRect(accent, radius)
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.balgram_logo_mark)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setColorFilter(onAccent)
-            }, FrameLayout.LayoutParams(AndroidUtilities.dp(26f), AndroidUtilities.dp(26f), Gravity.CENTER))
-        }
-        heroTop.addView(logoBox, LinearLayout.LayoutParams(AndroidUtilities.dp(48f), AndroidUtilities.dp(48f)).apply {
-            rightMargin = AndroidUtilities.dp(14f)
-        })
-
-        val heroTextCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        heroTextCol.addView(TextView(context).apply {
-            text = "balGram Pure"
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18.5f)
-            typeface = AndroidUtilities.bold()
-            setTextColor(textPrimary)
-        }, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
-        heroTextCol.addView(TextView(context).apply {
-            text = "${BalgramConfig.getDesignStyle().title} · ${BalgramConfig.getPureThemeMode().title}"
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
-            setTextColor(textSecondary)
-            maxLines = 1
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = AndroidUtilities.dp(2f)
-        })
-        heroTop.addView(heroTextCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        heroCard.addView(heroTop, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
-
-        // Quick toggle chips
-        val chipsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val proxyOn = BalgramConfig.isTgWsEnabled()
-        val proxyColor = proxyDotColor()
-        chipsRow.addView(
-            BalgramSettingsUi.createQuickChip(
-                context = context,
-                label = BalgramLocale.tr("Прокси", "Proxy"),
-                active = proxyOn,
-                dotColor = proxyColor,
-                activeAccent = proxyColor
-            ) {
-                val next = TgWsProxyManager.toggle()
-                Toast.makeText(
-                    context,
-                    if (next) {
-                        BalgramLocale.tr("Обход блокировок включён", "Proxy bypass enabled")
-                    } else {
-                        BalgramLocale.tr("Обход блокировок выключен", "Proxy bypass disabled")
-                    },
-                    Toast.LENGTH_SHORT
-                ).show()
-                rebuildUi(context)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = AndroidUtilities.dp(6f)
-            }
-        )
 
         val privacyDisabled = BalgramConfig.isPrivacySubsystemDisabled()
-        if (!privacyDisabled) {
-            val ghostOn = BalgramConfig.isAyuGhostEnabled()
-            chipsRow.addView(
-                BalgramSettingsUi.createQuickChip(
-                    context = context,
-                    label = BalgramLocale.tr("Призрак", "Ghost"),
-                    active = ghostOn,
-                    dotColor = if (ghostOn) BalgramSettingsUi.successColor() else BalgramSettingsUi.neutralDotColor(),
-                    activeAccent = if (ghostOn) BalgramSettingsUi.successColor() else accent
-                ) {
-                    val next = !BalgramConfig.isAyuGhostEnabled()
-                    BalgramConfig.setAyuGhostEnabled(next)
-                    Toast.makeText(
-                        context,
-                        if (next) {
-                            BalgramLocale.tr("Режим призрака включён", "Ghost mode enabled")
-                        } else {
-                            BalgramLocale.tr("Режим призрака выключен", "Ghost mode disabled")
-                        },
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    rebuildUi(context)
-                },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    leftMargin = AndroidUtilities.dp(3f)
-                    rightMargin = AndroidUtilities.dp(3f)
-                }
-            )
-        }
-
-        val gidActive = BalgramConfig.isGidEnabled() && GidScamBaseManager.getCachedCount() > 0
-        chipsRow.addView(
-            BalgramSettingsUi.createQuickChip(
-                context = context,
-                label = "GiD",
-                active = gidActive,
-                dotColor = if (gidActive) BalgramSettingsUi.successColor() else BalgramSettingsUi.neutralDotColor(),
-                activeAccent = if (gidActive) BalgramSettingsUi.successColor() else accent
-            ) {
-                presentFragment(GidSettingsActivity())
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = AndroidUtilities.dp(6f)
-            }
-        )
-
-        heroCard.addView(chipsRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = AndroidUtilities.dp(14f) })
-
-        BalgramSettingsUi.addCardWithEdges(container, heroCard, topDp = 6f, bottomDp = 2f)
-
-        // Primary compact menu (8 items max, clean right side, version ONLY on "О balGram Pure")
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Настройки", "Settings")))
         val mainCard = BalgramSettingsUi.createCard(context)
 
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Оформление", "Appearance"),
-                subtitle = BalgramLocale.tr("Темы, иконки, шрифты", "Themes, icons, fonts"),
+                title = BalgramLocale.tr("Внешний вид", "Appearance"),
+                subtitle = BalgramLocale.tr(
+                    "Стиль, темы, шрифты, иконки и эффекты",
+                    "Style, themes, fonts, icons & effects"
+                ),
                 iconRes = R.drawable.msg_palette,
                 iconTint = accent,
                 showDivider = true
             ) { presentFragment(AppearanceSettingsActivity()) }
         )
-
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Элементы интерфейса", "Interface elements"),
-                subtitle = BalgramLocale.tr("Док, шторка, список чатов, Pill Stack", "Dock, drawer, chat list, Pill Stack"),
+                title = BalgramLocale.tr("Интерфейс", "Interface"),
+                subtitle = BalgramLocale.tr(
+                    "Навигация, Pill Stack, список и скрытие лишнего",
+                    "Navigation, Pill Stack, list style & clutter"
+                ),
                 iconRes = R.drawable.msg_customize,
-                iconTint = 0xFF14B8A6.toInt(),
+                iconTint = accent,
                 showDivider = true
-            ) { presentFragment(InterfaceElementsSettingsActivity()) }
+            ) { presentFragment(InterfaceHubSettingsActivity()) }
         )
-
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Чаты и сообщения", "Chats & messages"),
-                subtitle = BalgramLocale.tr("Фон ввода, меню, жесты, стикеры", "Input background, menu, gestures, stickers"),
+                title = BalgramLocale.tr("Чаты и медиа", "Chats & media"),
+                subtitle = BalgramLocale.tr(
+                    "Сообщения, перевод, речь, камера и плеер",
+                    "Messages, translation, speech, camera & player"
+                ),
                 iconRes = R.drawable.msg_message,
-                iconTint = 0xFF0EA5E9.toInt(),
+                iconTint = accent,
                 showDivider = true
-            ) { presentFragment(ChatsSettingsActivity()) }
+            ) { presentFragment(ChatsMediaSettingsActivity()) }
         )
-
         if (!privacyDisabled) {
             mainCard.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("Приватность и история", "Privacy & history"),
-                    subtitle = BalgramLocale.tr("Призрак, удалённые сообщения, правки", "Ghost mode, deleted messages, edits"),
+                    title = BalgramLocale.tr("Призрак и история", "Ghost & history"),
+                    subtitle = BalgramLocale.tr(
+                        "Режим призрака, удалённые и история правок",
+                        "Ghost mode, deleted & edit history"
+                    ),
                     iconRes = R.drawable.msg_stories_stealth2,
-                    iconTint = 0xFF6366F1.toInt(),
+                    iconTint = accent,
                     showDivider = true
                 ) { presentFragment(AyuGramSettingsActivity()) }
             )
         }
-
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Локальный Premium и Business", "Local Premium & Business"),
-                subtitle = BalgramLocale.tr("Оформление, иконки, автоответы, визитка", "Appearance, icons, auto-replies, card"),
-                iconRes = R.drawable.settings_premium,
-                iconTint = 0xFFA855F7.toInt(),
+                title = "AI Chat",
+                subtitle = BalgramLocale.tr(
+                    "Сервисы, роли, редактор и сводки",
+                    "Services, roles, editor & summaries"
+                ),
+                iconRes = R.drawable.input_ai_star,
+                iconTint = accent,
                 showDivider = true
-            ) { presentFragment(LocalPremiumSettingsActivity()) }
+            ) { presentFragment(AiSettingsActivity()) }
         )
-
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Обход блокировок", "Connection bypass"),
-                subtitle = BalgramLocale.tr("Встроенный прокси и маршруты", "Built-in proxy and routing"),
+                subtitle = BalgramLocale.tr(
+                    "Встроенный прокси и WebSocket-ретранслятор",
+                    "Built-in proxy & WebSocket relay"
+                ),
                 iconRes = R.drawable.settings_data,
-                iconTint = 0xFF10B981.toInt(),
+                iconTint = accent,
                 showDivider = true
             ) { presentFragment(TgWsProxySettingsActivity()) }
         )
-
         mainCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Дополнительно", "More features"),
-                subtitle = BalgramLocale.tr("ИИ, речь, медиа, плеер, кошелёк, диагностика", "AI, speech, media, player, wallet, diagnostics"),
+                title = BalgramLocale.tr("Полезные функции", "Useful features"),
+                subtitle = BalgramLocale.tr(
+                    "Реклама, профиль, загрузки и инструменты",
+                    "Ads, profile, downloads & tools"
+                ),
                 iconRes = R.drawable.msg_settings,
-                iconTint = 0xFF64748B.toInt(),
-                showDivider = true
+                iconTint = accent,
+                showDivider = false
             ) { presentFragment(MoreFeaturesSettingsActivity()) }
         )
+        BalgramSettingsUi.addCardWithEdges(container, mainCard)
 
-        mainCard.addView(
+        val aboutCard = BalgramSettingsUi.createCard(context)
+        aboutCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("О balGram Pure", "About balGram Pure"),
-                subtitle = BalgramLocale.tr("Обновления, поддержка, резервные копии", "Updates, support, backups"),
                 value = "v${BalgramSupportConfig.BALGRAM_VERSION_NAME}",
                 valueColor = accent,
+                valueAsBadge = true,
                 iconRes = R.drawable.balgram_logo_mark,
                 iconTint = accent,
                 showDivider = false
             ) { presentFragment(AboutBalgramActivity()) }
         )
+        BalgramSettingsUi.addCardWithEdges(container, aboutCard, topDp = 10f)
 
-        BalgramSettingsUi.addCardWithEdges(container, mainCard)
-
-        if (com.balgram.pure.relay.CloudBackupManager.isEligible()) {
-            container.addView(
-                BalgramSettingsUi.createSectionHeader(
-                    context,
-                    BalgramLocale.tr("Облачный бэкап настроек", "Cloud settings backup")
+        // Compact bottom notification pill (update -> private beta -> new poll)
+        val notice = BalgramNoticeBannerHelper.resolveCurrentNotice()
+        if (notice != null) {
+            BalgramNoticeBannerHelper.buildPillView(this, notice) {
+                parentActivity?.let { rebuildUi(it) }
+            }?.let { pill ->
+                val m = BalgramSettingsUi.sideMarginPx()
+                container.addView(
+                    pill,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        setMargins(m, AndroidUtilities.dp(12f), m, AndroidUtilities.dp(4f))
+                    }
                 )
-            )
-            val cloudCard = BalgramSettingsUi.createCard(context)
-            cloudCard.addView(
-                BalgramSettingsUi.createNavRow(
-                    context = context,
-                    title = BalgramLocale.tr("Сохранить / восстановить в облаке", "Save / restore in cloud"),
-                    subtitle = BalgramLocale.trFmt(
-                        "Последняя копия: %s",
-                        "Last backup: %s",
-                        com.balgram.pure.relay.CloudBackupManager.formatLastBackup()
-                    ),
-                    iconRes = R.drawable.settings_data,
-                    iconTint = accent,
-                    showDivider = false
-                ) { presentFragment(AboutBalgramActivity()) }
-            )
-            BalgramSettingsUi.addCardWithEdges(container, cloudCard)
+            }
         }
-
-        container.addView(
-            BalgramSettingsUi.createHintText(
-                context,
-                BalgramLocale.tr(
-                    "Все модули работают локально. Classic повторяет стоковый Telegram.",
-                    "All modules run locally. Classic matches stock Telegram."
-                ),
-                topDp = 12f,
-                bottomDp = 8f
-            )
-        )
     }
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- balGram Pure split-wing paper plane (fits inside 154dp safe circle on 288dp canvas) -->
+    <path
+        android:fillColor="@color/balgram_splash_logo_upper"
+        android:pathData="M 193.36,89.09 Q 196.37,88.02 194.00,90.17 L 128.60,149.05 Q 125.03,152.26 121.01,149.64 L 92.29,130.94 Q 86.00,126.85 93.08,124.36 Z" />
+    <path
+        android:fillColor="@color/balgram_splash_logo_lower"
+        android:pathData="M 199.62,96.41 Q 202.00,94.27 200.62,97.16 L 155.06,193.20 Q 151.85,199.98 148.43,193.30 L 132.84,162.78 Q 130.65,158.50 134.22,155.29 Z" />
+</vector>

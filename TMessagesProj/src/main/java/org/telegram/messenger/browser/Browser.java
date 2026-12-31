@@ -370,6 +370,11 @@ public class Browser {
         if (com.balgram.pure.noref.NoReferralManager.interceptBrowserOpen(context, uri)) {
             return;
         }
+        if (com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.extractSettingKey(uri.toString()) != null && org.telegram.ui.LaunchActivity.instance != null) {
+            if (com.balgram.pure.deeplink.BalgramDeeplinkRouter.handle(org.telegram.ui.LaunchActivity.instance, uri)) {
+                return;
+            }
+        }
         FeedReports.pendingLink.opened(uri.toString()); // a chat's open_link, sent at the open
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);

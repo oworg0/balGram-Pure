@@ -633,7 +633,8 @@ object GidScamBaseManager {
             this.color = Theme.multAlpha(color, 0.14f)
         }
         private val rect = RectF()
-        private val widthPx = (textPaint.measureText(label) + AndroidUtilities.dp(10f)).toInt()
+        private val textWidth = textPaint.measureText(label)
+        private val widthPx = (textWidth + AndroidUtilities.dp(10f)).toInt()
         private val heightPx = AndroidUtilities.dp(16f)
 
         override fun getIntrinsicWidth(): Int = widthPx
@@ -650,7 +651,6 @@ object GidScamBaseManager {
             val radius = heightPx / 2f
             canvas.drawRoundRect(rect, radius, radius, bgPaint)
             canvas.drawRoundRect(rect, radius, radius, borderPaint)
-            val textWidth = textPaint.measureText(label)
             val tx = rect.centerX() - textWidth / 2f
             val fm = textPaint.fontMetrics
             val ty = rect.centerY() - (fm.ascent + fm.descent) / 2f

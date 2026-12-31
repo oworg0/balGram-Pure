@@ -1225,21 +1225,18 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 if (insets != null) {
                     AndroidUtilities.rectTmp.set(translationX, 0, translationX + getWidth(), getHeight());
                     if (newBackTransitions()) {
-                        final float scale;
-                        if (predictiveBackInProgress) {
-                            scale = lerp(1.00f, lerp(0.90f, 0.85f, 1.0f - containerView.getAlpha()), clamp01(translationX / dpf2(56)));
-                        } else {
-                            scale = 1.00f - Math.min(0.25f, 0.05f * translationX / dpf2(56));
-                        }
+                        final float absTx = Math.abs(translationX);
+                        final float scale = lerp(1.00f, 0.90f, clamp01(absTx / dpf2(56)));
                         float dx = translationX > dp(56) && !animationInProgress && predictiveBackInProgress ? translationX : Utilities.clamp(translationX, dp(56), 0);
                         if (!predictiveBackInProgress || predictiveBackLeft) {
                             canvas.translate(-dx, 0);
                             clipRight += dx;
                             backOffset += dx;
                         } else {
-                            canvas.translate(-dx, 0);
-                            clipRight += dx;
-                            AndroidUtilities.rectTmp.set(translationX, 0, translationX + getWidth(), getHeight());
+                            final float rightDx = Utilities.clamp(translationX, 0, -dp(56));
+                            canvas.translate(-rightDx, 0);
+                            clipLeft = Math.min(clipLeft, 0);
+                            AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
                         }
                         canvas.scale(scale, scale, predictiveBackLeft ? AndroidUtilities.rectTmp.right - dp(82) : AndroidUtilities.rectTmp.left + dp(82), predictiveBackInProgress ? predictiveBackY : AndroidUtilities.rectTmp.centerY());
                     }
@@ -1465,9 +1462,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerViewBack.setVisibility(View.INVISIBLE);
         startedTracking = false;
         animationInProgress = false;
-        containerView.setTranslationX(0);
-        containerViewBack.setTranslationX(0);
-        containerView.setLayerType(LAYER_TYPE_NONE, null);
+        predictiveBackInProgress = false;
+        predictiveBackHasProgress = false;
+        predictiveInput = false;
+        com.balgram.pure.ui.PredictiveBackHelper.resetActionBarLayoutViews(containerView, containerViewBack);
         setInnerTranslationX(0);
     }
 
@@ -1676,6 +1674,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         predictiveInput = true;
         predictiveBackLeft = touchX < AndroidUtilities.displaySize.x / 2f;
         predictiveBackY = touchY;
+        com.balgram.pure.ui.PredictiveBackHelper.resetActionBarLayoutViews(containerView, containerViewBack);
         prepareForMoving();
         if (parentActivity != null && parentActivity.getCurrentFocus() != null) {
             AndroidUtilities.hideKeyboard(parentActivity.getCurrentFocus());
@@ -1686,10 +1685,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     public void onBackProgress(float t) {
         if (!predictiveInput) return;
-        final float dx = dp(56) * CubicBezierInterpolator.StandardDecelerate.getInterpolation(t);
+        final float dx = com.balgram.pure.ui.PredictiveBackHelper.applyActionBarLayoutProgress(
+                containerView, containerViewBack, t, !predictiveBackLeft
+        );
         predictiveBackHasProgress = t > 0;
-        containerView.setTranslationX(dx);
-        setInnerTranslationX(dx);
+        setInnerTranslationX(predictiveBackLeft ? dx : -dx * 0.6f);
     }
 
     public void onBackCancelled() {
@@ -1724,10 +1724,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
         if (!backAnimation) {
             distToMove = Math.abs(containerView.getMeasuredWidth() - x);
-            int duration = Math.max((int) (200.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 380 : 50);
+            int duration = Math.max((int) (200.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 320 : 50);
             if (!overrideTransition) {
                 animatorSet.playTogether(
-                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (predictiveBackInProgress ? dp(56) : 0))).setDuration(duration),
+                    ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, (containerView.getMeasuredWidth() + (newBackTransitions() && predictiveBackLeft ? dp(56) : 0))).setDuration(duration),
                     ObjectAnimator.ofFloat(this, "innerTranslationX", (float) containerView.getMeasuredWidth()).setDuration(duration)
                 );
                 if (newBackTransitions()) {
@@ -1735,8 +1735,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
             }
         } else {
-            distToMove = x;
-            int duration = Math.max((int) (320.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 320 : 120);
+            distToMove = Math.abs(x);
+            int duration = Math.max((int) (320.0f / containerView.getMeasuredWidth() * distToMove), newBackTransitions() ? 260 : 120);
             if (!overrideTransition) {
                 animatorSet.playTogether(
                     ObjectAnimator.ofFloat(containerView, View.TRANSLATION_X, 0).setDuration(duration),
@@ -1767,7 +1767,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             public void onAnimationCancel(Animator animation) {
                 cancelled = true;
                 predictiveBackInProgress = false;
-                containerView.setAlpha(1.0f);
+                predictiveBackHasProgress = false;
+                com.balgram.pure.ui.PredictiveBackHelper.resetActionBarLayoutViews(containerView, containerViewBack);
                 onSlideAnimationEnd(true);
                 backAnimator = null;
             }
@@ -1775,7 +1776,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             public void onAnimationEnd(Animator animator) {
                 if (cancelled) return;
                 predictiveBackInProgress = false;
-                containerView.setAlpha(1.0f);
+                predictiveBackHasProgress = false;
+                com.balgram.pure.ui.PredictiveBackHelper.resetActionBarLayoutViews(containerView, containerViewBack);
                 onSlideAnimationEnd(backAnimation);
                 backAnimator = null;
             }

@@ -174,11 +174,7 @@ public class UserObject {
         if (user == null) {
             return null;
         }
-        Long serverId = getEmojiStatusDocumentId(user.emoji_status);
-        if (serverId == null && com.balgram.pure.premium.BalgramLocalPremium.hasLocalEmojiStatusForUser(user)) {
-            return com.balgram.pure.premium.BalgramLocalPremium.getLocalEmojiStatusDocId();
-        }
-        return serverId;
+        return getEmojiStatusDocumentId(user.emoji_status);
     }
 
     public static Long getEmojiStatusDocumentId(TLRPC.EmojiStatus emojiStatus) {
@@ -218,34 +214,22 @@ public class UserObject {
 
     public static int getColorId(TLRPC.User user) {
         if (user == null) return 0;
-        if (com.balgram.pure.premium.BalgramLocalPremium.hasLocalNameColorForUser(user)) {
-            return com.balgram.pure.premium.BalgramLocalPremium.getLocalNameColorId();
-        }
         if (user.color instanceof TLRPC.TL_peerColor && (user.color.flags & 1) != 0) return user.color.color;
         return (int) (user.id % 7);
     }
 
     public static long getEmojiId(TLRPC.User user) {
-        if (com.balgram.pure.premium.BalgramLocalPremium.hasLocalNameEmojiForUser(user)) {
-            return com.balgram.pure.premium.BalgramLocalPremium.getLocalNameEmojiId();
-        }
         if (user != null && user.color instanceof TLRPC.TL_peerColor && (user.color.flags & 2) != 0) return user.color.background_emoji_id;
         return 0;
     }
 
     public static int getProfileColorId(TLRPC.User user) {
         if (user == null) return 0;
-        if (com.balgram.pure.premium.BalgramLocalPremium.hasLocalProfileColorForUser(user)) {
-            return com.balgram.pure.premium.BalgramLocalPremium.getLocalProfileColorId();
-        }
         if (user.profile_color instanceof TLRPC.TL_peerColor && (user.profile_color.flags & 1) != 0) return user.profile_color.color;
         return -1;
     }
 
     public static long getProfileEmojiId(TLRPC.User user) {
-        if (com.balgram.pure.premium.BalgramLocalPremium.hasLocalProfileEmojiForUser(user)) {
-            return com.balgram.pure.premium.BalgramLocalPremium.getLocalProfileEmojiId();
-        }
         if (user != null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
             return ((TLRPC.TL_emojiStatusCollectible) user.emoji_status).pattern_document_id;
         }
@@ -254,9 +238,6 @@ public class UserObject {
     }
 
     public static long getOnlyProfileEmojiId(TLRPC.User user) {
-        if (com.balgram.pure.premium.BalgramLocalPremium.hasLocalProfileEmojiForUser(user)) {
-            return com.balgram.pure.premium.BalgramLocalPremium.getLocalProfileEmojiId();
-        }
         if (user != null && user.profile_color instanceof TLRPC.TL_peerColor && (user.profile_color.flags & 2) != 0) return user.profile_color.background_emoji_id;
         return 0;
     }

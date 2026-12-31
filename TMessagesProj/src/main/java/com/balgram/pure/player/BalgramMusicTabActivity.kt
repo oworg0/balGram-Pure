@@ -202,14 +202,7 @@ class BalgramMusicTabActivity : BaseFragment(),
         val isPaused = mc.isMessagePaused
 
         // 1. Current Player Card
-        val playerCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(14f)
-            )
-        }
+        val playerCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 15f)
 
         if (playing != null && playing.isMusic) {
             val topRow = LinearLayout(context).apply {
@@ -504,6 +497,7 @@ class BalgramMusicTabActivity : BaseFragment(),
                         rebuildUi(context)
                     }
                 }
+                BalgramSettingsUi.markSegmentRow(row)
                 val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(TextView(context).apply {
                     text = item.musicTitle?.takeIf { it.isNotBlank() }

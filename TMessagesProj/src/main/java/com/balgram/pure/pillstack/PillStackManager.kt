@@ -461,7 +461,7 @@ object PillStackManager {
                     running -> BalgramLocale.tr("Вкл", "On")
                     else -> "…"
                 }
-                dynamicColor = if (on) (if (widget.colorArgb != 0) widget.colorArgb else 0xFF10B981.toInt()) else 0xFF71717A.toInt()
+                dynamicColor = if (on) (if (widget.colorArgb != 0) widget.colorArgb else com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor()) else 0xFF71717A.toInt()
                 values["proxy"] = label
                 values["latency"] = if (ping > 0L) ping.toString() else "—"
                 values["status_code"] = if (on && running) "200" else "0"

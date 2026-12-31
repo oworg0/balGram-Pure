@@ -186,6 +186,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
     public LivePlayerView liveView;
     Uri lastUri;
     PeerStoriesView.VideoPlayerSharedScope currentPlayerScope;
+    private com.balgram.pure.ui.PredictiveBackHelper.Registration predictiveBackRegistration;
     private boolean isClosed = true;
     private boolean isRecording;
     AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
@@ -1786,21 +1787,27 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             AndroidUtilities.setPreferredMaxRefreshRate(windowManager, windowView, windowLayoutParams);
             windowManager.addView(windowView, windowLayoutParams);
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                final OnBackInvokedDispatcher dispatcher = windowView.findOnBackInvokedDispatcher();
-                if (dispatcher != null) {
-                    dispatcher.registerOnBackInvokedCallback(
-                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                        () -> {
-                            if (LaunchActivity.instance != null) {
-                                LaunchActivity.instance.onBackPressed();
-                            } else {
-                                onAttachedBackPressed();
-                            }
-                        }
-                    );
-                }
+            if (predictiveBackRegistration != null) {
+                predictiveBackRegistration.unregister();
+                predictiveBackRegistration = null;
             }
+            predictiveBackRegistration = com.balgram.pure.ui.PredictiveBackHelper.registerScaleDismiss(
+                windowView,
+                containerView,
+                null,
+                null,
+                0.15f,
+                32f,
+                14f,
+                () -> isShowing && !animationInProgress && realKeyboardHeight == 0 && swipeToViewsAnimator == null,
+                () -> {
+                    if (LaunchActivity.instance != null) {
+                        LaunchActivity.instance.onBackPressed();
+                    } else {
+                        onAttachedBackPressed();
+                    }
+                }
+            );
         }
         windowView.requestLayout();
         runOpenAnimationAfterLayout = true;
@@ -2507,6 +2514,11 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             currentPlayerScope.invalidate();
         }
         release();
+        if (predictiveBackRegistration != null) {
+            predictiveBackRegistration.unregister();
+            predictiveBackRegistration = null;
+        }
+        com.balgram.pure.ui.PredictiveBackHelper.resetTransforms(containerView);
         if (ATTACH_TO_FRAGMENT) {
             AndroidUtilities.removeFromParent(windowView);
         } else {
@@ -2601,6 +2613,11 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                                 if (windowView == null) {
                                     return;
                                 }
+                                if (predictiveBackRegistration != null) {
+                                    predictiveBackRegistration.unregister();
+                                    predictiveBackRegistration = null;
+                                }
+                                com.balgram.pure.ui.PredictiveBackHelper.resetTransforms(containerView);
                                 if (ATTACH_TO_FRAGMENT) {
                                     AndroidUtilities.removeFromParent(windowView);
                                 } else {

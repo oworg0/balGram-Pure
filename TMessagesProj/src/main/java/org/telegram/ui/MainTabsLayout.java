@@ -243,12 +243,36 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         checkVisualWidth();
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() && !isInLongPress) {
+            final View selected = findSelectedTab();
+            if (selected != null && selected.getWidth() > 0) {
+                final float cx = selected.getX() + selected.getWidth() / 2f;
+                final float w = selected.getWidth();
+                if (!minimalPillCenterSpring.isRunning() && !minimalPillWidthSpring.isRunning()) {
+                    minimalPillIndicatorCenterX = cx;
+                    minimalPillIndicatorWidth = w;
+                    drawMinimalPillSpringIndicator = true;
+                }
+            }
+        }
     }
 
     @Override
     protected void onItemsChanged() {
         super.onItemsChanged();
         checkVisualWidth();
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() && !isInLongPress) {
+            final View selected = findSelectedTab();
+            if (selected != null && selected.getWidth() > 0) {
+                final float cx = selected.getX() + selected.getWidth() / 2f;
+                final float w = selected.getWidth();
+                if (!minimalPillCenterSpring.isRunning() && !minimalPillWidthSpring.isRunning()) {
+                    minimalPillIndicatorCenterX = cx;
+                    minimalPillIndicatorWidth = w;
+                    drawMinimalPillSpringIndicator = true;
+                }
+            }
+        }
     }
 
     private void checkVisualWidth() {
@@ -266,12 +290,73 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
 
 
+    private boolean drawMinimalPillSpringIndicator;
+    private float minimalPillIndicatorCenterX;
+    private float minimalPillIndicatorWidth;
+    private final SpringAnimation minimalPillCenterSpring = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("minimalPillCenterX") {
+        @Override
+        public float getValue(MainTabsLayout object) {
+            return object.minimalPillIndicatorCenterX;
+        }
+
+        @Override
+        public void setValue(MainTabsLayout object, float value) {
+            object.minimalPillIndicatorCenterX = value;
+            object.invalidate();
+        }
+    });
+    private final SpringAnimation minimalPillWidthSpring = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("minimalPillWidth") {
+        @Override
+        public float getValue(MainTabsLayout object) {
+            return object.minimalPillIndicatorWidth;
+        }
+
+        @Override
+        public void setValue(MainTabsLayout object, float value) {
+            object.minimalPillIndicatorWidth = value;
+            object.invalidate();
+        }
+    });
+    {
+        minimalPillCenterSpring.setSpring(new SpringForce(0f)
+                .setStiffness(360f)
+                .setDampingRatio(0.78f));
+        minimalPillWidthSpring.setSpring(new SpringForce(0f)
+                .setStiffness(360f)
+                .setDampingRatio(0.82f));
+    }
+
     public void setTabSelected(View tab, boolean animated) {
+        final boolean minimalPill = com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill();
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
             if (child instanceof GlassTabView) {
                 ((GlassTabView) child).setSelected(child == tab, animated);
+                if (minimalPill) {
+                    ((GlassTabView) child).setSkipDrawSelector(true);
+                } else if (!drawCustomSelector) {
+                    ((GlassTabView) child).setSkipDrawSelector(false);
+                }
             }
+        }
+        if (minimalPill && tab != null && tab.getWidth() > 0 && !isInLongPress) {
+            final float targetCx = tab.getX() + tab.getWidth() / 2f;
+            final float targetW = tab.getWidth();
+            selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.11f));
+            if (!drawMinimalPillSpringIndicator || !animated || minimalPillIndicatorWidth <= 0f) {
+                minimalPillCenterSpring.cancel();
+                minimalPillWidthSpring.cancel();
+                minimalPillIndicatorCenterX = targetCx;
+                minimalPillIndicatorWidth = targetW;
+                drawMinimalPillSpringIndicator = true;
+                invalidate();
+            } else {
+                drawMinimalPillSpringIndicator = true;
+                minimalPillCenterSpring.animateToFinalPosition(targetCx);
+                minimalPillWidthSpring.animateToFinalPosition(targetW);
+            }
+        } else if (!minimalPill) {
+            drawMinimalPillSpringIndicator = false;
         }
     }
 
@@ -328,6 +413,14 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             canvas.drawRoundRect(
                     x - sWidth / 2f, (getHeight() - sHeight) / 2f,
                     x + sWidth / 2f, (getHeight() + sHeight) / 2f,
+                    sHeight / 2f, sHeight / 2f, selectorPaint);
+        } else if (drawMinimalPillSpringIndicator && com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() && minimalPillIndicatorWidth > 0f) {
+            final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
+            final float halfW = minimalPillIndicatorWidth / 2f;
+            selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.11f));
+            canvas.drawRoundRect(
+                    minimalPillIndicatorCenterX - halfW, (getHeight() - sHeight) / 2f,
+                    minimalPillIndicatorCenterX + halfW, (getHeight() + sHeight) / 2f,
                     sHeight / 2f, sHeight / 2f, selectorPaint);
         }
 

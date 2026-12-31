@@ -312,16 +312,14 @@ public class ActionBarMenuItem extends FrameLayout {
         final boolean popupShown = popupWindow != null && popupWindow.isShowing();
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             subMenuOpenedByGesture = false;
-            if ((longClickEnabled || overlayMenu) && hasSubMenu() && !popupShown && !overlayShown) {
+            if (hasSubMenu() && !popupShown && !overlayShown) {
                 cancelShowMenuByLongPress();
                 showMenuRunnable = () -> {
                     showMenuRunnable = null;
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
-                    if (overlayMenu) {
-                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    }
+                    com.balgram.pure.ui.MenuDragSelectHelper.performItemHaptic(this);
                     toggleSubMenu();
                     subMenuOpenedByGesture = true;
                 };
@@ -411,6 +409,12 @@ public class ActionBarMenuItem extends FrameLayout {
         getLocationOnScreen(location);
         final float screenX = event.getX() + location[0];
         final float screenY = event.getY() + location[1];
+        if (popupWindow != null && popupWindow.isShowing()) {
+            selectedMenuView = com.balgram.pure.ui.MenuDragSelectHelper.updateHighlightAtRaw(
+                popupWindow, selectedMenuView, screenX, screenY
+            );
+            return;
+        }
         selectedMenuView = null;
         for (int a = 0; a < popupLayout.getItemsCount(); a++) {
             View child = popupLayout.getItemAt(a);
@@ -988,7 +992,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 ((ViewGroup) topView.getParent()).removeView(topView);
             }
             if (topView instanceof ActionBarMenuSubItem || topView instanceof LinearLayout) {
-                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isPurePopupStyleActive()) {
                     frameLayout.setBackground(com.balgram.pure.ui.theme.PureUiStyleHelper.createClassicPopupBackground(
                         popupLayout.getBackgroundColor(),
                         Theme.getColor(Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider)

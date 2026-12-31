@@ -333,17 +333,17 @@ class MessageMenuSettingsActivity : BaseFragment() {
         val styleValueRef = arrayOfNulls<TextView>(1)
         val styleRow = BalgramSettingsUi.createNavRow(
             context = context,
-            title = BalgramLocale.tr("Стиль меню сообщения", "Message menu style"),
+            title = BalgramLocale.tr("Стиль меню", "Menu style"),
             value = BalgramConfig.getMessageMenuStyle().title,
             valueColor = accent,
             showDivider = true
         ) {
-            val styles = MessageMenuStyle.values()
+            val styles = arrayOf(MessageMenuStyle.CLASSIC, MessageMenuStyle.GLASS)
             val labels = styles.map { it.title }.toTypedArray()
             val currentIdx = styles.indexOf(BalgramConfig.getMessageMenuStyle()).coerceAtLeast(0)
             BalgramSettingsUi.showSingleChoiceDialog(
                 context,
-                BalgramLocale.tr("Стиль меню сообщения", "Message menu style"),
+                BalgramLocale.tr("Стиль меню", "Menu style"),
                 labels,
                 currentIdx
             ) { which ->
@@ -371,8 +371,8 @@ class MessageMenuSettingsActivity : BaseFragment() {
         appearanceCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Группировать меню сообщения", "Group message menu"),
-                subtitle = BalgramLocale.tr("Быстрые действия в нижней панели", "Quick actions in a bottom bar"),
+                title = BalgramLocale.tr("Группировать основные действия", "Group primary actions"),
+                subtitle = BalgramLocale.tr("Ответить, удалить, копировать и переслать в нижней пилюле", "Reply, delete, copy and forward in a bottom pill"),
                 checked = BalgramConfig.isMsgMenuGroupActions(),
                 showDivider = false
             ) {

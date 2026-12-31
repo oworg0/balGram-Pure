@@ -62,7 +62,8 @@ object BalgramWalletCardConfig {
         ExclusiveSkin("skin_golden_constellation", "Золотое созвездие", "Golden Constellation", 0xFF0B0C10.toInt(), 0xFF1A1826.toInt(), 0xFFE5B84B.toInt()),
         ExclusiveSkin("skin_diamond_prism", "Алмазная призма", "Diamond Prism", 0xFF0B253A.toInt(), 0xFF164E75.toInt(), 0xFF7DD3FC.toInt()),
         ExclusiveSkin("skin_cyber_horizon", "Кибер-сетка", "Cyber Horizon", 0xFF140826.toInt(), 0xFF3B0D5C.toInt(), 0xFFFF4D9E.toInt()),
-        ExclusiveSkin("skin_obsidian_crown", "Корона Pure", "Obsidian Crown", 0xFF09090B.toInt(), 0xFF1C1C22.toInt(), 0xFFA78BFA.toInt())
+        ExclusiveSkin("skin_obsidian_crown", "Корона Pure", "Obsidian Crown", 0xFF09090B.toInt(), 0xFF1C1C22.toInt(), 0xFFA78BFA.toInt()),
+        ExclusiveSkin("skin_amethyst_silk", "Аметистовый шёлк", "Amethyst Silk", 0xFF1B0A2E.toInt(), 0xFF5B21B6.toInt(), 0xFFE9D5FF.toInt())
     )
 
     @JvmStatic
@@ -211,7 +212,8 @@ object BalgramWalletCardConfig {
 
     @JvmStatic
     fun isLightSurface(style: WalletCardStyle): Boolean {
-        val skin = findExclusiveSkin(style.skinId)
+        val canUseExclusive = com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()
+        val skin = if (canUseExclusive) findExclusiveSkin(style.skinId) else null
         if (skin != null) return skin.isLight
         val avgLum = (ColorUtils.calculateLuminance(style.startColor) +
             ColorUtils.calculateLuminance(style.endColor)) * 0.5

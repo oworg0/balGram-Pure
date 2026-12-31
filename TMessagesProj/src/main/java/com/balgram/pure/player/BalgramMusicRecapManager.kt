@@ -518,8 +518,8 @@ object BalgramMusicRecapManager {
         val c = Canvas(bmp)
 
         val palette = PureThemeManager.getActivePalette()
-        val accent = palette?.accent ?: 0xFF10B981.toInt()
-        val bgTop = if (palette != null && !palette.isDark) 0xFF0E1318.toInt() else (palette?.background ?: 0xFF0B0F0E.toInt())
+        val accent = palette?.accent ?: PureThemeManager.getEffectiveAccentColor()
+        val bgTop = if (palette != null && !palette.isDark) 0xFF0E1318.toInt() else (palette?.background ?: org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundGray))
         val bgBottom = PureThemePalette.mix(bgTop, accent, 0.24f)
         val surface = PureThemePalette.withAlpha(0xFFFFFFFF.toInt(), 0x14)
         val textWhite = 0xFFFFFFFF.toInt()

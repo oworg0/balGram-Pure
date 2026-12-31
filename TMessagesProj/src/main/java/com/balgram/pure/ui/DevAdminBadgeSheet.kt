@@ -8,6 +8,8 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -15,6 +17,7 @@ import com.balgram.pure.badges.BalgramBadgeManager
 import com.balgram.pure.badges.BalgramBadgeManager.BadgeEntry
 import com.balgram.pure.badges.BalgramBadgeManager.BadgeType
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.relay.BalgramBanManager
 import com.balgram.pure.relay.BalgramRelayConfig
 import com.balgram.pure.relay.DevAdminAuth
 import com.balgram.pure.ui.common.BalgramSettingsUi
@@ -216,7 +219,7 @@ object DevAdminUiHelper {
 
         val nameInput = EditText(context).apply {
             hint = BalgramLocale.tr("Имя в Списке славы", "Hall of Fame name")
-            setText((currentEntry?.hofName.orEmpty()).ifBlank { defaultName })
+            setText((currentEntry?.effectiveDisplayName.orEmpty()).ifBlank { defaultName })
             setSingleLine(true)
             setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
             setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
@@ -276,6 +279,7 @@ object DevAdminUiHelper {
                 val chosenParticle = selectedParticle
                 val chosenHof = hofCheck.isChecked
                 val chosenHofName = nameInput.text?.toString().orEmpty().trim()
+                val chosenDisplayName = chosenHofName.ifBlank { defaultName.trim() }
                 val chosenSince = sinceInput.text?.toString().orEmpty().trim()
 
                 executor.execute {
@@ -287,6 +291,7 @@ object DevAdminUiHelper {
                         }
                         if (cleanHash.isNotEmpty()) {
                             put("hash", cleanHash)
+                            put("user_hash", cleanHash)
                         }
                         if (cleanUsername.isNotEmpty()) {
                             put("username", cleanUsername)
@@ -295,6 +300,9 @@ object DevAdminUiHelper {
                         put("particle", chosenParticle)
                         put("hof", chosenHof)
                         put("hof_name", chosenHofName)
+                        if (chosenDisplayName.isNotEmpty()) {
+                            put("display_name", chosenDisplayName)
+                        }
                         put("since", chosenSince)
                     }
                     val resp = BalgramRelayConfig.post(
@@ -322,10 +330,11 @@ object DevAdminUiHelper {
                                         type = chosenType,
                                         particle = chosenParticle,
                                         hof = chosenHof,
-                                        hofName = chosenHofName,
+                                        hofName = chosenDisplayName,
                                         since = chosenSince,
                                         numericId = 0L,
-                                        hash = respHash
+                                        hash = respHash,
+                                        displayName = chosenDisplayName
                                     )
                                 )
                             }
@@ -449,9 +458,12 @@ object DevAdminUiHelper {
                 if (targetId != 0L) {
                     put("id", targetId)
                     put("user_id", targetId)
+                    put("target_id_or_hash", targetId.toString())
                 }
                 if (targetHash.isNotEmpty()) {
                     put("hash", targetHash)
+                    put("user_hash", targetHash)
+                    if (targetId == 0L) put("target_id_or_hash", targetHash)
                 }
                 if (username.isNotEmpty()) {
                     put("username", username)
@@ -466,7 +478,8 @@ object DevAdminUiHelper {
             )
             AndroidUtilities.runOnUIThread {
                 try { progress.dismiss() } catch (_: Throwable) {}
-                if (resp.ok) {
+                val serverRemoved = resp.json?.optBoolean("removed", true) ?: true
+                if (resp.ok && serverRemoved) {
                     val respHash = resp.json?.optString("hash", targetHash).orEmpty()
                     val applied = BalgramBadgeManager.applyServerBadgesResponse(
                         resp.json,
@@ -480,17 +493,26 @@ object DevAdminUiHelper {
                             entry = null
                         )
                     }
-                    Toast.makeText(
-                        context,
-                        BalgramLocale.tr("Все значки пользователя сняты", "All user badges removed"),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val okMsg = resp.json?.optString("message", "").orEmpty()
+                        .ifBlank { BalgramLocale.tr("Значок снят", "Badge removed") }
+                    Toast.makeText(context, okMsg, Toast.LENGTH_SHORT).show()
                     onDone(true)
                 } else {
+                    if (resp.httpCode == 404 && resp.json?.has("badges") == true) {
+                        BalgramBadgeManager.applyServerBadgesResponse(
+                            resp.json,
+                            targetId = targetId,
+                            fallbackHash = targetHash
+                        )
+                    }
                     if (resp.httpCode == 401) {
                         DevAdminAuth.logoutLocal(context)
                     }
-                    val errText = resp.error.ifBlank { "HTTP ${resp.httpCode}" }
+                    val errText = when {
+                        resp.error.isNotBlank() -> resp.error
+                        !serverRemoved -> BalgramLocale.tr("Запись не найдена в badges.json", "Entry not found in badges.json")
+                        else -> "HTTP ${resp.httpCode}"
+                    }
                     Toast.makeText(
                         context,
                         BalgramLocale.trFmt("Ошибка снятия: %s", "Remove failed: %s", errText),
@@ -500,6 +522,179 @@ object DevAdminUiHelper {
                 }
             }
         }
+    }
+
+    /**
+     * Dialog allowing a developer admin to ban a user by account only or account + device.
+     * Callable from ProfileActivity `⋮` menu (strictly when DevAdminAuth.isDeviceAuthorized()
+     * and target is not a developer) and from DevAdminActivity.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun showBanUserDialog(
+        context: Context,
+        targetUserId: Long = 0L,
+        targetUsername: String = "",
+        displayLabel: String = "",
+        onDone: (() -> Unit)? = null
+    ) {
+        if (!DevAdminAuth.isDeviceAuthorized(context)) {
+            Toast.makeText(
+                context,
+                BalgramLocale.tr("Требуется авторизация устройства", "Device authorization required"),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        if (targetUserId > 0L && BalgramBanManager.isDeveloperUser(targetUserId)) {
+            Toast.makeText(
+                context,
+                BalgramLocale.tr("Нельзя заблокировать аккаунт разработчика", "Cannot ban a developer account"),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val cleanUsername = targetUsername.trim().trimStart('@')
+        val scroll = ScrollView(context)
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(8f), AndroidUtilities.dp(20f), AndroidUtilities.dp(8f))
+        }
+        scroll.addView(wrap)
+
+        val targetInput = if (targetUserId <= 0L && cleanUsername.isEmpty()) {
+            EditText(context).apply {
+                hint = BalgramLocale.tr("Telegram user_id или @username", "Telegram user_id or @username")
+                setSingleLine(true)
+                setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+                setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
+            }.also { wrap.addView(it) }
+        } else {
+            val label = buildString {
+                if (displayLabel.isNotBlank()) append(displayLabel)
+                if (cleanUsername.isNotEmpty()) {
+                    if (isNotEmpty()) append(" · ")
+                    append("@$cleanUsername")
+                }
+                if (targetUserId > 0L) {
+                    if (isNotEmpty()) append(" · ")
+                    append("ID $targetUserId")
+                }
+            }
+            wrap.addView(TextView(context).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f)
+                setTextColor(BalgramSettingsUi.textSecondary())
+            })
+            null
+        }
+
+        val scopeGroup = RadioGroup(context).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        val rbAccount = RadioButton(context).apply {
+            id = android.view.View.generateViewId()
+            text = BalgramLocale.tr("Только аккаунт", "Account only")
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            isChecked = true
+        }
+        val rbDevice = RadioButton(context).apply {
+            id = android.view.View.generateViewId()
+            text = BalgramLocale.tr("Аккаунт + устройство", "Account + device")
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        }
+        scopeGroup.addView(rbAccount)
+        scopeGroup.addView(rbDevice)
+        wrap.addView(scopeGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = AndroidUtilities.dp(10f)
+        })
+
+        val reasonInput = EditText(context).apply {
+            hint = BalgramLocale.tr("Причина блокировки", "Ban reason")
+            minLines = 1
+            maxLines = 3
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
+        }
+        wrap.addView(reasonInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = AndroidUtilities.dp(8f)
+        })
+
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(BalgramLocale.tr("Заблокировать в balGram", "Ban in balGram"))
+            .setView(scroll)
+            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+            .setPositiveButton(BalgramLocale.tr("Заблокировать", "Ban"), null)
+            .create()
+
+        dialog.setOnShowListener {
+            val pos = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+            (pos as? TextView)?.setTextColor(BalgramSettingsUi.dangerColor())
+            pos?.setOnClickListener {
+                var uid = targetUserId
+                var uname = cleanUsername
+                if (targetInput != null) {
+                    val raw = targetInput.text?.toString().orEmpty().trim()
+                    val parsedId = raw.toLongOrNull()
+                    if (parsedId != null && parsedId > 0L) {
+                        uid = parsedId
+                    } else if (Regex("^@?[a-zA-Z0-9_]{3,32}$").matches(raw)) {
+                        uname = raw.trimStart('@')
+                    } else {
+                        Toast.makeText(
+                            context,
+                            BalgramLocale.tr("Введите корректный user_id или @username", "Enter a valid user_id or @username"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setOnClickListener
+                    }
+                }
+                if (uid > 0L && BalgramBanManager.isDeveloperUser(uid)) {
+                    Toast.makeText(
+                        context,
+                        BalgramLocale.tr("Нельзя заблокировать аккаунт разработчика", "Cannot ban a developer account"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
+                val banDevice = rbDevice.isChecked
+                val reason = reasonInput.text?.toString().orEmpty().trim()
+                val progress = AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER).apply {
+                    setCanCancel(false)
+                    show()
+                }
+                BalgramBanManager.banUser(
+                    context = context,
+                    userId = uid,
+                    username = uname,
+                    reason = reason,
+                    banDevice = banDevice
+                ) { ok, _, httpCode, err ->
+                    try { progress.dismiss() } catch (_: Throwable) {}
+                    if (ok) {
+                        Toast.makeText(
+                            context,
+                            BalgramLocale.tr("Пользователь заблокирован", "User banned"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        try { dialog.dismiss() } catch (_: Throwable) {}
+                        onDone?.invoke()
+                    } else {
+                        if (httpCode == 401) {
+                            DevAdminAuth.logoutLocal(context)
+                            try { dialog.dismiss() } catch (_: Throwable) {}
+                        }
+                        Toast.makeText(
+                            context,
+                            BalgramLocale.trFmt("Ошибка блокировки: %s", "Ban failed: %s", err.ifBlank { "HTTP $httpCode" }),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun rebuildLabel(view: android.view.View, text: String) {

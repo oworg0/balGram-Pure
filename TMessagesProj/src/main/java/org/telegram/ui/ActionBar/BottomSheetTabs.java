@@ -231,14 +231,20 @@ public class BottomSheetTabs extends FrameLayout {
     }
 
     public void setNavigationBarColor(int color, boolean animated) {
+        final com.balgram.pure.ui.theme.PureThemePalette purePalette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
+        if (purePalette != null) {
+            color = purePalette.getBackground();
+        }
         if (color != backgroundColor) {
             if (!actionBarLayout.startedTracking || actionBarLayout.animationInProgress) {
                 animated = false;
             }
             backgroundColor = color;
-            final boolean isDark = AndroidUtilities.computePerceivedBrightness(color) < .721f;
-            tabColor = Theme.blendOver(color, Theme.multAlpha(0xFFFFFFFF, isDark ? .08f : .75f));
-            tabIsDark = AndroidUtilities.computePerceivedBrightness(tabColor) < .721f;
+            final boolean isDark = purePalette != null ? purePalette.isDark() : AndroidUtilities.computePerceivedBrightness(color) < .721f;
+            tabColor = purePalette != null
+                    ? purePalette.getSurfaceElevated()
+                    : Theme.blendOver(color, Theme.multAlpha(0xFFFFFFFF, isDark ? .08f : .75f));
+            tabIsDark = purePalette != null ? purePalette.isDark() : AndroidUtilities.computePerceivedBrightness(tabColor) < .721f;
             if (!animated) {
                 backgroundColorAnimated.set(backgroundColor, true);
                 tabColorAnimated.set(tabColor, true);
@@ -579,12 +585,14 @@ public class BottomSheetTabs extends FrameLayout {
             return;
         }
 
-        backgroundPaint.setColor(backgroundColorAnimated.set(backgroundColor));
+        final com.balgram.pure.ui.theme.PureThemePalette purePalette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
+        final int effectiveBg = purePalette != null ? purePalette.getBackground() : backgroundColor;
+        backgroundPaint.setColor(purePalette != null ? effectiveBg : backgroundColorAnimated.set(backgroundColor));
         // canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
         super.dispatchDraw(canvas);
 
-        final int tabColor = tabColorAnimated.set(this.tabColor);
-        final float tabIsDark = tabDarkAnimated.set(this.tabIsDark);
+        final int tabColor = purePalette != null ? purePalette.getSurfaceElevated() : tabColorAnimated.set(this.tabColor);
+        final float tabIsDark = purePalette != null ? (purePalette.isDark() ? 1f : 0f) : tabDarkAnimated.set(this.tabIsDark);
         if (drawTabs) {
             for (int i = 0; i < tabDrawables.size(); ++i) {
                 final TabDrawable drawable = tabDrawables.get(i);
@@ -607,8 +615,9 @@ public class BottomSheetTabs extends FrameLayout {
     }
 
     public void setupTab(TabDrawable drawable) {
-        final int tabColor = tabColorAnimated.set(this.tabColor);
-        final float tabIsDark = tabDarkAnimated.set(this.tabIsDark);
+        final com.balgram.pure.ui.theme.PureThemePalette purePalette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
+        final int tabColor = purePalette != null ? purePalette.getSurfaceElevated() : tabColorAnimated.set(this.tabColor);
+        final float tabIsDark = purePalette != null ? (purePalette.isDark() ? 1f : 0f) : tabDarkAnimated.set(this.tabIsDark);
         drawable.setExpandProgress(0f);
         drawable.setBackgroundColor(tabColor, tabIsDark > .5f);
     }
@@ -852,7 +861,10 @@ public class BottomSheetTabs extends FrameLayout {
             }
 
             final float isDark = lerp(backgroundIsDark ? 1f : 0f, tabIsDark ? 1f : 0f, expandProgress);
-            final int iconColor = ColorUtils.blendARGB(0xFF000000, 0xFFFFFFFF, isDark);
+            final com.balgram.pure.ui.theme.PureThemePalette purePalette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
+            final int iconColor = (purePalette != null && expandProgress < 0.5f)
+                    ? purePalette.getTextPrimary()
+                    : ColorUtils.blendARGB(0xFF000000, 0xFFFFFFFF, isDark);
 
             iconPaint.setColor(iconColor);
             iconPaint.setStrokeWidth(dp(2));

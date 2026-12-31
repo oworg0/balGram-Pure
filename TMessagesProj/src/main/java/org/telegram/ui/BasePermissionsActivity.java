@@ -37,6 +37,12 @@ public class BasePermissionsActivity extends FragmentActivity {
 
     protected int currentAccount = -1;
 
+    @Override
+    public android.content.res.Resources getResources() {
+        android.content.res.Resources raw = super.getResources();
+        return raw != null ? com.balgram.pure.icons.BalgramIconPackResources.wrap(raw) : null;
+    }
+
     protected boolean checkPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         if (grantResults == null) {
             grantResults = new int[0];

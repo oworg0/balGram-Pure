@@ -37,8 +37,7 @@ object BalgramWalletCardRenderer {
 
     @JvmStatic
     fun isCustomEnabled(): Boolean =
-        BalgramWalletCardConfig.getStyle().enabled &&
-            com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()
+        BalgramWalletCardConfig.getStyle().enabled
 
     @JvmStatic
     fun shouldDrawStars(): Boolean {
@@ -95,9 +94,27 @@ object BalgramWalletCardRenderer {
         if (!isCustomEnabled()) return fallback
         val style = BalgramWalletCardConfig.getStyle()
         return if (BalgramWalletCardConfig.isLightSurface(style)) {
-            0xFF0284C7.toInt()
+            ColorUtils.blendARGB(style.startColor, Color.BLACK, 0.28f)
         } else {
             ColorUtils.blendARGB(style.endColor, Color.WHITE, 0.58f)
+        }
+    }
+
+    @JvmStatic
+    fun getBalanceTextColor(fallback: Int): Int {
+        if (!isCustomEnabled()) return fallback
+        val style = BalgramWalletCardConfig.getStyle()
+        return if (BalgramWalletCardConfig.isLightSurface(style)) 0xFF0F172A.toInt() else Color.WHITE
+    }
+
+    @JvmStatic
+    fun getUsdTextColor(fallback: Int): Int {
+        if (!isCustomEnabled()) return fallback
+        val style = BalgramWalletCardConfig.getStyle()
+        return if (BalgramWalletCardConfig.isLightSurface(style)) {
+            0xFF475569.toInt()
+        } else {
+            ColorUtils.blendARGB(style.endColor, Color.WHITE, 0.70f)
         }
     }
 
@@ -111,16 +128,25 @@ object BalgramWalletCardRenderer {
 
         val isLight = BalgramWalletCardConfig.isLightSurface(style)
 
-        if (style.skinId.isNotBlank() && drawExclusiveSkin(canvas, style.skinId, width, height, shineRad, lz)) {
+        if (style.skinId.isNotBlank()
+            && com.balgram.pure.badges.BalgramBadgeManager.isCurrentUserSupporterOrHigher()
+            && drawExclusiveSkin(canvas, style.skinId, width, height, shineRad, lz)
+        ) {
             return
         }
 
+        surfacePaint.reset()
+        surfacePaint.isAntiAlias = true
         surfacePaint.style = Paint.Style.FILL
         surfacePaint.alpha = 255
+        surfacePaint.color = style.startColor or 0xFF000000.toInt()
+        canvas.drawRect(0f, 0f, width, height, surfacePaint)
+
         surfacePaint.color = Color.WHITE
+        surfacePaint.alpha = 255
         surfacePaint.shader = LinearGradient(
             0f, 0f, width, height,
-            intArrayOf(style.startColor, ColorUtils.blendARGB(style.startColor, style.endColor, 0.52f), style.endColor),
+            intArrayOf(style.startColor or 0xFF000000.toInt(), ColorUtils.blendARGB(style.startColor or 0xFF000000.toInt(), style.endColor or 0xFF000000.toInt(), 0.52f), style.endColor or 0xFF000000.toInt()),
             floatArrayOf(0f, 0.48f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -128,6 +154,8 @@ object BalgramWalletCardRenderer {
         surfacePaint.shader = null
 
         if (style.sheenEnabled) {
+            sheenPaint.reset()
+            sheenPaint.isAntiAlias = true
             sheenPaint.style = Paint.Style.FILL
             sheenPaint.alpha = 255
             sheenPaint.color = Color.WHITE
@@ -190,7 +218,7 @@ object BalgramWalletCardRenderer {
     private val skinPath = Path()
 
     /**
-     * Draws one of the 5 exclusive illustrated Canvas skins (60fps, zero external images).
+     * Draws one of the 6 exclusive illustrated Canvas skins (60fps, zero external images).
      */
     @JvmStatic
     fun drawExclusiveSkin(
@@ -205,6 +233,24 @@ object BalgramWalletCardRenderer {
         val sx = w / 336f
         val sy = h / 205f
         val sc = minOf(sx, sy)
+
+        // Reset shared paints every frame so translucent wave/facet fills never leak alpha into the base gradient.
+        skinPaint.reset()
+        skinPaint.isAntiAlias = true
+        skinPaint.style = Paint.Style.FILL
+        skinPaint.color = skin.startColor or 0xFF000000.toInt()
+        skinPaint.alpha = 255
+        canvas.drawRect(0f, 0f, w, h, skinPaint)
+        skinPaint.color = Color.WHITE
+        skinPaint.alpha = 255
+
+        skinStroke.reset()
+        skinStroke.isAntiAlias = true
+        skinStroke.style = Paint.Style.STROKE
+        skinStroke.strokeCap = Paint.Cap.ROUND
+        skinStroke.strokeJoin = Paint.Join.ROUND
+        skinStroke.color = Color.WHITE
+        skinStroke.alpha = 255
 
         when (skin.id) {
             "skin_emerald_waves" -> {
@@ -487,6 +533,76 @@ object BalgramWalletCardRenderer {
                 skinStroke.shader = null
             }
 
+            "skin_amethyst_silk" -> {
+                // Deep velvet plum-amethyst base
+                skinPaint.style = Paint.Style.FILL
+                skinPaint.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0xFF140624.toInt(), 0xFF2E1059.toInt(), 0xFF5B21B6.toInt()),
+                    floatArrayOf(0f, 0.54f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Ambient rose-lavender silk glow
+                skinPaint.shader = RadialGradient(
+                    w * 0.76f, h * 0.24f, w * 0.62f,
+                    intArrayOf(0x55E9D5FF, 0x28F472B6, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+
+                // Flowing layered silk ribbon folds
+                val silkFills = intArrayOf(0x2A7C3AED, 0x34A855F7, 0x22F472B6, 0x2CC4B5FD)
+                val silkRims = intArrayOf(0x50E9D5FF, 0x60F5D0FE, 0x48F9A8D4, 0x66FFFFFF)
+                for (i in 0 until 4) {
+                    val y0 = h * (0.24f + i * 0.165f)
+                    val amp = (22f - i * 2.5f) * sy
+                    skinPath.rewind()
+                    skinPath.moveTo(-w * 0.04f, y0 + amp * 0.35f)
+                    skinPath.cubicTo(
+                        w * 0.28f, y0 - amp * 1.15f,
+                        w * 0.54f, y0 + amp * 1.25f,
+                        w * 1.04f, y0 - amp * 0.45f
+                    )
+                    skinStroke.strokeWidth = (if (i == 1 || i == 3) 1.35f else 0.95f) * sc
+                    skinStroke.color = silkRims[i]
+                    canvas.drawPath(skinPath, skinStroke)
+
+                    skinPath.lineTo(w * 1.04f, h * 1.04f)
+                    skinPath.lineTo(-w * 0.04f, h * 1.04f)
+                    skinPath.close()
+                    skinPaint.color = silkFills[i]
+                    canvas.drawPath(skinPath, skinPaint)
+                }
+
+                // Delicate shimmering dust speckles
+                val pxArr = floatArrayOf(0.18f, 0.32f, 0.58f, 0.72f, 0.84f, 0.46f, 0.90f, 0.64f)
+                val pyArr = floatArrayOf(0.22f, 0.52f, 0.18f, 0.36f, 0.26f, 0.66f, 0.58f, 0.76f)
+                for (i in pxArr.indices) {
+                    val dx = pxArr[i] * w
+                    val dy = pyArr[i] * h
+                    val r = (if (i % 3 == 0) 2.2f else 1.4f) * sc
+                    skinPaint.color = 0x33F5D0FE
+                    canvas.drawCircle(dx, dy, r * 2.2f, skinPaint)
+                    skinPaint.color = 0xDDFDF4FF.toInt()
+                    canvas.drawCircle(dx, dy, r, skinPaint)
+                }
+
+                // Soft diagonal silk luster highlight
+                skinPaint.shader = LinearGradient(
+                    w * 0.05f, 0f, w * 0.88f, h * 0.85f,
+                    intArrayOf(Color.TRANSPARENT, 0x26E9D5FF, Color.TRANSPARENT),
+                    floatArrayOf(0.24f, 0.52f, 0.82f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, skinPaint)
+                skinPaint.shader = null
+            }
+
             else -> return false
         }
 
@@ -494,6 +610,8 @@ object BalgramWalletCardRenderer {
         val cx = w * (0.48f + 0.14f * cos(shineRad))
         val cy = h * (0.42f + 0.14f * sin(shineRad))
         skinPaint.style = Paint.Style.FILL
+        skinPaint.color = Color.WHITE
+        skinPaint.alpha = 255
         skinPaint.shader = RadialGradient(
             cx, cy, w * 0.55f,
             intArrayOf(
@@ -505,6 +623,10 @@ object BalgramWalletCardRenderer {
         )
         canvas.drawRect(0f, 0f, w, h, skinPaint)
         skinPaint.shader = null
+        skinPaint.colorFilter = null
+        skinPaint.alpha = 255
+        skinStroke.shader = null
+        skinStroke.alpha = 255
         return true
     }
 

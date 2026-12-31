@@ -235,6 +235,34 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
     private final BoolAnimator animatorTabsVisible = new BoolAnimator(ANIMATOR_ID_TABS_VISIBLE,
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, true);
+    private float tabsSpringVisibility = 1f;
+    private boolean tabsSpringTargetVisible = true;
+    private androidx.dynamicanimation.animation.SpringAnimation tabsVisibilitySpring;
+
+    private void animateMinimalPillTabsVisible(boolean visible) {
+        tabsSpringTargetVisible = visible;
+        if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill()) {
+            animatorTabsVisible.setValue(visible, true);
+            tabsSpringVisibility = visible ? 1f : 0f;
+            return;
+        }
+        animatorTabsVisible.setValue(visible, false);
+        if (tabsVisibilitySpring == null) {
+            tabsVisibilitySpring = new androidx.dynamicanimation.animation.SpringAnimation(
+                new androidx.dynamicanimation.animation.FloatValueHolder(tabsSpringVisibility * 1000f)
+            );
+            tabsVisibilitySpring.setSpring(new androidx.dynamicanimation.animation.SpringForce(visible ? 1000f : 0f)
+                .setDampingRatio(0.78f)
+                .setStiffness(320f));
+            tabsVisibilitySpring.addUpdateListener((animation, value, velocity) -> {
+                tabsSpringVisibility = MathUtils.clamp(value / 1000f, 0f, 1.15f);
+                checkUi_tabsPosition();
+                checkUi_fadeView();
+            });
+        }
+        tabsVisibilitySpring.setStartValue(tabsSpringVisibility * 1000f);
+        tabsVisibilitySpring.animateToFinalPosition(visible ? 1000f : 0f);
+    }
 
 
     private IUpdateLayout updateLayout;
@@ -422,6 +450,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         super.onResume();
         blur3_updateColors();
         com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
+        if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && dialogsActivity != null && getCurrentVisibleFragment() == dialogsActivity) {
+            dialogsActivity.ensureMainTabsVisible();
+            checkUi_tabsPosition();
+        }
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
@@ -433,6 +465,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void onBecomeFullyVisible() {
         super.onBecomeFullyVisible();
         com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
+        if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && dialogsActivity != null && getCurrentVisibleFragment() == dialogsActivity) {
+            dialogsActivity.ensureMainTabsVisible();
+            checkUi_tabsPosition();
+        }
     }
 
     private void checkContactsTabBadge() {
@@ -571,6 +607,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         updateLayout();
         checkUnreadCount(false);
         com.balgram.pure.ui.theme.PureUiStyleHelper.applyMainTabsStyle(tabsView, tabsViewBackground, fadeView, tabsViewWrapper);
+        com.balgram.pure.ui.theme.PureDockBackdropHelper.attach(contentView, tabsViewWrapper, tabsView);
         applyPureDockToTabs();
         fragmentView = com.balgram.pure.ui.theme.ClassicDrawerHelper.wrapIfNeeded(context, this, contentView);
         return fragmentView;
@@ -1041,7 +1078,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     /** [NEWS-PREVIEW] A tab (News) hides the tab bar while its preview stands over the blurred screen. */
     public void setTabsVisibleByTab(boolean visible) {
-        animatorTabsVisible.setValue(visible, true);
+        animateMinimalPillTabsVisible(visible);
     }
 
     public DialogsActivity getDialogsActivity() {
@@ -1054,11 +1091,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     public void selectTab(int position, boolean animated) {
         if (tabs == null) return;
+        View selectedTab = null;
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
             if (tab == null) continue;
             final int tabPos = indexToPosition(a);
-            tab.setSelected(tabPos >= 0 && tabPos == position, animated);
+            final boolean isSel = tabPos >= 0 && tabPos == position;
+            tab.setSelected(isSel, animated);
+            if (isSel) selectedTab = tab;
+        }
+        if (tabsView != null && selectedTab != null && com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill()) {
+            tabsView.setTabSelected(selectedTab, animated);
         }
     }
 
@@ -1308,7 +1351,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void applyPureDockToTabs() {
         if (tabs == null) return;
-        final boolean iconOnly = com.balgram.pure.utils.BalgramTweaksHelper.isDockIconOnly();
+        final boolean isMinimalPill = com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill();
+        final boolean iconOnly = com.balgram.pure.utils.BalgramTweaksHelper.isDockIconOnly()
+            || (isMinimalPill && com.balgram.pure.config.BalgramConfig.isMinimalPillHideDockLabels());
         final boolean compact = com.balgram.pure.utils.BalgramTweaksHelper.isDockCompact();
         for (GlassTabView tabView : tabs) {
             if (tabView != null) tabView.applyPureDockOptions(iconOnly, compact);
@@ -1317,7 +1362,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setMaxWidth(dp((activeTabIndices.size() >= 5 ? 364 : 328) + DialogsActivity.MAIN_TABS_MARGIN * 2));
         }
         if (tabsViewBackground != null) {
-            final float hDp = compact ? (com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill() ? 50f : 58f) : DialogsActivity.MAIN_TABS_HEIGHT;
+            final float hDp = compact ? (isMinimalPill ? (iconOnly ? 46f : 50f) : 58f) : (isMinimalPill && iconOnly ? 52f : DialogsActivity.MAIN_TABS_HEIGHT);
             tabsViewBackground.setRadius(dp(hDp / 2f));
         }
     }
@@ -1357,13 +1402,20 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkOptionalTabs();
         if (dockConfigListener == null) {
             dockConfigListener = key -> {
-                if (key != null && (key.startsWith("pure_dock_") || com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key))) {
+                if (key != null && (key.startsWith("pure_dock_")
+                        || com.balgram.pure.config.BalgramConfig.KEY_MINIMAL_PILL_HIDE_DOCK_LABELS.equals(key)
+                        || com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key))) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (!destroyed) {
                             checkOptionalTabs();
                             reorderTabsInLayout();
                             applyPureDockToTabs();
                             checkUi_optionalTabsVisible(false);
+                            com.balgram.pure.ui.theme.PureUiStyleHelper.applyMainTabsStyle(tabsView, tabsViewBackground, fadeView, tabsViewWrapper);
+                            if (com.balgram.pure.config.BalgramConfig.KEY_DOCK_KEEP_VISIBLE_ON_SCROLL.equals(key)
+                                    && com.balgram.pure.config.BalgramConfig.isDockKeepVisibleOnScroll()) {
+                                animateMinimalPillTabsVisible(true);
+                            }
                             if (com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
                                 blur3_updateColors();
                                 com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
@@ -1383,6 +1435,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        if (tabsVisibilitySpring != null) {
+            tabsVisibilitySpring.cancel();
+            tabsVisibilitySpring = null;
+        }
         if (dockConfigListener != null) {
             com.balgram.pure.config.BalgramConfig.removeListener(dockConfigListener);
             dockConfigListener = null;
@@ -1431,19 +1487,41 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_tabsPosition() {
+        if (tabsView == null || tabsViewWrapper == null) {
+            return;
+        }
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            tabsView.setVisibility(View.GONE);
+            tabsViewWrapper.setVisibility(View.GONE);
+            com.balgram.pure.ui.theme.PureDockBackdropHelper.sync(contentView, tabsViewWrapper, tabsView, navigationBarHeight, 0, 0f);
+            return;
+        }
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
         final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
         final int normalY = -(updateLayoutHeight);
         final int hiddenY = normalY + dp(40);
 
-        final float factor = animatorTabsVisible.getFloatValue();
-        final float scale = lerp(0.85f, 1f, factor);
+        final boolean minimalPill = com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill();
+        final float factor = minimalPill ? tabsSpringVisibility : animatorTabsVisible.getFloatValue();
+        final float clampedAlpha = MathUtils.clamp(factor, 0f, 1f);
+        final float scale = lerp(minimalPill ? 0.92f : 0.85f, 1f, factor);
 
+        tabsViewWrapper.setVisibility(View.VISIBLE);
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
-        tabsView.setClickable(factor > 1);
-        tabsView.setEnabled(factor > 1);
-        tabsView.setAlpha(factor);
-        tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        if (minimalPill) {
+            tabsView.setScaleX(scale);
+            tabsView.setScaleY(scale);
+            tabsView.setClickable(factor > 0.5f);
+            tabsView.setEnabled(factor > 0.5f);
+        } else {
+            tabsView.setScaleX(1f);
+            tabsView.setScaleY(1f);
+            tabsView.setClickable(factor > 1);
+            tabsView.setEnabled(factor > 1);
+        }
+        tabsView.setAlpha(clampedAlpha);
+        tabsView.setVisibility(clampedAlpha > 0f ? View.VISIBLE : View.GONE);
+        com.balgram.pure.ui.theme.PureDockBackdropHelper.sync(contentView, tabsViewWrapper, tabsView, navigationBarHeight, updateLayoutHeight, clampedAlpha);
     }
 
     @Override
@@ -1460,7 +1538,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private class MainTabsActivityControllerImpl implements MainTabsActivityController {
         @Override
         public void setTabsVisible(boolean visible) {
-            animatorTabsVisible.setValue(visible, true);
+            animateMinimalPillTabsVisible(visible);
         }
     }
 
@@ -1625,6 +1703,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         if (tabsView != null) {
             com.balgram.pure.ui.theme.PureUiStyleHelper.applyMainTabsStyle(tabsView, tabsViewBackground, fadeView, tabsViewWrapper);
+            com.balgram.pure.ui.theme.PureDockBackdropHelper.updateColors(contentView, tabsView);
             checkOptionalTabs();
             applyPureDockToTabs();
             checkUi_optionalTabsVisible(false);

@@ -53,13 +53,30 @@ object BalgramAiClient {
     ) {
         companion object {
             @JvmStatic
-            fun fromConfig(): AiConfigSnapshot = AiConfigSnapshot(
-                provider = BalgramConfig.getAiProvider(),
-                baseUrl = BalgramConfig.getAiBaseUrl().trim(),
-                apiKey = BalgramConfig.getAiApiKey().trim(),
-                model = BalgramConfig.getAiModel().trim(),
-                systemPrompt = BalgramConfig.getAiSystemPrompt().trim(),
-                temperature = BalgramConfig.getAiTemperature()
+            fun fromConfig(): AiConfigSnapshot {
+                val active = AiServiceManager.getActiveService()
+                return if (active != null && !active.isOnDevice) {
+                    fromProfile(active)
+                } else {
+                    AiConfigSnapshot(
+                        provider = BalgramConfig.getAiProvider(),
+                        baseUrl = BalgramConfig.getAiBaseUrl().trim(),
+                        apiKey = BalgramConfig.getAiApiKey().trim(),
+                        model = BalgramConfig.getAiModel().trim(),
+                        systemPrompt = BalgramConfig.getAiSystemPrompt().trim(),
+                        temperature = BalgramConfig.getAiTemperature()
+                    )
+                }
+            }
+
+            @JvmStatic
+            fun fromProfile(profile: AiServiceProfile): AiConfigSnapshot = AiConfigSnapshot(
+                provider = profile.toAiProvider(),
+                baseUrl = profile.baseUrl.trim(),
+                apiKey = profile.apiKey.trim(),
+                model = profile.model.trim(),
+                systemPrompt = profile.effectiveSystemPrompt(),
+                temperature = profile.effectiveTemperature()
             )
         }
     }
@@ -226,21 +243,94 @@ object BalgramAiClient {
             put("temperature", cfg.temperature.coerceIn(0f, 1.5f).toDouble())
         }
 
-        val conn = openPostConnection(endpoint, readTimeoutMs, handle)
-        if (cfg.apiKey.isNotEmpty()) {
-            conn.setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+        val (code, raw) = postOpenAiCompat(endpoint, cfg.apiKey, body, readTimeoutMs, handle)
+        if ((code == 400 || code == 422) && (!BalgramConfig.isInitialized() || BalgramConfig.isAiAutoRetryParams())) {
+            val stripped = stripUnsupportedOpenAiParams(body, raw)
+            if (stripped) {
+                val (retryCode, retryRaw) = postOpenAiCompat(endpoint, cfg.apiKey, body, readTimeoutMs, handle)
+                if (retryCode !in 200..299) {
+                    throw buildHttpError(retryCode, retryRaw)
+                }
+                return parseOpenAiResponse(retryRaw)
+            }
         }
-        if (endpoint.contains("openrouter.ai")) {
-            conn.setRequestProperty("X-Title", "balGram Pure")
-        }
-
-        writeJsonBody(conn, body.toString())
-        val code = conn.responseCode
-        val raw = readResponseBody(conn, code)
         if (code !in 200..299) {
             throw buildHttpError(code, raw)
         }
         return parseOpenAiResponse(raw)
+    }
+
+    private fun postOpenAiCompat(
+        endpoint: String,
+        apiKey: String,
+        body: JSONObject,
+        readTimeoutMs: Int,
+        handle: InternalHandle
+    ): Pair<Int, String> {
+        val conn = openPostConnection(endpoint, readTimeoutMs, handle)
+        try {
+            if (apiKey.isNotEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer $apiKey")
+            }
+            if (endpoint.contains("openrouter.ai")) {
+                conn.setRequestProperty("X-Title", "balGram Pure")
+            }
+            writeJsonBody(conn, body.toString())
+            val code = conn.responseCode
+            val raw = readResponseBody(conn, code)
+            return code to raw
+        } finally {
+            handle.connectionRef.compareAndSet(conn, null)
+            try {
+                conn.disconnect()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun stripUnsupportedOpenAiParams(body: JSONObject, rawError: String): Boolean {
+        val lower = rawError.lowercase()
+        val looksUnsupported = lower.contains("unsupported") ||
+            lower.contains("unknown") ||
+            lower.contains("unrecognized") ||
+            lower.contains("not allowed") ||
+            lower.contains("invalid parameter") ||
+            lower.contains("extra_forbidden") ||
+            lower.contains("does not support") ||
+            lower.contains("only the default") ||
+            lower.contains("use max_completion_tokens") ||
+            lower.contains("use max_tokens") ||
+            lower.contains("additional properties")
+        if (!looksUnsupported) return false
+
+        val candidates = listOf(
+            "reasoning_effort",
+            "reasoning",
+            "max_completion_tokens",
+            "max_tokens",
+            "temperature"
+        )
+        var removed = false
+        for (key in candidates) {
+            if (body.has(key) && lower.contains(key)) {
+                body.remove(key)
+                removed = true
+            }
+        }
+        // Fallback when provider reports generic unsupported reasoning/temperature wording
+        if (!removed && body.has("reasoning_effort") && lower.contains("reasoning")) {
+            body.remove("reasoning_effort")
+            removed = true
+        }
+        if (!removed && body.has("max_tokens") && lower.contains("completion_tokens")) {
+            body.remove("max_tokens")
+            removed = true
+        }
+        if (!removed && body.has("max_completion_tokens") && lower.contains("max_tokens")) {
+            body.remove("max_completion_tokens")
+            removed = true
+        }
+        return removed
     }
 
     private fun executeGemini(
@@ -274,18 +364,72 @@ object BalgramAiClient {
             })
         }
 
-        val conn = openPostConnection(endpoint, readTimeoutMs, handle)
-        if (cfg.apiKey.isNotEmpty()) {
-            conn.setRequestProperty("x-goog-api-key", cfg.apiKey)
+        val (code, raw) = postGemini(endpoint, cfg.apiKey, body, readTimeoutMs, handle)
+        if ((code == 400 || code == 422) && (!BalgramConfig.isInitialized() || BalgramConfig.isAiAutoRetryParams())) {
+            if (stripUnsupportedGeminiParams(body, raw)) {
+                val (retryCode, retryRaw) = postGemini(endpoint, cfg.apiKey, body, readTimeoutMs, handle)
+                if (retryCode !in 200..299) {
+                    throw buildHttpError(retryCode, retryRaw)
+                }
+                return parseGeminiResponse(retryRaw)
+            }
         }
-
-        writeJsonBody(conn, body.toString())
-        val code = conn.responseCode
-        val raw = readResponseBody(conn, code)
         if (code !in 200..299) {
             throw buildHttpError(code, raw)
         }
         return parseGeminiResponse(raw)
+    }
+
+    private fun postGemini(
+        endpoint: String,
+        apiKey: String,
+        body: JSONObject,
+        readTimeoutMs: Int,
+        handle: InternalHandle
+    ): Pair<Int, String> {
+        val conn = openPostConnection(endpoint, readTimeoutMs, handle)
+        try {
+            if (apiKey.isNotEmpty()) {
+                conn.setRequestProperty("x-goog-api-key", apiKey)
+            }
+            writeJsonBody(conn, body.toString())
+            val code = conn.responseCode
+            val raw = readResponseBody(conn, code)
+            return code to raw
+        } finally {
+            handle.connectionRef.compareAndSet(conn, null)
+            try {
+                conn.disconnect()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun stripUnsupportedGeminiParams(body: JSONObject, rawError: String): Boolean {
+        val genCfg = body.optJSONObject("generationConfig") ?: return false
+        val lower = rawError.lowercase()
+        val looksUnsupported = lower.contains("unknown") ||
+            lower.contains("unsupported") ||
+            lower.contains("invalid") ||
+            lower.contains("not allowed") ||
+            lower.contains("cannot find field")
+        if (!looksUnsupported) return false
+
+        var removed = false
+        for (key in listOf("thinkingConfig", "maxOutputTokens", "temperature")) {
+            if (genCfg.has(key) && lower.contains(key.lowercase())) {
+                genCfg.remove(key)
+                removed = true
+            }
+        }
+        if (!removed && genCfg.has("thinkingConfig") && lower.contains("reasoning")) {
+            genCfg.remove("thinkingConfig")
+            removed = true
+        }
+        if (removed && genCfg.length() == 0) {
+            body.remove("generationConfig")
+        }
+        return removed
     }
 
     private fun openPostConnection(

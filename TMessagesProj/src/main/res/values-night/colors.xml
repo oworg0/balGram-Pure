@@ -8,4 +8,7 @@
     <color name="widget_divider">#000000</color>
     <color name="widget_action_text">#75ADE5</color>
     <color name="widget_edit_text">#8D949B</color>
+    <color name="balgram_splash_bg">#0B0F0E</color>
+    <color name="balgram_splash_logo_upper">#FFFFFF</color>
+    <color name="balgram_splash_logo_lower">#10B981</color>
 </resources>

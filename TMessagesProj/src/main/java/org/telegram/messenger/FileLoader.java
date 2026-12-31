@@ -1285,6 +1285,10 @@ public class FileLoader extends BaseController {
         if (message == null) {
             return new File("");
         }
+        File ayuCached = com.balgram.pure.data.ayu.AyuMediaManager.resolveCachedMediaFile(currentAccount, message);
+        if (ayuCached != null) {
+            return ayuCached;
+        }
         if (message instanceof TLRPC.TL_messageService) {
             if (message.action.photo != null) {
                 ArrayList<TLRPC.PhotoSize> sizes = message.action.photo.sizes;

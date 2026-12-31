@@ -1,6 +1,7 @@
 package com.balgram.pure.ui.theme
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.util.SparseArray
 import android.util.SparseIntArray
@@ -8,6 +9,7 @@ import androidx.core.graphics.ColorUtils
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.config.BalgramConfig.DesignStyle
 import com.balgram.pure.config.BalgramConfig.PureThemeMode
+import java.lang.reflect.Modifier
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.NotificationCenter
@@ -28,6 +30,13 @@ object PureThemeManager {
     const val NATIVE_EMERALD_LIGHT_ASSET = "emerald_light"
     const val NATIVE_EMERALD_DARK_ASSET = "emerald_dark"
     private const val BUNDLED_PATTERN_SLUG = "fqv01SQemVIBAAAApND8LDRUhRU"
+    private const val TEXT_KEY_NONE: Byte = 0
+    private const val TEXT_KEY_PRIMARY: Byte = 1
+    private const val TEXT_KEY_SECONDARY: Byte = 2
+    private const val DARK_MIN_TEXT_LUMINANCE = 0.22
+    private const val LIGHT_MAX_TEXT_LUMINANCE = 0.72
+    private const val MIN_SECONDARY_CONTRAST = 4.5
+    private const val MIN_OPAQUE_ALPHA = 160
 
     private data class WallpaperCacheKey(
         val accentColor: Int,
@@ -73,6 +82,24 @@ object PureThemeManager {
 
     @Volatile
     private var initialized: Boolean = false
+
+    @Volatile
+    private var darkBaseColorsCache: SparseIntArray? = null
+
+    @Volatile
+    private var lightBaseColorsCache: SparseIntArray? = null
+
+    @Volatile
+    private var textKeyKinds: ByteArray? = null
+
+    @Volatile
+    private var primaryTextKeys: IntArray? = null
+
+    @Volatile
+    private var secondaryTextKeys: IntArray? = null
+
+    @Volatile
+    private var cachedSafeSecondary: Int = 0
 
     private val lock = Any()
 
@@ -360,7 +387,290 @@ object PureThemeManager {
 
         val palette = PureThemePalette.resolve(mode, style, accentOverride, emeraldDark)
         currentPalette = palette
+        cachedSafeSecondary = if (palette != null) resolveAccessibleSecondary(palette) else 0
         active = palette != null || accentOverride != 0
+    }
+
+    private fun resolveAccessibleSecondary(p: PureThemePalette): Int {
+        var color = p.textSecondary or 0xFF000000.toInt()
+        val surface = p.surface or 0xFF000000.toInt()
+        val background = p.background or 0xFF000000.toInt()
+        if (ColorUtils.calculateContrast(color, surface) >= MIN_SECONDARY_CONTRAST &&
+            ColorUtils.calculateContrast(color, background) >= MIN_SECONDARY_CONTRAST
+        ) {
+            return color
+        }
+        val target = p.textPrimary or 0xFF000000.toInt()
+        var step = 1
+        while (step <= 10) {
+            color = PureThemePalette.mix(p.textSecondary or 0xFF000000.toInt(), target, step * 0.1f)
+            if (ColorUtils.calculateContrast(color, surface) >= MIN_SECONDARY_CONTRAST &&
+                ColorUtils.calculateContrast(color, background) >= MIN_SECONDARY_CONTRAST
+            ) {
+                return color
+            }
+            step++
+        }
+        return target
+    }
+
+    /**
+     * When PureTheme polarity differs from Telegram's underlying base theme (e.g. BLACK over
+     * light Blue, or WHITE over Dark Blue), supplies a cached polarity-matched stock preset
+     * so unmapped keys never inherit opposite-polarity colors.
+     */
+    @JvmStatic
+    fun resolveBaseTableForRefresh(
+        currentNoAccent: SparseIntArray,
+        underlyingDark: Boolean
+    ): SparseIntArray {
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        ensureEmeraldPolarityFresh()
+        val palette = currentPalette ?: return currentNoAccent
+        if (palette.isDark == underlyingDark) return currentNoAccent
+        val wantDark = palette.isDark
+        val existing = if (wantDark) darkBaseColorsCache else lightBaseColorsCache
+        if (existing != null && existing.size() > 0) return existing
+        synchronized(lock) {
+            val recheck = if (wantDark) darkBaseColorsCache else lightBaseColorsCache
+            if (recheck != null && recheck.size() > 0) return recheck
+            return try {
+                val asset = if (wantDark) "darkblue.attheme" else "bluebubbles.attheme"
+                val loaded = Theme.getThemeFileValues(null, asset, null)
+                if (loaded != null && loaded.size() > 0) {
+                    if (wantDark) {
+                        darkBaseColorsCache = loaded
+                    } else {
+                        lightBaseColorsCache = loaded
+                    }
+                    loaded
+                } else {
+                    currentNoAccent
+                }
+            } catch (_: Throwable) {
+                currentNoAccent
+            }
+        }
+    }
+
+    private fun ensureTextKeysClassified() {
+        if (textKeyKinds != null && primaryTextKeys != null && secondaryTextKeys != null) return
+        synchronized(lock) {
+            if (textKeyKinds != null && primaryTextKeys != null && secondaryTextKeys != null) return
+            val primaryList = ArrayList<Int>(48)
+            val secondaryList = ArrayList<Int>(48)
+            var maxKey = 0
+            val discovered = ArrayList<Pair<Int, String>>(256)
+            try {
+                val fields = Theme::class.java.declaredFields
+                for (field in fields) {
+                    val mod = field.modifiers
+                    if (!Modifier.isPublic(mod) || !Modifier.isStatic(mod) || !Modifier.isFinal(mod)) continue
+                    if (field.type != Int::class.javaPrimitiveType) continue
+                    val fieldName = field.name
+                    if (!fieldName.startsWith("key_")) continue
+                    val key = try {
+                        field.getInt(null)
+                    } catch (_: Throwable) {
+                        continue
+                    }
+                    if (key < 0) continue
+                    if (key > maxKey) maxKey = key
+                    discovered.add(key to fieldName.substring(4))
+                }
+            } catch (_: Throwable) {
+            }
+            val kinds = ByteArray((maxKey + 1).coerceAtLeast(1))
+            for ((key, name) in discovered) {
+                val kind = classifyTextKeyName(name)
+                if (kind == TEXT_KEY_PRIMARY) {
+                    kinds[key] = TEXT_KEY_PRIMARY
+                    primaryList.add(key)
+                } else if (kind == TEXT_KEY_SECONDARY) {
+                    kinds[key] = TEXT_KEY_SECONDARY
+                    secondaryList.add(key)
+                }
+            }
+            primaryTextKeys = primaryList.toIntArray()
+            secondaryTextKeys = secondaryList.toIntArray()
+            textKeyKinds = kinds
+        }
+    }
+
+    private fun classifyTextKeyName(name: String): Byte {
+        // Skip colored/outgoing bubble keys (case-sensitive so "About" is not matched)
+        if (name.contains("Out") || name.contains("_out") || name.startsWith("out_")) {
+            return TEXT_KEY_NONE
+        }
+        val lower = name.lowercase()
+        // Allow text keys prefixed with "windowBackgroundWhite*" (e.g. windowBackgroundWhiteBlackText / GrayText)
+        val bgCheckLower = if (name.startsWith("windowBackgroundWhite") && name.length > 21) {
+            name.substring(21).lowercase()
+        } else {
+            lower
+        }
+        // Non-text visual layers, surfaces, lines, media/photo overlays, and accent-button labels
+        if (bgCheckLower.contains("background") ||
+            lower.contains("shadow") ||
+            lower.contains("divider") ||
+            lower.contains("line") ||
+            lower.contains("selector") ||
+            lower.contains("highlight") ||
+            lower.contains("border") ||
+            lower.contains("stroke") ||
+            lower.contains("overlay") ||
+            lower.contains("photo") ||
+            lower.contains("media") ||
+            lower.contains("video") ||
+            lower.contains("wallpaper") ||
+            lower.contains("check") ||
+            lower.contains("badge") ||
+            lower.contains("counter") ||
+            lower.contains("cursor") ||
+            lower.contains("progress") ||
+            lower.contains("seekbar") ||
+            lower.contains("waveform") ||
+            lower.contains("scrollbar") ||
+            lower.contains("icon") ||
+            lower.contains("image") ||
+            lower.contains("thumb") ||
+            lower.contains("track") ||
+            lower.contains("glow") ||
+            lower.contains("fade") ||
+            lower.contains("hairline") ||
+            lower.contains("ripple") ||
+            lower.contains("buttontext") ||
+            lower.contains("featuredstickers_buttontext") ||
+            lower.contains("servicetext") ||
+            lower.contains("servicelink") ||
+            lower.contains("returntocall") ||
+            lower.contains("avatar_text") ||
+            lower.contains("avatar_nameinmessage") ||
+            lower.contains("fastscrolltext") ||
+            lower.contains("telegram_color") ||
+            lower.contains("archivetext") ||
+            lower.contains("unreadmessagesstart") ||
+            lower.contains("voipgroup_") ||
+            lower.contains("gifsavehint") ||
+            lower.contains("hintpanel") ||
+            lower.contains("undo_") ||
+            lower.contains("stickerreply") ||
+            lower.contains("stickername") ||
+            lower.contains("locationplaceholder") ||
+            lower.contains("previewduration") ||
+            lower.contains("previewgame") ||
+            lower.contains("secrettime") ||
+            lower.contains("passport_authorize") ||
+            lower.contains("contacts_invite") ||
+            lower.contains("chats_menuname") ||
+            lower.contains("statusbar") ||
+            lower.contains("changephoneinfo") ||
+            lower.contains("inputfield") ||
+            lower.endsWith("panel") ||
+            lower.contains("linkplaceholder") && !lower.endsWith("text") ||
+            lower.startsWith("text_red") ||
+            lower.startsWith("code_")
+        ) {
+            return TEXT_KEY_NONE
+        }
+
+        val isPrimary = name.contains("BlackText") ||
+            name.contains("Title") ||
+            name.contains("Name") ||
+            name.contains("Performer") ||
+            name.contains("MessageText") ||
+            name.contains("ActionModeDefaultTitle") ||
+            (name.contains("Search") && !name.contains("Placeholder")) ||
+            name.contains("ValueText") ||
+            name.contains("SubmenuItem") ||
+            name.contains("ActionModeReactionText") ||
+            name.endsWith("PanelText")
+        if (isPrimary) return TEXT_KEY_PRIMARY
+
+        val isSecondary = name.contains("GrayText") ||
+            name.contains("Subtitle") ||
+            name.contains("Status") ||
+            name.contains("Hint") ||
+            name.contains("Placeholder") ||
+            name.contains("Date") ||
+            name.contains("Time") ||
+            name.contains("Duration") ||
+            name.contains("SectionText") ||
+            name.contains("Description") ||
+            name.contains("Info") ||
+            name.contains("Caption")
+        if (isSecondary) return TEXT_KEY_SECONDARY
+
+        return TEXT_KEY_NONE
+    }
+
+    private fun readFallbackTableColor(target: SparseIntArray, key: Int): Int? {
+        val idx = target.indexOfKey(key)
+        if (idx >= 0) return target.valueAt(idx)
+        return try {
+            val defaults = Theme.getDefaultColors()
+            if (defaults != null && key >= 0 && key < defaults.size) {
+                val c = defaults[key]
+                if (c != 0) return c
+            }
+            val resolved = Theme.getDefaultColor(key)
+            if (resolved == 0 || resolved == 0xFFFF0000.toInt()) null else resolved
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun applyContrastSafetyFilter(
+        target: SparseIntArray,
+        explicitMap: SparseIntArray,
+        p: PureThemePalette
+    ) {
+        if (p.mode == PureThemeMode.SYSTEM) return
+        ensureTextKeysClassified()
+        val primaryKeys = primaryTextKeys ?: return
+        val secondaryKeys = secondaryTextKeys ?: return
+        val safePrimary = p.textPrimary or 0xFF000000.toInt()
+        val safeSecondary = if (cachedSafeSecondary != 0) cachedSafeSecondary else resolveAccessibleSecondary(p)
+
+        if (p.isDark) {
+            for (key in primaryKeys) {
+                if (explicitMap.indexOfKey(key) >= 0) continue
+                val color = readFallbackTableColor(target, key) ?: continue
+                if (Color.alpha(color) >= MIN_OPAQUE_ALPHA &&
+                    ColorUtils.calculateLuminance(color) < DARK_MIN_TEXT_LUMINANCE
+                ) {
+                    target.put(key, safePrimary)
+                }
+            }
+            for (key in secondaryKeys) {
+                if (explicitMap.indexOfKey(key) >= 0) continue
+                val color = readFallbackTableColor(target, key) ?: continue
+                if (Color.alpha(color) >= MIN_OPAQUE_ALPHA &&
+                    ColorUtils.calculateLuminance(color) < DARK_MIN_TEXT_LUMINANCE
+                ) {
+                    target.put(key, safeSecondary)
+                }
+            }
+        } else {
+            for (key in primaryKeys) {
+                if (explicitMap.indexOfKey(key) >= 0) continue
+                val color = readFallbackTableColor(target, key) ?: continue
+                if (Color.alpha(color) >= MIN_OPAQUE_ALPHA &&
+                    ColorUtils.calculateLuminance(color) > LIGHT_MAX_TEXT_LUMINANCE
+                ) {
+                    target.put(key, safePrimary)
+                }
+            }
+            for (key in secondaryKeys) {
+                if (explicitMap.indexOfKey(key) >= 0) continue
+                val color = readFallbackTableColor(target, key) ?: continue
+                if (Color.alpha(color) >= MIN_OPAQUE_ALPHA &&
+                    ColorUtils.calculateLuminance(color) > LIGHT_MAX_TEXT_LUMINANCE
+                ) {
+                    target.put(key, safeSecondary)
+                }
+            }
+        }
     }
 
     private fun rebuildCacheLocked() {
@@ -424,7 +734,53 @@ object PureThemeManager {
         }
         val resolved = map ?: return originalColor
         val idx = resolved.indexOfKey(key)
-        return if (idx >= 0) resolved.valueAt(idx) else originalColor
+        if (idx >= 0) return resolved.valueAt(idx)
+        val palette = currentPalette
+        if (palette != null && palette.isDark && Color.alpha(originalColor) >= MIN_OPAQUE_ALPHA) {
+            val kinds = textKeyKinds
+            if (kinds != null && key >= 0 && key < kinds.size) {
+                val kind = kinds[key]
+                if (kind != TEXT_KEY_NONE && ColorUtils.calculateLuminance(originalColor) < DARK_MIN_TEXT_LUMINANCE) {
+                    return if (kind == TEXT_KEY_PRIMARY) {
+                        palette.textPrimary
+                    } else {
+                        if (cachedSafeSecondary != 0) cachedSafeSecondary else palette.textSecondary
+                    }
+                }
+            }
+        }
+        return originalColor
+    }
+
+    /**
+     * Publishes active PureTheme overrides directly into Telegram's color table right after
+     * refreshThemeColors() rebuilds it, ensuring direct table readers and resource builders
+     * never observe stale stock colors. No-op in CLASSIC + SYSTEM without custom accent.
+     */
+    @JvmStatic
+    fun applyOverridesToTable(target: SparseIntArray?) {
+        if (target == null) return
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        ensureEmeraldPolarityFresh()
+        if (!active) return
+        var map = colorMap
+        if (colorMapDirty || map == null) {
+            synchronized(lock) {
+                if (!active) return
+                if (colorMapDirty || colorMap == null) {
+                    rebuildCacheLocked()
+                }
+                map = colorMap
+            }
+        }
+        val resolved = map ?: return
+        for (i in 0 until resolved.size()) {
+            target.put(resolved.keyAt(i), resolved.valueAt(i))
+        }
+        val palette = currentPalette
+        if (palette != null) {
+            applyContrastSafetyFilter(target, resolved, palette)
+        }
     }
 
     @JvmStatic
@@ -443,6 +799,54 @@ object PureThemeManager {
         val palette = currentPalette
         if (palette != null && accentColor == palette.accent) return palette.onAccent
         return PureThemePalette.contrastOnColor(accentColor)
+    }
+
+    /**
+     * Returns a strictly high-contrast foreground color (text / icon / arrow)
+     * for solid colored bot/inline buttons (PRIMARY, SUCCESS, DANGER).
+     * Never paints button text in the same accent color as its background.
+     */
+    @JvmStatic
+    fun getBotButtonOnColor(bgColor: Int, alpha: Float = 1f): Int {
+        val baseOpaque = bgColor or 0xFF000000.toInt()
+        val palette = currentPalette
+        val backdrop = palette?.background
+            ?: if (Theme.isCurrentThemeDark()) 0xFF0E1621.toInt() else 0xFFFFFFFF.toInt()
+        val effectiveBg = if (alpha < 0.99f) {
+            ColorUtils.compositeColors(
+                ColorUtils.setAlphaComponent(baseOpaque, (alpha.coerceIn(0f, 1f) * 255f).toInt()),
+                backdrop or 0xFF000000.toInt()
+            )
+        } else {
+            baseOpaque
+        }
+        if (palette != null && baseOpaque == palette.accent && alpha >= 0.8f) {
+            return palette.onAccent
+        }
+        val darkCandidate = if (palette != null && palette.isDark) 0xFF042117.toInt().let {
+            if (palette.mode == PureThemeMode.EMERALD) it else 0xFF0B0B0C.toInt()
+        } else {
+            0xFF0B0B0C.toInt()
+        }
+        val contrastWhite = ColorUtils.calculateContrast(0xFFFFFFFF.toInt(), effectiveBg)
+        val contrastDark = ColorUtils.calculateContrast(darkCandidate, effectiveBg)
+        return if (contrastWhite >= contrastDark) 0xFFFFFFFF.toInt() else darkCandidate
+    }
+
+    @JvmStatic
+    fun resolveMediaSendButtonBg(fallbackColor: Int): Int {
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        ensureEmeraldPolarityFresh()
+        val palette = currentPalette
+        if (palette != null) return palette.accent
+        if (cachedAccent != 0) return cachedAccent or 0xFF000000.toInt()
+        return fallbackColor
+    }
+
+    @JvmStatic
+    fun resolveMediaSendButtonIcon(bgColor: Int, fallbackColor: Int): Int {
+        if (!isOverrideActive()) return fallbackColor
+        return getOnAccentColor(bgColor)
     }
 
     @JvmStatic
@@ -464,8 +868,8 @@ object PureThemeManager {
     ) {
         val pressed = PureThemePalette.mix(accent, 0xFF000000.toInt(), 0.16f)
         val soft = PureThemePalette.withAlpha(accent, if (isDark) 0x2E else 0x22)
-        val readableAccent = if (isDark && ColorUtils.calculateLuminance(accent) < 0.22) {
-            PureThemePalette.mix(accent, 0xFFFFFFFF.toInt(), 0.35f)
+        val readableAccent = if (isDark && ColorUtils.calculateLuminance(accent) < 0.28) {
+            PureThemePalette.mix(accent, 0xFFFFFFFF.toInt(), 0.28f)
         } else {
             accent
         }
@@ -618,6 +1022,7 @@ object PureThemeManager {
         map.put(Theme.key_chat_goDownButtonCounterBackground, accent)
         map.put(Theme.key_chat_goDownButtonCounter, onAccent)
         map.put(Theme.key_chat_messagePanelSend, readableAccent)
+        map.put(Theme.key_chat_editMediaButton, accent)
         map.put(Theme.key_chat_messagePanelVoiceBackground, accent)
         map.put(Theme.key_chat_messagePanelVoicePressed, onAccent)
         map.put(Theme.key_chat_messagePanelVoiceDuration, onAccent)
@@ -646,9 +1051,46 @@ object PureThemeManager {
         map.put(Theme.key_chat_inContactIcon, onAccent)
         map.put(Theme.key_chat_inReactionButtonBackground, accent)
         map.put(Theme.key_chat_inReactionButtonText, readableAccent)
+        map.put(Theme.key_chat_inReactionButtonTextSelected, onAccent)
+        map.put(Theme.key_chat_reactionServiceButtonBackgroundSelected, accent)
+        map.put(Theme.key_chat_reactionServiceButtonTextSelected, onAccent)
+
+        // Bots, inline buttons, links, progress indicators, location & menus
+        map.put(Theme.key_chat_botSwitchToInlineText, readableAccent)
+        map.put(Theme.key_chat_botButtonText, readableAccent)
+        map.put(Theme.key_chat_compact_botButtonText, readableAccent)
+        map.put(Theme.key_chat_serviceLink, readableAccent)
+        map.put(Theme.key_chat_messagePanelCancelInlineBot, readableAccent)
+        map.put(Theme.key_chat_inViaBotNameText, readableAccent)
+        map.put(Theme.key_chat_stickerViaBotNameText, readableAccent)
+        map.put(Theme.key_bot_loadingIcon, readableAccent)
         map.put(Theme.key_chat_msgIvButtonPrimaryIn, accent)
         map.put(Theme.key_chat_msgIvButtonPrimaryInPressed, pressed)
+        map.put(Theme.key_chat_msgIvButtonPrimaryInText, onAccent)
+        map.put(Theme.key_chat_msgIvButtonPrimaryOut, accent)
+        map.put(Theme.key_chat_msgIvButtonPrimaryOutPressed, pressed)
+        map.put(Theme.key_chat_msgIvButtonPrimaryOutText, onAccent)
         map.put(Theme.key_chat_msgIvButtonDefaultInlineInText, readableAccent)
+        map.put(Theme.key_chat_inContactNameText, readableAccent)
+        map.put(Theme.key_chat_linkSelectBackground, soft)
+        map.put(Theme.key_dialogLinkSelection, soft)
+        map.put(Theme.key_share_linkText, readableAccent)
+        map.put(Theme.key_share_linkBackground, soft)
+        map.put(Theme.key_chats_menuItemCheck, readableAccent)
+        map.put(Theme.key_dialogGiftsTabText, readableAccent)
+        map.put(Theme.key_contextProgressInner1, accent)
+        map.put(Theme.key_contextProgressOuter1, soft)
+        map.put(Theme.key_contextProgressInner3, accent)
+        map.put(Theme.key_contextProgressOuter3, soft)
+        map.put(Theme.key_location_sendLocationBackground, accent)
+        map.put(Theme.key_location_sendLocationIcon, onAccent)
+        map.put(Theme.key_location_sendLocationText, readableAccent)
+        map.put(Theme.key_location_sendLiveLocationBackground, accent)
+        map.put(Theme.key_location_sendLiveLocationIcon, onAccent)
+        map.put(Theme.key_location_sendLiveLocationText, readableAccent)
+        map.put(Theme.key_location_liveLocationProgress, accent)
+        map.put(Theme.key_dialog_liveLocationProgress, accent)
+
         map.put(Theme.key_profile_actionBackground, accent)
         map.put(Theme.key_profile_actionPressedBackground, pressed)
         map.put(Theme.key_profile_actionIcon, onAccent)
@@ -671,7 +1113,7 @@ object PureThemeManager {
         val outSelected = PureThemePalette.mix(outBubble, if (isSystemDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.10f)
         val outText = if (ColorUtils.calculateLuminance(outBubble) > 0.54) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt()
         val outSecondary = if (outText == 0xFF0B0B0C.toInt()) 0xFF4B5563.toInt() else 0xB8FFFFFF.toInt()
-        val outCheck = if (ColorUtils.calculateLuminance(outBubble) > 0.54) PureThemePalette.mix(accent, 0xFF000000.toInt(), 0.15f) else PureThemePalette.mix(accent, 0xFFFFFFFF.toInt(), 0.25f)
+        val outCheck = if (ColorUtils.calculateLuminance(outBubble) > 0.54) PureThemePalette.mix(accent, 0xFF000000.toInt(), 0.18f) else PureThemePalette.mix(accent, 0xFFFFFFFF.toInt(), 0.38f)
 
         map.put(Theme.key_chat_outBubble, outBubble)
         map.put(Theme.key_chat_outBubbleSelected, outSelected)
@@ -698,13 +1140,26 @@ object PureThemeManager {
         map.put(Theme.key_chat_outInstantSelected, outCheck)
         map.put(Theme.key_chat_outGreenCall, outCheck)
         map.put(Theme.key_chat_outForwardedNameText, outCheck)
+        map.put(Theme.key_chat_outViaBotNameText, outCheck)
         map.put(Theme.key_chat_outPsaNameText, outCheck)
         map.put(Theme.key_chat_outReplyLine, outCheck)
+        map.put(Theme.key_chat_outReplyLine2, outCheck)
         map.put(Theme.key_chat_outReplyNameText, outCheck)
         map.put(Theme.key_chat_outReplyMessageText, outSecondary)
         map.put(Theme.key_chat_outReplyMediaMessageText, outSecondary)
         map.put(Theme.key_chat_outReplyMediaMessageSelectedText, outCheck)
+        map.put(Theme.key_chat_outPreviewLine, outCheck)
+        map.put(Theme.key_chat_outPreviewInstantText, outCheck)
+        map.put(Theme.key_chat_outSiteNameText, outCheck)
+        map.put(Theme.key_chat_outFileNameText, outCheck)
+        map.put(Theme.key_chat_outContactNameText, outCheck)
+        map.put(Theme.key_chat_outContactBackground, outCheck)
+        map.put(Theme.key_chat_outContactIcon, outBubble)
+        map.put(Theme.key_chat_outLinkSelectBackground, PureThemePalette.withAlpha(outCheck, 0x33))
         map.put(Theme.key_chat_outReactionButtonBackground, outCheck)
+        map.put(Theme.key_chat_outReactionButtonText, outCheck)
+        map.put(Theme.key_chat_outReactionButtonTextSelected, outText)
+        map.put(Theme.key_chat_msgIvButtonDefaultInlineOutText, outCheck)
         map.put(Theme.key_chat_compact_outBackground, outBubble)
         map.put(Theme.key_chat_compact_outTimeText, outSecondary)
         map.put(Theme.key_chat_compact_outCheck, outCheck)
@@ -723,16 +1178,19 @@ object PureThemeManager {
         val outText = if (isOutLight) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt()
         val outSec = if (isOutLight) 0xFF52525B.toInt() else 0xB8FFFFFF.toInt()
         val isEmeraldDefault = p.mode == PureThemeMode.EMERALD && BalgramConfig.getAccentColorOverride() == 0
+        val readableAccent = if (p.isDark && ColorUtils.calculateLuminance(p.accent) < 0.28) {
+            PureThemePalette.mix(p.accent, 0xFFFFFFFF.toInt(), 0.28f)
+        } else {
+            p.accent
+        }
         val outLink = when {
             isEmeraldDefault -> if (p.isDark) 0xFF6EE7B7.toInt() else 0xFFE6FFF5.toInt()
-            isOutLight && ColorUtils.calculateLuminance(p.accent) > 0.65 -> 0xFF1D4ED8.toInt()
-            !isOutLight && ColorUtils.calculateLuminance(p.accent) < 0.25 -> 0xFF93C5FD.toInt()
+            isOutLight && ColorUtils.calculateLuminance(p.accent) > 0.65 -> PureThemePalette.mix(p.accent, 0xFF000000.toInt(), 0.35f)
+            !isOutLight && ColorUtils.calculateLuminance(p.accent) < 0.28 -> PureThemePalette.mix(p.accent, 0xFFFFFFFF.toInt(), 0.42f)
             else -> p.accent
         }
         val outCheck = when {
             isEmeraldDefault -> if (p.isDark) 0xFF6EE7B7.toInt() else 0xFFFFFFFF.toInt()
-            p.mode == PureThemeMode.BLACK && BalgramConfig.getAccentColorOverride() == 0 -> 0xFF60A5FA.toInt()
-            p.mode == PureThemeMode.WHITE && BalgramConfig.getAccentColorOverride() == 0 -> 0xFF2481CC.toInt()
             else -> outLink
         }
         val outSelected = when {
@@ -752,8 +1210,8 @@ object PureThemeManager {
         val outOverlay = if (isOutLight) 0x1A000000 else 0x26FFFFFF
         val inOverlay = if (p.isDark) 0x22FFFFFF else 0x14000000
 
-        // Core backgrounds & surfaces
-        val screenBg = if (cachedStyle == DesignStyle.MINIMAL_PILL) p.background else p.surfaceMuted
+        // Core backgrounds & surfaces — unified background color across chat list, archive, and all settings screens
+        val screenBg = p.background
         map.put(Theme.key_windowBackgroundWhite, p.surface)
         map.put(Theme.key_windowBackgroundGray, screenBg)
         map.put(Theme.key_windowBackgroundGrayShadow, screenBg)
@@ -790,24 +1248,29 @@ object PureThemeManager {
         map.put(Theme.key_glass_defaultText, p.textPrimary)
         map.put(Theme.key_glass_targetMainTabs, p.surface)
         map.put(Theme.key_glass_targetMainTopPanel, p.surface)
-        map.put(Theme.key_glass_tabSelected, p.accent)
-        map.put(Theme.key_glass_tabSelectedText, p.accent)
+        map.put(Theme.key_glass_tabSelected, readableAccent)
+        map.put(Theme.key_glass_tabSelectedText, readableAccent)
         map.put(Theme.key_glass_tabUnselected, p.textSecondary)
 
+        val btnPressed = PureThemePalette.mix(
+            p.buttonBg,
+            if (ColorUtils.calculateLuminance(p.buttonBg) < 0.2) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(),
+            0.14f
+        )
         map.put(Theme.key_chats_actionBackground, p.buttonBg)
-        map.put(Theme.key_chats_actionPressedBackground, accentPressed)
+        map.put(Theme.key_chats_actionPressedBackground, btnPressed)
         map.put(Theme.key_chats_actionIcon, p.buttonText)
         map.put(Theme.key_featuredStickers_addButton, p.buttonBg)
         map.put(Theme.key_featuredStickers_addButton2, p.buttonBg)
-        map.put(Theme.key_featuredStickers_addButtonPressed, PureThemePalette.mix(p.buttonBg, if (p.isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.14f))
+        map.put(Theme.key_featuredStickers_addButtonPressed, btnPressed)
         map.put(Theme.key_featuredStickers_buttonText, p.buttonText)
         map.put(Theme.key_featuredStickers_buttonProgress, p.buttonText)
         map.put(Theme.key_profile_actionBackground, p.buttonBg)
-        map.put(Theme.key_profile_actionPressedBackground, PureThemePalette.mix(p.buttonBg, if (p.isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.14f))
+        map.put(Theme.key_profile_actionPressedBackground, btnPressed)
         map.put(Theme.key_profile_actionIcon, p.buttonText)
         map.put(Theme.key_buttonNeutral, p.surfaceElevated)
         map.put(Theme.key_buttonNeutralText, p.textPrimary)
-        map.put(Theme.key_dialogButton, if (p.mode == PureThemeMode.BLACK && BalgramConfig.getAccentColorOverride() == 0) 0xFF60A5FA.toInt() else p.accent)
+        map.put(Theme.key_dialogButton, readableAccent)
         map.put(Theme.key_windowBackgroundWhiteLinkSelection, accentSoft)
         map.put(Theme.key_switchTrack, p.switchUnchecked)
         map.put(Theme.key_switchTrackBlue, p.switchUnchecked)
@@ -822,7 +1285,6 @@ object PureThemeManager {
         // ActionBar & actionMode & submenu
         val headerBg = when {
             !p.isDark -> p.surface
-            p.mode == PureThemeMode.EMERALD -> screenBg
             else -> p.background
         }
         val headerFg = p.textPrimary
@@ -837,6 +1299,7 @@ object PureThemeManager {
         map.put(Theme.key_actionBarActionModeDefaultTop, headerBg)
         map.put(Theme.key_actionBarActionModeDefaultIcon, p.textPrimary)
         map.put(Theme.key_actionBarActionModeDefaultSelector, p.selector)
+        map.put(Theme.key_actionBarActionModeReactionText, p.textPrimary)
         map.put(Theme.key_actionBarDefaultSubmenuBackground, p.surfaceElevated)
         map.put(Theme.key_actionBarDefaultSubmenuItem, p.textPrimary)
         map.put(Theme.key_actionBarDefaultSubmenuItemIcon, p.icon)
@@ -850,14 +1313,15 @@ object PureThemeManager {
         map.put(Theme.key_actionBarTabUnactiveText, p.textSecondary)
         map.put(Theme.key_actionBarTabSelector, p.selector)
         map.put(Theme.key_profile_tabSelectedLine, p.accent)
-        map.put(Theme.key_profile_tabSelectedText, p.accent)
+        map.put(Theme.key_profile_tabSelectedText, readableAccent)
         map.put(Theme.key_profile_tabText, p.textSecondary)
         map.put(Theme.key_profile_tabSelector, p.selector)
-        map.put(Theme.key_telegram_color_dialogsLogo, if (cachedStyle == DesignStyle.OLD_CLASSIC && !p.isDark) p.textPrimary else p.accent)
-        map.put(Theme.key_windowBackgroundWhiteBlueButton, if (p.mode == PureThemeMode.BLACK && BalgramConfig.getAccentColorOverride() == 0) 0xFF60A5FA.toInt() else p.accent)
+        map.put(Theme.key_telegram_color_dialogsLogo, if (cachedStyle == DesignStyle.OLD_CLASSIC && !p.isDark) p.textPrimary else readableAccent)
+        map.put(Theme.key_windowBackgroundWhiteBlueButton, readableAccent)
         map.put(Theme.key_profile_title, p.textPrimary)
         map.put(Theme.key_profile_status, p.textSecondary)
-        map.put(Theme.key_profile_creatorIcon, p.accent)
+        map.put(Theme.key_avatar_subtitleInProfileBlue, p.textSecondary)
+        map.put(Theme.key_profile_creatorIcon, readableAccent)
         map.put(Theme.key_avatar_backgroundActionBarBlue, headerBg)
         map.put(Theme.key_avatar_actionBarIconBlue, headerFg)
         map.put(Theme.key_avatar_actionBarSelectorBlue, p.selector)
@@ -866,11 +1330,12 @@ object PureThemeManager {
         map.put(Theme.key_dialogBackground, p.surfaceElevated)
         map.put(Theme.key_dialogBackgroundGray, p.background)
         map.put(Theme.key_dialogGiftsBackground, p.background)
+        map.put(Theme.key_dialogIcon, p.icon)
         map.put(Theme.key_table_background, p.surfaceElevated)
         map.put(Theme.key_table_border, p.divider)
         map.put(Theme.key_wallet_comment, p.inBubble)
         map.put(Theme.key_wallet_out_commentBorder, p.divider)
-        map.put(Theme.key_wallet_inputCurrency, p.accent)
+        map.put(Theme.key_wallet_inputCurrency, readableAccent)
         map.put(Theme.key_dialogTextBlack, p.textPrimary)
         map.put(Theme.key_dialogTextGray, p.textSecondary)
         map.put(Theme.key_dialogTextGray2, p.textSecondary)
@@ -882,32 +1347,51 @@ object PureThemeManager {
         map.put(Theme.key_dialogSearchHint, p.textHint)
         map.put(Theme.key_dialogSearchIcon, p.icon)
         map.put(Theme.key_dialogSearchText, p.textPrimary)
+        map.put(Theme.key_dialogGrayLine, p.divider)
+        map.put(Theme.key_dialogInputField, p.divider)
+        map.put(Theme.key_dialogEmptyText, p.textSecondary)
+        map.put(Theme.key_dialogEmptyImage, p.textHint)
         map.put(Theme.key_sheet_scrollUp, p.divider)
         map.put(Theme.key_sheet_other, p.icon)
+        map.put(Theme.key_groupcreate_sectionText, p.textSecondary)
+        map.put(Theme.key_groupcreate_hintText, p.textHint)
+        map.put(Theme.key_groupcreate_spanText, p.textPrimary)
+        map.put(Theme.key_groupcreate_spanBackground, p.surfaceElevated)
+        map.put(Theme.key_groupcreate_spanDelete, p.icon)
+        map.put(Theme.key_sharedMedia_linkPlaceholderText, p.textSecondary)
+        map.put(Theme.key_stickers_menu, p.icon)
+        map.put(Theme.key_stickers_menuSelector, p.selector)
 
         // Chats list
+        val mutedCounterBg = if (isEmeraldDefault) (if (p.isDark) 0xFF214237.toInt() else 0xFFB8CFC5.toInt()) else if (p.isDark) 0xFF3F3F46.toInt() else 0xFFD1D5DB.toInt()
         map.put(Theme.key_chats_name, p.textPrimary)
-        map.put(Theme.key_chats_nameArchived, p.textSecondary)
+        map.put(Theme.key_chats_nameArchived, p.textPrimary)
+        map.put(Theme.key_chats_secretName, p.textPrimary)
+        map.put(Theme.key_chats_secretIcon, readableAccent)
+        map.put(Theme.key_chats_draft, 0xFFEF4444.toInt())
         map.put(Theme.key_chats_message, p.textSecondary)
-        map.put(Theme.key_chats_messageArchived, p.textHint)
+        map.put(Theme.key_chats_messageArchived, p.textSecondary)
         map.put(Theme.key_chats_message_threeLines, p.textSecondary)
-        val nameMessageColor = if (isEmeraldDefault) p.accent else p.textPrimary
-        val actionMessageColor = p.accent
+        val nameMessageColor = if (isEmeraldDefault) readableAccent else p.textPrimary
+        val actionMessageColor = readableAccent
         map.put(Theme.key_chats_nameMessage, nameMessageColor)
-        map.put(Theme.key_chats_nameMessageArchived, if (isEmeraldDefault) p.accent else p.textSecondary)
+        map.put(Theme.key_chats_nameMessageArchived, if (isEmeraldDefault) readableAccent else p.textPrimary)
         map.put(Theme.key_chats_nameMessage_threeLines, nameMessageColor)
-        map.put(Theme.key_chats_nameMessageArchived_threeLines, if (isEmeraldDefault) p.accent else p.textSecondary)
+        map.put(Theme.key_chats_nameMessageArchived_threeLines, if (isEmeraldDefault) readableAccent else p.textPrimary)
         map.put(Theme.key_chats_actionMessage, actionMessageColor)
-        map.put(Theme.key_chats_mentionIcon, p.accent)
+        map.put(Theme.key_chats_mentionIcon, readableAccent)
         map.put(Theme.key_chats_date, p.textHint)
         map.put(Theme.key_chats_date_bold, p.textSecondary)
-        map.put(Theme.key_chats_unreadCounterMuted, if (isEmeraldDefault) (if (p.isDark) 0xFF214237.toInt() else 0xFFB8CFC5.toInt()) else if (p.isDark) 0xFF3F3F46.toInt() else 0xFFD1D5DB.toInt())
+        map.put(Theme.key_chats_unreadCounterMuted, mutedCounterBg)
+        map.put(Theme.key_topics_unreadCounter, p.accent)
+        map.put(Theme.key_topics_unreadCounterMuted, mutedCounterBg)
         map.put(Theme.key_chats_pinnedIcon, p.textHint)
+        map.put(Theme.key_chats_muteIcon, p.textSecondary)
         map.put(Theme.key_chats_pinnedOverlay, p.surface)
         map.put(Theme.key_chats_menuBackground, p.surface)
         map.put(Theme.key_chats_menuItemText, p.textPrimary)
         map.put(Theme.key_chats_menuItemIcon, p.icon)
-        map.put(Theme.key_chats_tabUnreadUnactiveBackground, if (isEmeraldDefault) (if (p.isDark) 0xFF214237.toInt() else 0xFFB8CFC5.toInt()) else if (p.isDark) 0xFF3F3F46.toInt() else 0xFFD1D5DB.toInt())
+        map.put(Theme.key_chats_tabUnreadUnactiveBackground, mutedCounterBg)
         map.put(Theme.key_chats_verifiedBackground, p.accent)
         map.put(Theme.key_chats_verifiedCheck, p.onAccent)
         map.put(Theme.key_profile_verifiedBackground, p.accent)
@@ -940,7 +1424,7 @@ object PureThemeManager {
         map.put(Theme.key_chat_outBubbleShadow, 0)
         map.put(Theme.key_chat_messageTextIn, p.inBubbleText)
         map.put(Theme.key_chat_messageTextOut, outText)
-        map.put(Theme.key_chat_messageLinkIn, p.accent)
+        map.put(Theme.key_chat_messageLinkIn, readableAccent)
         map.put(Theme.key_chat_messageLinkOut, outLink)
         map.put(Theme.key_chat_inTimeText, p.inBubbleSecondary)
         map.put(Theme.key_chat_inTimeSelectedText, p.inBubbleSecondary)
@@ -961,19 +1445,24 @@ object PureThemeManager {
         map.put(Theme.key_chat_outGreenCall, outCheck)
         map.put(Theme.key_chat_recordTime, p.textSecondary)
         map.put(Theme.key_chat_outForwardedNameText, outLink)
+        map.put(Theme.key_chat_outViaBotNameText, outLink)
         map.put(Theme.key_chat_outPsaNameText, outLink)
         map.put(Theme.key_chat_outReactionButtonBackground, outCheck)
-        map.put(Theme.key_chat_inReplyLine, p.accent)
-        map.put(Theme.key_chat_inReplyNameText, p.accent)
+        map.put(Theme.key_chat_outReactionButtonText, outCheck)
+        map.put(Theme.key_chat_outReactionButtonTextSelected, outText)
+        map.put(Theme.key_chat_msgIvButtonDefaultInlineOutText, outLink)
+        map.put(Theme.key_chat_outLinkSelectBackground, PureThemePalette.withAlpha(outCheck, 0x33))
+        map.put(Theme.key_chat_inReplyLine, readableAccent)
+        map.put(Theme.key_chat_inReplyNameText, readableAccent)
         map.put(Theme.key_chat_inReplyMessageText, p.inBubbleSecondary)
         map.put(Theme.key_chat_inReplyMediaMessageText, p.inBubbleSecondary)
-        map.put(Theme.key_chat_inReplyMediaMessageSelectedText, p.accent)
-        map.put(Theme.key_chat_inPreviewLine, p.accent)
-        map.put(Theme.key_chat_inPreviewInstantText, p.accent)
-        map.put(Theme.key_chat_inSiteNameText, p.accent)
-        map.put(Theme.key_chat_inForwardedNameText, p.accent)
-        map.put(Theme.key_chat_inViaBotNameText, p.accent)
-        map.put(Theme.key_chat_inFileNameText, p.accent)
+        map.put(Theme.key_chat_inReplyMediaMessageSelectedText, readableAccent)
+        map.put(Theme.key_chat_inPreviewLine, readableAccent)
+        map.put(Theme.key_chat_inPreviewInstantText, readableAccent)
+        map.put(Theme.key_chat_inSiteNameText, readableAccent)
+        map.put(Theme.key_chat_inForwardedNameText, readableAccent)
+        map.put(Theme.key_chat_inViaBotNameText, readableAccent)
+        map.put(Theme.key_chat_inFileNameText, readableAccent)
         map.put(Theme.key_chat_inFileBackground, p.accent)
         map.put(Theme.key_chat_inFileBackgroundSelected, accentPressed)
         map.put(Theme.key_chat_inFileProgress, p.accent)
@@ -984,7 +1473,7 @@ object PureThemeManager {
         map.put(Theme.key_chat_inLoaderSelected, accentPressed)
         map.put(Theme.key_chat_inAudioProgress, p.accent)
         map.put(Theme.key_chat_inAudioSelectedProgress, accentPressed)
-        map.put(Theme.key_chat_inAudioTitleText, p.accent)
+        map.put(Theme.key_chat_inAudioTitleText, readableAccent)
         map.put(Theme.key_chat_inAudioPerformerText, p.inBubbleSecondary)
         map.put(Theme.key_chat_inAudioDurationText, p.inBubbleSecondary)
         map.put(Theme.key_chat_inAudioDurationSelectedText, p.inBubbleSecondary)
@@ -1029,9 +1518,18 @@ object PureThemeManager {
         map.put(Theme.key_player_actionBarItems, p.icon)
         map.put(Theme.key_player_time, p.textSecondary)
         map.put(Theme.key_player_button, p.icon)
-        map.put(Theme.key_player_buttonActive, p.accent)
+        map.put(Theme.key_player_buttonActive, readableAccent)
         map.put(Theme.key_dialogShadowLine, p.divider)
+        map.put(Theme.key_inappPlayerBackground, p.surface)
+        map.put(Theme.key_inappPlayerTitle, p.textPrimary)
+        map.put(Theme.key_inappPlayerPerformer, p.textPrimary)
         map.put(Theme.key_inappPlayerClose, p.icon)
+        val callBg = if (p.isDark && ColorUtils.calculateLuminance(p.accent) > 0.70) p.surfaceElevated else p.accent
+        val callText = PureThemePalette.contrastOnColor(callBg)
+        val callMutedBg = if (ColorUtils.calculateLuminance(callText) > 0.56) 0xFF3F3F46.toInt() else 0xFFD4D4D8.toInt()
+        map.put(Theme.key_returnToCallBackground, callBg)
+        map.put(Theme.key_returnToCallMutedBackground, callMutedBg)
+        map.put(Theme.key_returnToCallText, callText)
         map.put(Theme.key_dialogLineProgress, p.accent)
         map.put(Theme.key_dialogLineProgressBackground, PureThemePalette.withAlpha(p.accent, 0x33))
         map.put(Theme.key_dialog_inlineProgress, p.accent)
@@ -1041,12 +1539,24 @@ object PureThemeManager {
         map.put(Theme.key_checkbox, p.accent)
 
         map.put(Theme.key_chat_outReplyLine, outLink)
+        map.put(Theme.key_chat_outReplyLine2, outLink)
         map.put(Theme.key_chat_outReplyNameText, outLink)
         map.put(Theme.key_chat_outReplyMessageText, outSec)
         map.put(Theme.key_chat_outReplyMediaMessageText, outSec)
         map.put(Theme.key_chat_outReplyMediaMessageSelectedText, outLink)
         map.put(Theme.key_chat_outPreviewLine, outLink)
+        map.put(Theme.key_chat_outPreviewInstantText, outLink)
         map.put(Theme.key_chat_outSiteNameText, outLink)
+        map.put(Theme.key_chat_outFileNameText, outLink)
+        map.put(Theme.key_chat_outContactNameText, outLink)
+        map.put(Theme.key_chat_outContactBackground, outCheck)
+        map.put(Theme.key_chat_outContactIcon, outMediaIcon)
+        map.put(Theme.key_chat_botKeyboardButtonText, p.textPrimary)
+        map.put(Theme.key_chat_botKeyboardButtonBackground, p.surfaceElevated)
+        map.put(
+            Theme.key_chat_botKeyboardButtonBackgroundPressed,
+            PureThemePalette.mix(p.surfaceElevated, p.accent, if (p.isDark) 0.24f else 0.16f)
+        )
         map.put(Theme.key_chat_outCodeBackground, if (isOutLight) 0x1A000000 else 0x2A000000)
         map.put(Theme.key_chat_serviceBackground, p.servicePill)
         map.put(Theme.key_chat_serviceBackgroundSelected, p.surfaceElevated)
@@ -1086,7 +1596,7 @@ object PureThemeManager {
         map.put(Theme.key_chat_compact_inAudioDuration, p.inBubbleSecondary)
         map.put(Theme.key_chat_compact_inWaveform, p.accent)
         map.put(Theme.key_chat_compact_inWaveformBackground, PureThemePalette.withAlpha(p.accent, 0x42))
-        map.put(Theme.key_chat_compact_inTranscribeButton, p.accent)
+        map.put(Theme.key_chat_compact_inTranscribeButton, readableAccent)
         map.put(Theme.key_chat_compact_outTranscribeButton, outCheck)
         map.put(Theme.key_chat_compact_replyText, p.inBubbleSecondary)
         map.put(Theme.key_chat_compact_sideButtonIcon, p.icon)
@@ -1116,11 +1626,43 @@ object PureThemeManager {
         map.put(Theme.key_chat_emojiPanelBackground, p.background)
         map.put(Theme.key_chat_emojiPanelShadowLine, p.divider)
         map.put(Theme.key_chat_emojiPanelIcon, p.icon)
+        map.put(Theme.key_chat_emojiBottomPanelIcon, p.icon)
+        map.put(Theme.key_chat_emojiPanelIconSelected, readableAccent)
+        map.put(Theme.key_chat_emojiPanelStickerPackSelector, p.surfaceElevated)
+        map.put(Theme.key_chat_emojiSearchBackground, p.surface)
+        map.put(Theme.key_chat_emojiSearchIcon, p.icon)
         map.put(Theme.key_chat_emojiPanelEmptyText, p.textSecondary)
         map.put(Theme.key_chat_emojiPanelBackspace, p.icon)
         map.put(Theme.key_chat_emojiPanelStickerSetName, p.textPrimary)
         map.put(Theme.key_chat_emojiPanelTrendingTitle, p.textPrimary)
         map.put(Theme.key_chat_emojiPanelTrendingDescription, p.textSecondary)
+        map.put(Theme.key_chat_inAdminText, p.textSecondary)
+        map.put(Theme.key_chat_inAdminSelectedText, p.textSecondary)
+        map.put(Theme.key_chat_inContactPhoneText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inContactPhoneSelectedText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inAudioPerformerSelectedText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inFileInfoText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inFileInfoSelectedText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inVenueInfoText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inVenueInfoSelectedText, p.inBubbleSecondary)
+        map.put(Theme.key_chat_inPsaNameText, readableAccent)
+        map.put(Theme.key_chat_outAdminText, outSec)
+        map.put(Theme.key_chat_outAdminSelectedText, outSec)
+        map.put(Theme.key_chat_outContactPhoneText, outSec)
+        map.put(Theme.key_chat_outContactPhoneSelectedText, outSec)
+        map.put(Theme.key_chat_outAudioPerformerSelectedText, outSec)
+        map.put(Theme.key_chat_outFileInfoText, outSec)
+        map.put(Theme.key_chat_outFileInfoSelectedText, outSec)
+        map.put(Theme.key_chat_outVenueInfoText, outSec)
+        map.put(Theme.key_chat_outVenueInfoSelectedText, outSec)
+        map.put(Theme.key_chat_secretChatStatusText, p.textSecondary)
+        map.put(Theme.key_chat_searchPanelText, p.textPrimary)
+        map.put(Theme.key_chat_searchPanelIcons, p.icon)
+        map.put(Theme.key_chat_attachPermissionText, p.textSecondary)
+        map.put(Theme.key_chat_attachContactText, p.textPrimary)
+        map.put(Theme.key_chat_compact_topicSeparatorText, p.textSecondary)
+        map.put(Theme.key_chat_compact_pullingDownText, p.textSecondary)
+        map.put(Theme.key_chat_compact_topicEmptyText, p.textSecondary)
     }
 
     /**
@@ -1160,6 +1702,12 @@ object PureThemeManager {
         refreshCache()
         val appContext = context ?: ApplicationLoader.applicationContext ?: return
         AndroidUtilities.runOnUIThread {
+            try {
+                if (Theme.getActiveTheme() != null) {
+                    Theme.refreshThemeColors()
+                }
+            } catch (_: Throwable) {
+            }
             try {
                 Theme.reloadAllResources(appContext)
             } catch (_: Throwable) {

@@ -19,6 +19,7 @@ import com.balgram.pure.network.TgWsProxyLogger
 import com.balgram.pure.network.TgWsProxyManager
 import com.balgram.pure.network.TgWsProxyNetworkMonitor
 import com.balgram.pure.network.TgWsProxyRoutes
+import com.balgram.pure.network.wsproxy.LocalWsProxyServer
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemePalette
@@ -36,7 +37,7 @@ import org.telegram.ui.ProxyListActivity
  * "Обход блокировок" settings screen (built-in proxy).
  * Zero icons inside sub-screen controls, uniform 16dp alignment, clean status hero card.
  */
-class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListener {
+class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListener, LocalWsProxyServer.StatusListener {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
@@ -47,15 +48,26 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
     private var diagExpanded = false
     private var lastPingText: String? = null
     private var isPinging = false
+    private var wsLastCheckText: String? = null
+    private var isWsChecking = false
 
     override fun onFragmentCreate(): Boolean {
         TgWsProxyManager.addStatusListener(this)
+        LocalWsProxyServer.addListener(this)
         return super.onFragmentCreate()
     }
 
     override fun onFragmentDestroy() {
         TgWsProxyManager.removeStatusListener(this)
+        LocalWsProxyServer.removeListener(this)
         super.onFragmentDestroy()
+    }
+
+    override fun onWsProxyStatusChanged() {
+        val ctx = parentActivity ?: return
+        AndroidUtilities.runOnUIThread {
+            if (parentActivity != null) rebuildUi(ctx)
+        }
     }
 
     override fun onResume() {
@@ -73,7 +85,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Обход блокировок", "Proxy bypass"))
+        actionBar.setTitle(BalgramLocale.tr("Обход блокировок", "Connection bypass"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -152,7 +164,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
     }
 
     private fun rebuildUi(context: Context) {
-        actionBar.setTitle(BalgramLocale.tr("Обход блокировок", "Proxy bypass"))
+        actionBar.setTitle(BalgramLocale.tr("Обход блокировок", "Connection bypass"))
         val container = contentLayout ?: return
         container.removeAllViews()
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
@@ -166,9 +178,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
         val activeRoute = TgWsProxyRoutes.activeRouteForNetwork(net).title
 
         // 1. Hero status card
-        val heroCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f))
-        }
+        val heroCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
         val titleRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -270,7 +280,8 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
         val mainCard = BalgramSettingsUi.createCard(context)
         val autoStartRow = BalgramSettingsUi.createSwitchRow(
             context = context,
-            title = BalgramLocale.tr("Автозапуск при старте", "Auto-start on launch"),
+            title = BalgramLocale.tr("Автозапуск", "Auto-start"),
+            subtitle = BalgramLocale.tr("Включать обход при старте", "Enable bypass on app launch"),
             checked = BalgramConfig.isTgWsAutoStart(),
             showDivider = true
         ) { BalgramConfig.setTgWsAutoStart(it) }
@@ -285,6 +296,181 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             ) { showStatusDialog() }
         )
         BalgramSettingsUi.addCardWithEdges(container, mainCard)
+
+        // 2.5 Autonomous WebSocket proxy (AUTO Telegram gateways / CUSTOM wss:// relay)
+        container.addView(
+            BalgramSettingsUi.createSectionHeader(
+                context,
+                BalgramLocale.tr("WebSocket-прокси", "WebSocket proxy")
+            )
+        )
+        val wsCard = BalgramSettingsUi.createCard(context)
+        val wsEnabled = BalgramConfig.isWsProxyEnabled()
+        val wsMode = BalgramConfig.getWsProxyMode()
+        val isWsCustom = wsMode == BalgramConfig.WSPROXY_MODE_CUSTOM
+        val wsSnap = LocalWsProxyServer.getSnapshot()
+        val wsDotColor = when {
+            !wsEnabled -> BalgramSettingsUi.neutralDotColor()
+            wsSnap.state == LocalWsProxyServer.State.RUNNING -> BalgramSettingsUi.successColor()
+            wsSnap.state == LocalWsProxyServer.State.STARTING -> BalgramSettingsUi.warningColor()
+            wsSnap.state == LocalWsProxyServer.State.ERROR -> BalgramSettingsUi.dangerColor()
+            else -> BalgramSettingsUi.neutralDotColor()
+        }
+        wsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("WebSocket-прокси", "WebSocket proxy"),
+                subtitle = BalgramLocale.tr(
+                    "Автономный SOCKS5-WS мост на 127.0.0.1",
+                    "Autonomous SOCKS5-WS bridge on 127.0.0.1"
+                ),
+                checked = wsEnabled,
+                showDivider = true
+            ) { on ->
+                wsLastCheckText = null
+                if (on && isWsCustom) {
+                    val urlErr = LocalWsProxyServer.validateCustomUrl(BalgramConfig.getWsProxyCustomUrl())
+                    if (urlErr != null) {
+                        Toast.makeText(context, urlErr, Toast.LENGTH_SHORT).show()
+                        rebuildUi(context)
+                        return@createSwitchRow
+                    }
+                }
+                LocalWsProxyServer.setEnabled(on)
+                rebuildUi(context)
+            }
+        )
+        wsCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Режим", "Mode"),
+                value = if (isWsCustom) {
+                    BalgramLocale.tr("Свой ретранслятор", "Custom relay")
+                } else {
+                    BalgramLocale.tr("Авто (шлюзы Telegram)", "Auto (Telegram gateways)")
+                },
+                valueColor = accent,
+                showDivider = true
+            ) {
+                val activity = parentActivity ?: return@createNavRow
+                val labels = arrayOf(
+                    BalgramLocale.tr("Авто (шлюзы Telegram)", "Auto (Telegram gateways)"),
+                    BalgramLocale.tr("Свой ретранслятор", "Custom relay")
+                )
+                val cur = if (isWsCustom) 1 else 0
+                BalgramSettingsUi.showSingleChoiceDialog(
+                    activity,
+                    BalgramLocale.tr("Режим WebSocket-прокси", "WebSocket proxy mode"),
+                    labels,
+                    cur
+                ) { which ->
+                    val nextMode = if (which == 1) BalgramConfig.WSPROXY_MODE_CUSTOM else BalgramConfig.WSPROXY_MODE_AUTO
+                    BalgramConfig.setWsProxyMode(nextMode)
+                    wsLastCheckText = null
+                    if (nextMode == BalgramConfig.WSPROXY_MODE_CUSTOM &&
+                        LocalWsProxyServer.validateCustomUrl(BalgramConfig.getWsProxyCustomUrl()) != null &&
+                        BalgramConfig.isWsProxyEnabled()
+                    ) {
+                        LocalWsProxyServer.setEnabled(false)
+                    } else {
+                        LocalWsProxyServer.onConfigChanged(restartIfRunning = true)
+                    }
+                    rebuildUi(context)
+                }
+            }
+        )
+        if (isWsCustom) {
+            wsCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = BalgramLocale.tr("Адрес ретранслятора", "Relay URL"),
+                    subtitle = BalgramLocale.tr(
+                        "wss://... (опционально {dc} для DC 1–5)",
+                        "wss://... (optional {dc} for DC 1–5)"
+                    ),
+                    value = formatShort(BalgramConfig.getWsProxyCustomUrl(), BalgramLocale.tr("Не задан", "Not set")),
+                    valueColor = accent,
+                    showDivider = true
+                ) {
+                    showTextInputDialog(
+                        title = BalgramLocale.tr("URL WebSocket-ретранслятора", "WebSocket relay URL"),
+                        initial = BalgramConfig.getWsProxyCustomUrl(),
+                        hint = "wss://relay.example.com/apiws",
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                    ) { value ->
+                        val err = LocalWsProxyServer.validateCustomUrl(value)
+                        if (err != null) {
+                            err
+                        } else {
+                            BalgramConfig.setWsProxyCustomUrl(value.trim())
+                            wsLastCheckText = null
+                            LocalWsProxyServer.onConfigChanged(restartIfRunning = true)
+                            rebuildUi(context)
+                            null
+                        }
+                    }
+                }
+            )
+        }
+        val wsStatusWrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(12f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
+        }
+        BalgramSettingsUi.markSegmentRow(wsStatusWrap)
+        val wsStatusRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val wsDot = BalgramSettingsUi.createStatusDot(context, wsDotColor, 8f)
+        (wsDot.layoutParams as LinearLayout.LayoutParams).rightMargin = AndroidUtilities.dp(8f)
+        wsStatusRow.addView(wsDot)
+        wsStatusRow.addView(
+            TextView(context).apply {
+                text = buildString {
+                    append(LocalWsProxyServer.getStatusSummary())
+                    if (!wsLastCheckText.isNullOrBlank()) {
+                        append("\n")
+                        append(wsLastCheckText)
+                    }
+                }
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+                setTextColor(textSecondary)
+                setLineSpacing(AndroidUtilities.dpf2(1.5f), 1f)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        wsStatusWrap.addView(wsStatusRow)
+        val wsCheckBtn = BalgramSettingsUi.createSecondaryButton(
+            context = context,
+            label = if (isWsChecking) {
+                BalgramLocale.tr("Проверка…", "Checking…")
+            } else {
+                BalgramLocale.tr("Проверить соединение", "Test connection")
+            },
+            tintColor = accent
+        ) {
+            if (isWsChecking) return@createSecondaryButton
+            isWsChecking = true
+            wsLastCheckText = BalgramLocale.tr("Проверка WebSocket-шлюза…", "Testing WebSocket gateway…")
+            rebuildUi(context)
+            LocalWsProxyServer.testConnection { ok, _, detail ->
+                isWsChecking = false
+                wsLastCheckText = if (ok) {
+                    BalgramLocale.tr("Проверка ОК: $detail", "Check OK: $detail")
+                } else {
+                    BalgramLocale.tr("Ошибка проверки: $detail", "Check failed: $detail")
+                }
+                if (parentActivity != null) rebuildUi(context)
+            }
+        }
+        wsStatusWrap.addView(
+            wsCheckBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = AndroidUtilities.dp(10f)
+            }
+        )
+        wsCard.addView(wsStatusWrap)
+        BalgramSettingsUi.addCardWithEdges(container, wsCard)
 
         // 3. Подключение (accordion)
         val connCard = BalgramSettingsUi.createCollapsibleCard(
@@ -349,8 +535,8 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             body.addView(
                 BalgramSettingsUi.createNavRow(
                     context = context,
-                    title = BalgramLocale.tr("Размер пула соединений", "Connection pool size"),
-                    subtitle = BalgramLocale.tr("Предварительные WebSocket-каналы", "Pre-warmed WebSocket channels"),
+                    title = BalgramLocale.tr("Размер пула", "Pool size"),
+                    subtitle = BalgramLocale.tr("Заранее открытые WebSocket-каналы", "Pre-warmed WebSocket channels"),
                     value = if (pool == 0) BalgramLocale.tr("Выкл.", "Off") else pool.toString(),
                     valueColor = accent,
                     showDivider = false
@@ -587,7 +773,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Отключать при активном VPN", "Disable on active VPN"),
+                    title = BalgramLocale.tr("Пауза при VPN", "Disable on active VPN"),
                     checked = BalgramConfig.isTgWsDisableOnVpn(),
                     showDivider = true
                 ) { checked ->
@@ -598,7 +784,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Отключать на Wi-Fi", "Disable on Wi-Fi"),
+                    title = BalgramLocale.tr("Пауза на Wi-Fi", "Disable on Wi-Fi"),
                     checked = BalgramConfig.isTgWsDisableOnWifi(),
                     showDivider = true
                 ) { checked ->
@@ -609,7 +795,7 @@ class TgWsProxySettingsActivity : BaseFragment(), TgWsProxyManager.StatusListene
             body.addView(
                 BalgramSettingsUi.createSwitchRow(
                     context = context,
-                    title = BalgramLocale.tr("Отключать на мобильной сети", "Disable on mobile network"),
+                    title = BalgramLocale.tr("Пауза в мобильной сети", "Disable on mobile network"),
                     checked = BalgramConfig.isTgWsDisableOnMobile(),
                     showDivider = true
                 ) { checked ->

@@ -33,6 +33,7 @@ object CloudBackupManager {
 
     private val EXCLUDED_EXACT_KEYS = setOf(
         BalgramConfig.KEY_AI_API_KEY,
+        BalgramConfig.KEY_AI_SERVICES_JSON,
         BalgramConfig.KEY_STT_GROQ_API_KEY,
         BalgramConfig.KEY_TGWS_CF_WORKER_SECRET,
         BalgramConfig.KEY_ANALYTICS_INSTALL_ID,

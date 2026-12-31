@@ -57,11 +57,6 @@ public final class RoundVideoProgressView extends FrameLayout {
                 getWidth() - ringInset,
                 getHeight() - ringInset
         );
-        float glowAlpha = progressPaint.getAlpha() / 255f;
-        if (glowAlpha > 0.01f && getWidth() > 0) {
-            float radius = Math.max(0f, arcBounds.width() * 0.5f - AndroidUtilities.dp(6));
-            com.balgram.pure.media.RoundVideoGlowHelper.drawGlow(canvas, getWidth() * 0.5f, getHeight() * 0.5f, radius, glowAlpha, this);
-        }
         super.dispatchDraw(canvas);
         canvas.drawOval(arcBounds, backgroundPaint);
         canvas.drawArc(arcBounds, -90f, progress * 360f, false, progressPaint);

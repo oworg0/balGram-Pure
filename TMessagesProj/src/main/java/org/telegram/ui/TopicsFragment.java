@@ -3091,15 +3091,18 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 return;
             }
 
+            final boolean purePill = com.balgram.pure.ui.theme.PureUiStyleHelper.isMinimalPill();
             xOffset = inPreviewMode && checkBox != null ? checkBox.getProgress() * AndroidUtilities.dp(30) : 0;
             canvas.save();
-            canvas.translate(xOffset, translateY = -AndroidUtilities.dp(4));
-            canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            canvas.translate(xOffset, translateY = purePill ? 0 : -AndroidUtilities.dp(4));
+            if (!purePill) {
+                canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            }
             super.onDraw(canvas);
             canvas.restore();
             canvas.save();
             canvas.translate(super.translationX, 0);
-            if (drawDivider) {
+            if (drawDivider && !purePill && !com.balgram.pure.ui.theme.PureUiStyleHelper.shouldSkipDialogDivider()) {
                 int left = fullSeparator ? 0 : AndroidUtilities.dp(messagePaddingStart);
                 if (LocaleController.isRTL) {
                     canvas.drawLine(0 - super.translationX, getMeasuredHeight() - 1, getMeasuredWidth() - left, getMeasuredHeight() - 1, Theme.dividerPaint);
@@ -3108,9 +3111,9 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 }
             }
             if ((!isGeneral || archivedChatsDrawable == null || archivedChatsDrawable.outProgress != 0.0f) && (animatedEmojiDrawable != null || forumIcon != null)) {
-                int padding = AndroidUtilities.dp(10);
-                int paddingTop = AndroidUtilities.dp(10);
+                int padding = AndroidUtilities.dp(purePill ? 18 : 10);
                 int size = AndroidUtilities.dp(28);
+                int paddingTop = purePill ? (getMeasuredHeight() - size) / 2 : AndroidUtilities.dp(10);
                 if (animatedEmojiDrawable != null) {
                     if (LocaleController.isRTL) {
                         animatedEmojiDrawable.setBounds(getWidth() - padding - size, paddingTop, getWidth() - padding, paddingTop + size);
@@ -3205,7 +3208,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             }
             if (topic != null && topic.id == 1) {
                 setAnimatedEmojiDrawable(null);
-                setForumIcon(ForumUtilities.createGeneralTopicDrawable(getContext(), 1f, getThemedColor(Theme.key_chat_inMenu), false));
+                setForumIcon(ForumUtilities.createGeneralTopicDrawable(getContext(), 1f, com.balgram.pure.ui.theme.PureUiStyleHelper.resolveGeneralTopicIconColor(getThemedColor(Theme.key_chat_inMenu)), false));
             } else if (topic != null && topic.icon_emoji_id != 0) {
                 setForumIcon(null);
                 if (animatedEmojiDrawable == null || animatedEmojiDrawable.getDocumentId() != topic.icon_emoji_id) {
@@ -3262,15 +3265,14 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         }
 
         private void setHiddenT() {
+            final int generalColor = com.balgram.pure.ui.theme.PureUiStyleHelper.resolveGeneralTopicIconColor(
+                    ColorUtils.blendARGB(getThemedColor(Theme.key_chats_archivePullDownBackground), getThemedColor(Theme.key_avatar_background2Saved), hiddenT)
+            );
             if (forumIcon instanceof ForumUtilities.GeneralTopicDrawable) {
-                ((ForumUtilities.GeneralTopicDrawable) forumIcon).setColor(
-                        ColorUtils.blendARGB(getThemedColor(Theme.key_chats_archivePullDownBackground), getThemedColor(Theme.key_avatar_background2Saved), hiddenT)
-                );
+                ((ForumUtilities.GeneralTopicDrawable) forumIcon).setColor(generalColor);
             }
             if (topicIconInName != null && topicIconInName[0] instanceof ForumUtilities.GeneralTopicDrawable) {
-                ((ForumUtilities.GeneralTopicDrawable) topicIconInName[0]).setColor(
-                        ColorUtils.blendARGB(getThemedColor(Theme.key_chats_archivePullDownBackground), getThemedColor(Theme.key_avatar_background2Saved), hiddenT)
-                );
+                ((ForumUtilities.GeneralTopicDrawable) topicIconInName[0]).setColor(generalColor);
             }
             invalidate();
         }

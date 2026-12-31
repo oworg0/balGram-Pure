@@ -1312,7 +1312,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             super.setBackgroundColor(Color.TRANSPARENT);
             return;
         }
-        if (!blurredBackground) {
+        if (!blurredBackground || com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
             super.setBackgroundColor(actionBarColor);
         }
         if (backButtonImageView != null) {

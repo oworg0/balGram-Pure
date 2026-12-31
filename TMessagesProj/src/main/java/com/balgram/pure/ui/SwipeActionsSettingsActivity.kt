@@ -45,6 +45,7 @@ class SwipeActionsSettingsActivity : BaseFragment() {
     private sealed class ListItem {
         object Preview : ListItem()
         data class Header(val title: String) : ListItem()
+        object DoubleTapCard : ListItem()
         object BehaviorCard : ListItem()
         data class ActionItem(val action: SwipeAction, val enabled: Boolean) : ListItem()
         object Hint : ListItem()
@@ -70,7 +71,7 @@ class SwipeActionsSettingsActivity : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        actionBar?.setTitle(BalgramLocale.tr("Действия свайпом", "Swipe actions"))
+        actionBar?.setTitle(BalgramLocale.tr("Жесты и свайпы", "Gestures & swipes"))
         val nowRu = BalgramLocale.isRussian()
         if (nowRu != lastIsRussian) {
             lastIsRussian = nowRu
@@ -101,9 +102,11 @@ class SwipeActionsSettingsActivity : BaseFragment() {
     private fun rebuildItemsList() {
         items.clear()
         items.add(ListItem.Preview)
+        items.add(ListItem.Header(BalgramLocale.tr("Двойное нажатие", "Double tap")))
+        items.add(ListItem.DoubleTapCard)
         items.add(ListItem.Header(BalgramLocale.tr("Поведение", "Behavior")))
         items.add(ListItem.BehaviorCard)
-        items.add(ListItem.Header(BalgramLocale.tr("Действия", "Actions")))
+        items.add(ListItem.Header(BalgramLocale.tr("Действия свайпом", "Swipe actions")))
         for (a in enabledActions) items.add(ListItem.ActionItem(a, enabled = true))
         items.add(ListItem.Header(BalgramLocale.tr("Отключённые", "Disabled")))
         for (a in disabledActions) items.add(ListItem.ActionItem(a, enabled = false))
@@ -131,7 +134,7 @@ class SwipeActionsSettingsActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Действия свайпом", "Swipe actions"))
+        actionBar.setTitle(BalgramLocale.tr("Жесты и свайпы", "Gestures & swipes"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -147,7 +150,15 @@ class SwipeActionsSettingsActivity : BaseFragment() {
             layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
             isVerticalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(32f))
+            setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(28f))
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bottomInset = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.navigationBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.ime()
+            ).bottom
+            rv.setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(28f) + bottomInset)
+            insets
         }
         val listAdapter = SwipeAdapter(context)
         adapter = listAdapter
@@ -368,12 +379,14 @@ class SwipeActionsSettingsActivity : BaseFragment() {
         private val TYPE_BEHAVIOR = 2
         private val TYPE_ACTION = 3
         private val TYPE_HINT = 4
+        private val TYPE_DOUBLE_TAP = 5
 
         override fun getItemCount(): Int = items.size
 
         override fun getItemViewType(position: Int): Int = when (items[position]) {
             is ListItem.Preview -> TYPE_PREVIEW
             is ListItem.Header -> TYPE_HEADER
+            is ListItem.DoubleTapCard -> TYPE_DOUBLE_TAP
             is ListItem.BehaviorCard -> TYPE_BEHAVIOR
             is ListItem.ActionItem -> TYPE_ACTION
             is ListItem.Hint -> TYPE_HINT
@@ -383,6 +396,16 @@ class SwipeActionsSettingsActivity : BaseFragment() {
             val view: View = when (viewType) {
                 TYPE_PREVIEW -> createInteractivePreviewView(context)
                 TYPE_HEADER -> BalgramSettingsUi.createSectionHeader(context, "", topDp = 16f)
+                TYPE_DOUBLE_TAP -> {
+                    val m = BalgramSettingsUi.sideMarginPx()
+                    val card = BalgramSettingsUi.createCard(context)
+                    LinearLayout(context).apply {
+                        tag = "dt_outer"
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(m, 0, m, 0)
+                        addView(card.apply { tag = "dt_card" }, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+                    }
+                }
                 TYPE_BEHAVIOR -> {
                     val m = BalgramSettingsUi.sideMarginPx()
                     val card = BalgramSettingsUi.createCard(context)
@@ -491,6 +514,48 @@ class SwipeActionsSettingsActivity : BaseFragment() {
             when (val item = items[position]) {
                 is ListItem.Header -> {
                     (holder.itemView as? TextView)?.text = item.title
+                }
+                is ListItem.DoubleTapCard -> {
+                    val card = holder.itemView.findViewWithTag<LinearLayout>("dt_card") ?: return
+                    card.removeAllViews()
+                    val accent = BalgramSettingsUi.accentColor()
+                    lateinit var inRow: LinearLayout
+                    inRow = BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = BalgramLocale.tr("Входящие сообщения", "Incoming messages"),
+                        value = BalgramConfig.getDoubleTapIncoming().title,
+                        valueColor = accent,
+                        showDivider = true
+                    ) {
+                        ChatGesturesHelper.showDoubleTapDropdown(
+                            context = context,
+                            anchor = inRow,
+                            selected = BalgramConfig.getDoubleTapIncoming()
+                        ) { chosen ->
+                            BalgramConfig.setDoubleTapIncoming(chosen)
+                            notifyItemChanged(position)
+                        }
+                    }
+                    card.addView(inRow)
+
+                    lateinit var outRow: LinearLayout
+                    outRow = BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = BalgramLocale.tr("Исходящие сообщения", "Outgoing messages"),
+                        value = BalgramConfig.getDoubleTapOutgoing().title,
+                        valueColor = accent,
+                        showDivider = false
+                    ) {
+                        ChatGesturesHelper.showDoubleTapDropdown(
+                            context = context,
+                            anchor = outRow,
+                            selected = BalgramConfig.getDoubleTapOutgoing()
+                        ) { chosen ->
+                            BalgramConfig.setDoubleTapOutgoing(chosen)
+                            notifyItemChanged(position)
+                        }
+                    }
+                    card.addView(outRow)
                 }
                 is ListItem.ActionItem -> {
                     val outer = holder.itemView as LinearLayout

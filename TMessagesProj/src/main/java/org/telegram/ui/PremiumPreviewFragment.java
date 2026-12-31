@@ -863,28 +863,8 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
             }
             if (view instanceof PremiumFeatureCell) {
                 PremiumFeatureCell cell = (PremiumFeatureCell) view;
-                final boolean localPremiumActive = com.balgram.pure.premium.BalgramLocalPremium.isEnabled();
 
-                if (type == FEATURES_BUSINESS && (getUserConfig().isPremium() || localPremiumActive)) {
-                    if (!getUserConfig().isPremium()) {
-                        if (cell.data.type == PREMIUM_FEATURE_STORIES) {
-                            Bundle args = new Bundle();
-                            args.putLong("dialog_id", UserConfig.getInstance(currentAccount).getClientUserId());
-                            args.putInt("type", MediaActivity.TYPE_STORIES);
-                            presentFragment(new MediaActivity(args, null));
-                        } else if (cell.data.type == PREMIUM_FEATURE_EMOJI_STATUS) {
-                            final long curDocId = com.balgram.pure.premium.BalgramLocalPremium.getLocalEmojiStatusDocId();
-                            showSelectStatusDialog(cell, curDocId == 0L ? UserObject.getEmojiStatusDocumentId(getUserConfig().getCurrentUser()) : curDocId, (documentId, until) -> {
-                                com.balgram.pure.premium.BalgramLocalPremium.setLocalEmojiStatusDocId(documentId == null ? 0L : documentId);
-                                cell.setEmoji(documentId == null ? 0 : documentId, true);
-                            });
-                        } else if (cell.data.type == PREMIUM_FEATURE_FOLDER_TAGS) {
-                            presentFragment(new FiltersSetupActivity().highlightTags());
-                        } else {
-                            presentFragment(new com.balgram.pure.business.LocalBusinessSettingsActivity());
-                        }
-                        return;
-                    }
+                if (type == FEATURES_BUSINESS && getUserConfig().isPremium()) {
                     if (cell.data.type == PREMIUM_FEATURE_BUSINESS_LOCATION) {
                         presentFragment(new LocationActivity());
                     } else if (cell.data.type == PREMIUM_FEATURE_BUSINESS_GREETING_MESSAGES) {
@@ -925,23 +905,6 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                         presentFragment(new BusinessIntroActivity());
                     } else if (cell.data.type == PREMIUM_FEATURE_BUSINESS_CHAT_LINKS) {
                         presentFragment(new BusinessLinksActivity());
-                    }
-                    return;
-                }
-
-                if (type == FEATURES_PREMIUM && !getUserConfig().isPremium() && localPremiumActive) {
-                    if (cell.data.type == PREMIUM_FEATURE_EMOJI_STATUS) {
-                        final long curDocId = com.balgram.pure.premium.BalgramLocalPremium.getLocalEmojiStatusDocId();
-                        showSelectStatusDialog(cell, curDocId == 0L ? UserObject.getEmojiStatusDocumentId(getUserConfig().getCurrentUser()) : curDocId, (documentId, until) -> {
-                            com.balgram.pure.premium.BalgramLocalPremium.setLocalEmojiStatusDocId(documentId == null ? 0L : documentId);
-                            cell.setEmoji(documentId == null ? 0 : documentId, true);
-                        });
-                    } else if (cell.data.type == PREMIUM_FEATURE_FOLDER_TAGS) {
-                        presentFragment(new FiltersSetupActivity().highlightTags());
-                    } else if (cell.data.type == PREMIUM_FEATURE_NAME_COLOR) {
-                        presentFragment(new PeerColorActivity(0));
-                    } else {
-                        presentFragment(new com.balgram.pure.ui.LocalPremiumSettingsActivity());
                     }
                     return;
                 }
@@ -1478,8 +1441,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         featuresStartRow = rowCount;
         rowCount += premiumFeatures.size();
         featuresEndRow = rowCount;
-        final boolean effectivePremium = getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.isEnabled();
-        if (type == FEATURES_BUSINESS && effectivePremium) {
+        if (type == FEATURES_BUSINESS && getUserConfig().isPremium()) {
             sectionRow = rowCount++;
             moreHeaderRow = rowCount++;
             moreFeaturesStartRow = rowCount;
@@ -1495,7 +1457,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
             showAdsInfoRow = rowCount++;
         }
 
-        AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !effectivePremium || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium, 1f, false);
+        AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !getUserConfig().isPremium() || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium, 1f, false);
 
         int buttonHeight = buttonContainer.getVisibility() == View.VISIBLE ? dp(64) : 0;
         layoutManager.setAdditionalHeight(buttonHeight + statusBarHeight - dp(16));
@@ -1971,8 +1933,7 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
                         }
                     }
 
-                    final boolean effectivePremium = getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.isEnabled();
-                    AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !effectivePremium || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium);
+                    AndroidUtilities.updateViewVisibilityAnimated(buttonContainer, !getUserConfig().isPremium() || currentSubscriptionTier != null && currentSubscriptionTier.getMonths() < subscriptionTiers.get(selectedTierIndex).getMonths() && !forcePremium);
                 }
             });
             Path path = new Path();
@@ -2113,16 +2074,15 @@ public class PremiumPreviewFragment extends BaseFragment implements Notification
         private boolean setTierListViewVisibility;
         private boolean tierListViewVisible;
         public void updateText() {
-            final boolean effectivePremium = getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.isEnabled();
             if (type == FEATURES_PREMIUM) {
-                titleView.setText(getString(forcePremium || effectivePremium ? R.string.TelegramPremiumSubscribedTitle : R.string.TelegramPremium));
-                subtitleView.setText(AndroidUtilities.replaceTags(getString(effectivePremium || forcePremium ? R.string.TelegramPremiumSubscribedSubtitle : R.string.TelegramPremiumSubtitle)));
+                titleView.setText(getString(forcePremium || getUserConfig().isPremium() ? R.string.TelegramPremiumSubscribedTitle : R.string.TelegramPremium));
+                subtitleView.setText(AndroidUtilities.replaceTags(getString(getUserConfig().isPremium() || forcePremium ? R.string.TelegramPremiumSubscribedSubtitle : R.string.TelegramPremiumSubtitle)));
             } else if (type == FEATURES_BUSINESS) {
-                titleView.setText(getString(forcePremium || effectivePremium ? R.string.TelegramPremiumSubscribedTitle : R.string.TelegramBusiness));
-                subtitleView.setText(AndroidUtilities.replaceTags(getString(effectivePremium || forcePremium ? R.string.TelegramBusinessSubscribedSubtitleTemp : R.string.TelegramBusinessSubtitleTemp)));
+                titleView.setText(getString(forcePremium || getUserConfig().isPremium() ? R.string.TelegramPremiumSubscribedTitle : R.string.TelegramBusiness));
+                subtitleView.setText(AndroidUtilities.replaceTags(getString(getUserConfig().isPremium() || forcePremium ? R.string.TelegramBusinessSubscribedSubtitleTemp : R.string.TelegramBusinessSubtitleTemp)));
             }
             subtitleView.getLayoutParams().width = Math.min(AndroidUtilities.displaySize.x - dp(42), HintView2.cutInFancyHalf(subtitleView.getText(), subtitleView.getPaint()));
-            boolean tierNotVisible = forcePremium || effectivePremium || BuildVars.IS_BILLING_UNAVAILABLE || IS_PREMIUM_TIERS_UNAVAILABLE || subscriptionTiers.size() <= 1;
+            boolean tierNotVisible = forcePremium || getUserConfig().isPremium() || BuildVars.IS_BILLING_UNAVAILABLE || IS_PREMIUM_TIERS_UNAVAILABLE || subscriptionTiers.size() <= 1;
             if (!setTierListViewVisibility || !tierNotVisible) {
                 tierListView.setVisibility(tierNotVisible ? GONE : VISIBLE);
                 setTierListViewVisibility = true;

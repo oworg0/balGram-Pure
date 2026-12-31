@@ -141,6 +141,11 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     private int overlayAlpha = 255;
     private int overlayOnlyColor;
     private int overlayOnlyAlpha = 255;
+    private boolean useActionBarColorWhenFlat;
+
+    public void setUseActionBarColorWhenFlat(boolean value) {
+        useActionBarColorWhenFlat = value;
+    }
 
     public void setOverlayColorSource(GlassSourceColor sourceColor) {
         overlaySourceColor = sourceColor;
@@ -174,6 +179,20 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     public void draw(@NonNull Canvas canvas) {
         final Rect bounds = getBounds();
         if (bounds.isEmpty() || getAlpha() <= 0) {
+            return;
+        }
+        if (direction == GlassFadeDirection.TOP && com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            final int flatColor = useActionBarColorWhenFlat
+                    ? (Theme.getColor(Theme.key_actionBarDefault) | 0xFF000000)
+                    : (overlaySourceColor != null ? (overlaySourceColor.getColor() | 0xFF000000) : (Theme.getColor(Theme.key_actionBarDefault) | 0xFF000000));
+            final int a = getAlpha();
+            if (a < 255) {
+                canvas.saveLayerAlpha(bounds.left, bounds.top, bounds.right, bounds.bottom, a, Canvas.ALL_SAVE_FLAG);
+                com.balgram.pure.ui.theme.PureUiStyleHelper.drawOpaqueTopHeader(canvas, bounds, flatColor, useActionBarColorWhenFlat);
+                canvas.restore();
+            } else {
+                com.balgram.pure.ui.theme.PureUiStyleHelper.drawOpaqueTopHeader(canvas, bounds, flatColor, useActionBarColorWhenFlat);
+            }
             return;
         }
 

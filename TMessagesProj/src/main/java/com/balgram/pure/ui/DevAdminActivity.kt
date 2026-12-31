@@ -30,9 +30,13 @@ import com.balgram.pure.data.gid.GidScamBaseManager
 import com.balgram.pure.i18n.BalgramLocale
 import com.balgram.pure.icons.BalgramIconManager
 import com.balgram.pure.network.TgWsProxyEngine
+import com.balgram.pure.relay.BalgramBanManager
 import com.balgram.pure.relay.BalgramRelayConfig
 import com.balgram.pure.relay.ConnectionDiagnosticsChecker
 import com.balgram.pure.relay.DevAdminAuth
+import com.balgram.pure.seasonal.SeasonalThemeManager
+import com.balgram.pure.seasonal.SeasonalThemeManager.SeasonalMode
+import com.balgram.pure.seasonal.SeasonalThemeManager.SeasonalTheme
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemePalette
@@ -68,24 +72,40 @@ class DevAdminActivity : BaseFragment() {
         val id: Long,
         val hash: String,
         val username: String,
+        val displayName: String,
         val type: BadgeType,
         val particle: Int,
         val hof: Boolean,
         val hofName: String,
         val since: String
-    )
+    ) {
+        val label: String
+            get() = displayName.ifBlank { hofName }.ifBlank {
+                when {
+                    username.isNotBlank() -> "@$username"
+                    id != 0L -> "ID $id"
+                    else -> hash.take(12)
+                }
+            }
+    }
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
     private var badgeListCard: LinearLayout? = null
+    private var bansListCard: LinearLayout? = null
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "balgram-dev-admin").apply { isDaemon = true }
     }
 
     private var badges: List<AdminBadgeRow> = emptyList()
+    private var bans: List<BalgramBanManager.BanRecord> = emptyList()
+    private var loadingBans = false
     private var searchQuery: String = ""
     private var loadingBadges = false
     private var clearAllBusy = false
+    private var seasonalState: SeasonalThemeManager.SeasonalState = SeasonalThemeManager.getCachedState()
+    private var loadingSeasonal = false
+    private var seasonalBusy = false
     private var lastTestResult: String = ""
     private var testBusy = false
 
@@ -107,7 +127,7 @@ class DevAdminActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Панель управления", "Admin Panel"))
+        actionBar.setTitle(BalgramLocale.tr("Панель управления", "Admin panel"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -121,7 +141,238 @@ class DevAdminActivity : BaseFragment() {
 
         rebuildUi(context)
         fetchAdminBadges()
+        fetchAdminBans()
+        fetchAdminSeasonal()
         return scroll
+    }
+
+    private fun fetchAdminSeasonal() {
+        val ctx = parentActivity ?: return
+        if (loadingSeasonal || !BalgramBadgeManager.isCurrentUserDeveloper()) return
+        loadingSeasonal = true
+        SeasonalThemeManager.fetchAdminSeasonalState(ctx) { ok, state, httpCode, err ->
+            loadingSeasonal = false
+            val act = parentActivity ?: return@fetchAdminSeasonalState
+            if (ok) {
+                seasonalState = state
+                rebuildUi(act)
+            } else if (httpCode == 401) {
+                DevAdminAuth.logoutLocal(act)
+                finishFragment()
+                return@fetchAdminSeasonalState
+            } else if (err.isNotBlank()) {
+                seasonalState = state
+                rebuildUi(act)
+            }
+        }
+    }
+
+    private fun showSeasonalModeDialog(context: Context) {
+        if (seasonalBusy || !BalgramBadgeManager.isCurrentUserDeveloper()) return
+        data class SeasonalOption(val label: String, val mode: SeasonalMode, val theme: SeasonalTheme)
+        val options = ArrayList<SeasonalOption>(10).apply {
+            add(SeasonalOption(BalgramLocale.tr("Автоматически по датам", "Auto by date"), SeasonalMode.AUTO, SeasonalTheme.NONE))
+            add(SeasonalOption(BalgramLocale.tr("Выключить у всех", "Disable for everyone"), SeasonalMode.OFF, SeasonalTheme.NONE))
+            for (theme in SeasonalTheme.SELECTABLE_THEMES) {
+                add(SeasonalOption(theme.displayTitle, SeasonalMode.MANUAL, theme))
+            }
+        }
+        val checkedIndex = options.indexOfFirst { opt ->
+            when (seasonalState.mode) {
+                SeasonalMode.AUTO -> opt.mode == SeasonalMode.AUTO
+                SeasonalMode.OFF -> opt.mode == SeasonalMode.OFF
+                SeasonalMode.MANUAL -> opt.mode == SeasonalMode.MANUAL && opt.theme == seasonalState.theme
+            }
+        }.coerceAtLeast(0)
+        val accent = BalgramSettingsUi.accentColor()
+        val sheetRef = arrayOfNulls<BottomSheet>(1)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BalgramSettingsUi.cardBackgroundColor())
+            setPadding(0, AndroidUtilities.dp(14f), 0, AndroidUtilities.dp(10f))
+        }
+        root.addView(TextView(context).apply {
+            text = BalgramLocale.tr("Сезонные и праздничные украшения", "Seasonal & holiday decorations")
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f)
+            typeface = AndroidUtilities.bold()
+            setTextColor(BalgramSettingsUi.textPrimary())
+            setPadding(
+                AndroidUtilities.dp(18f),
+                AndroidUtilities.dp(2f),
+                AndroidUtilities.dp(18f),
+                AndroidUtilities.dp(10f)
+            )
+        })
+        root.addView(BalgramSettingsUi.createDivider(context, 0f))
+
+        val listWrap = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        options.forEachIndexed { idx, opt ->
+            listWrap.addView(
+                BalgramSettingsUi.createRadioRow(
+                    context = context,
+                    title = opt.label,
+                    selected = idx == checkedIndex,
+                    accent = accent,
+                    showDivider = idx < options.lastIndex
+                ) {
+                    sheetRef[0]?.dismiss()
+                    applyAdminSeasonalSelection(context, opt.mode, opt.theme)
+                }
+            )
+        }
+        val scroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(listWrap, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val sheet = BottomSheet.Builder(context).setCustomView(root).create()
+        sheetRef[0] = sheet
+        showDialog(sheet)
+    }
+
+    private fun applyAdminSeasonalSelection(context: Context, mode: SeasonalMode, theme: SeasonalTheme) {
+        if (seasonalBusy) return
+        seasonalBusy = true
+        val progress = AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER)
+        progress.setCanCancel(false)
+        progress.show()
+        SeasonalThemeManager.updateAdminSeasonalConfig(context, mode, theme) { ok, state, httpCode, err ->
+            seasonalBusy = false
+            try { progress.dismiss() } catch (_: Throwable) {}
+            val act = parentActivity ?: return@updateAdminSeasonalConfig
+            if (ok) {
+                seasonalState = state
+                rebuildUi(act)
+                Toast.makeText(
+                    act,
+                    BalgramLocale.trFmt(
+                        "Обновлено: %s (%s)",
+                        "Updated: %s (%s)",
+                        state.modeDisplayText,
+                        state.resolvedTheme.displayTitle
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                if (httpCode == 401) {
+                    DevAdminAuth.logoutLocal(act)
+                    finishFragment()
+                    return@updateAdminSeasonalConfig
+                }
+                Toast.makeText(
+                    act,
+                    BalgramLocale.trFmt("Ошибка сохранения: %s", "Failed to save: %s", err),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun fetchAdminBans() {
+        val ctx = parentActivity ?: return
+        if (loadingBans) return
+        loadingBans = true
+        BalgramBanManager.fetchBans(ctx) { ok, list, httpCode, err ->
+            loadingBans = false
+            val act = parentActivity ?: return@fetchBans
+            if (ok) {
+                bans = list
+            } else if (httpCode == 401) {
+                DevAdminAuth.logoutLocal(act)
+                finishFragment()
+                return@fetchBans
+            } else if (err.isNotBlank()) {
+                Toast.makeText(
+                    act,
+                    BalgramLocale.trFmt("Ошибка загрузки банов: %s", "Failed to load bans: %s", err),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            renderBansListItems(act)
+        }
+    }
+
+    private fun renderBansListItems(context: Context) {
+        val listCard = bansListCard ?: return
+        listCard.removeAllViews()
+        val textSecondary = BalgramSettingsUi.textSecondary()
+        val danger = BalgramSettingsUi.dangerColor()
+
+        if (loadingBans && bans.isEmpty()) {
+            listCard.addView(TextView(context).apply {
+                text = BalgramLocale.tr("Загрузка блокировок…", "Loading bans…")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                setTextColor(textSecondary)
+                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
+            })
+            return
+        }
+        if (bans.isEmpty()) {
+            listCard.addView(TextView(context).apply {
+                text = BalgramLocale.tr("Активных блокировок нет", "No active bans")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                setTextColor(textSecondary)
+                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
+            })
+            return
+        }
+        bans.forEachIndexed { idx, row ->
+            val sub = buildString {
+                append(
+                    if (row.isDeviceScope) {
+                        BalgramLocale.tr("Аккаунт + устройство", "Account + device")
+                    } else {
+                        BalgramLocale.tr("Только аккаунт", "Account only")
+                    }
+                )
+                if (row.userId.isNotBlank() && row.username.isNotBlank()) append(" · ID ${row.userId}")
+                if (row.reason.isNotBlank()) append(" · ${row.reason}")
+            }
+            val itemRow = BalgramSettingsUi.createNavRow(
+                context = context,
+                title = row.displayTitle,
+                subtitle = sub,
+                value = BalgramLocale.tr("Разблокировать", "Unban"),
+                valueColor = danger,
+                iconRes = R.drawable.msg_warning,
+                iconTint = danger,
+                showChevron = false,
+                showDivider = idx < bans.lastIndex
+            ) {
+                AlertDialog.Builder(context)
+                    .setTitle(BalgramLocale.tr("Разблокировать пользователя?", "Unban user?"))
+                    .setMessage(row.displayTitle)
+                    .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+                    .setPositiveButton(BalgramLocale.tr("Разблокировать", "Unban")) { _, _ ->
+                        BalgramBanManager.unbanUser(context, row.userId, row.deviceId) { ok, updated, httpCode, err ->
+                            val act = parentActivity ?: return@unbanUser
+                            if (ok) {
+                                bans = updated
+                                renderBansListItems(act)
+                                Toast.makeText(
+                                    act,
+                                    BalgramLocale.tr("Пользователь разблокирован", "User unbanned"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                if (httpCode == 401) {
+                                    DevAdminAuth.logoutLocal(act)
+                                    finishFragment()
+                                    return@unbanUser
+                                }
+                                Toast.makeText(
+                                    act,
+                                    BalgramLocale.trFmt("Ошибка разблокировки: %s", "Unban failed: %s", err),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                    .show()
+            }
+            listCard.addView(itemRow)
+        }
     }
 
     private fun parseAdminBadgeRows(json: JSONObject?): List<AdminBadgeRow> {
@@ -132,15 +383,19 @@ class DevAdminActivity : BaseFragment() {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val type = BadgeType.fromKey(o.optString("type", o.optString("badge"))) ?: continue
+            val hofName = o.optString("hof_name", "").trim()
+            val displayName = o.optString("display_name", "").trim().ifBlank { hofName }
+            val userHash = o.optString("user_hash", o.optString("hash", "")).trim()
             list.add(
                 AdminBadgeRow(
                     id = o.optLong("user_id", o.optLong("id", 0L)),
-                    hash = o.optString("hash", ""),
+                    hash = userHash,
                     username = o.optString("username", "").trim().trimStart('@'),
+                    displayName = displayName,
                     type = type,
                     particle = o.optInt("particle", 0),
                     hof = o.optBoolean("hof", false),
-                    hofName = o.optString("hof_name", ""),
+                    hofName = hofName.ifBlank { displayName },
                     since = o.optString("since", "")
                 )
             )
@@ -247,16 +502,16 @@ class DevAdminActivity : BaseFragment() {
                     }
                     badges = updatedList ?: badges.filter { it.type == BadgeType.DEVELOPER }
                     renderBadgeListItems(context)
-                    Toast.makeText(
-                        context,
+                    val serverMsg = resp.json?.optString("message", "").orEmpty()
+                    val toastMsg = serverMsg.ifBlank {
                         BalgramLocale.trFmt(
                             "Удалено значков: %d (сохранено developer: %d)",
                             "Removed badges: %d (developers kept: %d)",
                             removedCount,
                             keptCount
-                        ),
-                        Toast.LENGTH_LONG
-                    ).show()
+                        )
+                    }
+                    Toast.makeText(context, toastMsg, Toast.LENGTH_LONG).show()
                 } else {
                     if (resp.httpCode == 401) {
                         DevAdminAuth.logoutLocal(context)
@@ -677,25 +932,43 @@ class DevAdminActivity : BaseFragment() {
             return
         }
 
+        // Legacy hash-only entry: reverse lookup against Telegram local cache (MessagesController + MessagesStorage)
+        if (row.hash.isNotBlank()) {
+            val progress = AlertDialog(ctx, AlertDialog.ALERT_TYPE_SPINNER)
+            progress.setCanCancel(false)
+            progress.show()
+            executor.execute {
+                val matchedUser = BalgramBadgeManager.findUserByBadgeHash(currentAccount, row.hash)
+                AndroidUtilities.runOnUIThread {
+                    try { progress.dismiss() } catch (_: Throwable) {}
+                    if (matchedUser != null) {
+                        mc.putUser(matchedUser, false)
+                        presentFragment(ProfileActivity(Bundle().apply { putLong("user_id", matchedUser.id) }))
+                    } else {
+                        copyTextAndToast(
+                            ctx,
+                            row.hash,
+                            BalgramLocale.trFmt(
+                                "Пользователь не найден в локальном кэше — хэш скопирован: %s",
+                                "User not found in local cache — hash copied: %s",
+                                row.hash.take(16)
+                            )
+                        )
+                    }
+                }
+            }
+            return
+        }
+
         copyTextAndToast(
             ctx,
             row.hash,
-            BalgramLocale.trFmt(
-                "В записи нет user_id/@username — хэш скопирован: %s",
-                "Entry has no user_id/@username — hash copied: %s",
-                row.hash.take(16)
-            )
+            BalgramLocale.tr("Нет данных для открытия профиля", "No data to open profile")
         )
     }
 
     private fun showBadgeUserActionsSheet(context: Context, row: AdminBadgeRow) {
-        val displayTitle = row.hofName.ifBlank {
-            when {
-                row.username.isNotBlank() -> "@${row.username}"
-                row.id != 0L -> "ID ${row.id}"
-                else -> row.hash.take(16)
-            }
-        }
+        val displayTitle = row.label
         val subtitleParts = ArrayList<String>().apply {
             add(row.type.title)
             if (row.username.isNotBlank()) add("@${row.username}")
@@ -770,11 +1043,6 @@ class DevAdminActivity : BaseFragment() {
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = BalgramLocale.tr("Открыть профиль", "Open profile"),
-                subtitle = if (row.id != 0L || row.username.isNotBlank()) {
-                    null
-                } else {
-                    BalgramLocale.tr("Скопирует хэш (в записи нет user_id/@username)", "Copies hash (no user_id/@username stored)")
-                },
                 iconRes = R.drawable.msg_openprofile,
                 iconTint = BalgramSettingsUi.accentColor(),
                 showChevron = true,
@@ -789,7 +1057,7 @@ class DevAdminActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Изменить значок", "Edit badge"),
                 iconRes = R.drawable.msg_edit,
-                iconTint = row.type.colorArgb,
+                iconTint = BalgramSettingsUi.accentColor(),
                 showChevron = false,
                 showDivider = true
             ) {
@@ -797,7 +1065,7 @@ class DevAdminActivity : BaseFragment() {
                 DevAdminUiHelper.showEditBadgeDialog(
                     context = context,
                     targetId = row.id,
-                    defaultName = row.hofName,
+                    defaultName = row.displayName.ifBlank { row.hofName },
                     existingType = row.type,
                     existingParticle = row.particle,
                     existingHof = row.hof,
@@ -813,7 +1081,7 @@ class DevAdminActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Снять все значки", "Remove all badges"),
                 iconRes = R.drawable.msg_delete,
-                iconTint = BalgramSettingsUi.dangerColor(),
+                iconTint = BalgramSettingsUi.accentColor(),
                 titleColor = BalgramSettingsUi.dangerColor(),
                 showChevron = false,
                 showDivider = false
@@ -855,6 +1123,7 @@ class DevAdminActivity : BaseFragment() {
             q.isEmpty() ||
                 it.id.toString().contains(q) ||
                 it.username.lowercase(Locale.ROOT).contains(q) ||
+                it.displayName.lowercase(Locale.ROOT).contains(q) ||
                 it.hofName.lowercase(Locale.ROOT).contains(q) ||
                 it.type.key.contains(q) ||
                 it.hash.lowercase(Locale.ROOT).contains(q)
@@ -876,27 +1145,20 @@ class DevAdminActivity : BaseFragment() {
         } else {
             val shown = filtered.take(100)
             shown.forEachIndexed { idx, row ->
-                val title = row.hofName.ifBlank {
-                    when {
-                        row.username.isNotBlank() -> "@${row.username}"
-                        row.id != 0L -> "ID ${row.id}"
-                        else -> row.hash.take(12)
-                    }
-                }
+                val title = row.label
                 val sub = buildString {
                     append(row.type.title)
-                    append(" · P${row.particle}")
-                    if (row.username.isNotBlank() && row.hofName.isNotBlank()) append(" · @${row.username}")
-                    if (row.id != 0L) append(" · ID ${row.id}")
-                    if (row.hof) append(" · HOF")
-                    if (row.since.isNotBlank()) append(" · ${row.since}")
+                    if (row.username.isNotBlank() && row.displayName.isNotBlank()) append(" · @${row.username}")
+                    if (row.id != 0L) append(" · ${row.id}")
                 }
                 val rowView = BalgramSettingsUi.createNavRow(
                     context = context,
                     title = title,
                     subtitle = sub,
                     value = row.type.key,
-                    valueColor = row.type.colorArgb,
+                    valueColor = BalgramSettingsUi.accentColor(),
+                    iconRes = row.type.drawableRes,
+                    iconTint = BalgramSettingsUi.accentColor(),
                     showDivider = idx < shown.lastIndex
                 ) {
                     showBadgeUserActionsSheet(context, row)
@@ -910,7 +1172,7 @@ class DevAdminActivity : BaseFragment() {
                     DevAdminUiHelper.showEditBadgeDialog(
                         context = context,
                         targetId = row.id,
-                        defaultName = row.hofName,
+                        defaultName = row.displayName.ifBlank { row.hofName },
                         existingType = row.type,
                         existingParticle = row.particle,
                         existingHof = row.hof,
@@ -929,7 +1191,7 @@ class DevAdminActivity : BaseFragment() {
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar.setTitle(BalgramLocale.tr("Панель управления", "Admin Panel"))
+        actionBar.setTitle(BalgramLocale.tr("Панель управления", "Admin panel"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -939,60 +1201,58 @@ class DevAdminActivity : BaseFragment() {
         container.addView(
             BalgramSettingsUi.createSectionHeader(
                 context,
-                BalgramLocale.tr("Тест-отправки в @${BalgramRelayConfig.SERVICE_BOT_USERNAME}", "Test sends to @${BalgramRelayConfig.SERVICE_BOT_USERNAME}"),
-                topDp = 10f
+                BalgramLocale.tr("Тест-отправки", "Test sends"),
+                topDp = 6f
             )
         )
         val testsCard = BalgramSettingsUi.createCard(context)
         testsCard.addView(
             BalgramSettingsUi.createActionRow(
                 context,
-                BalgramLocale.tr("Отправить тест крашлог", "Send test crash log"),
-                BalgramLocale.tr("Проверка релея и локального логгера", "Verify relay and local crash logger"),
-                titleColor = accent,
+                BalgramLocale.tr("Тест крашлога", "Test crash log"),
+                titleColor = BalgramSettingsUi.textPrimary(),
+                iconRes = R.drawable.msg_warning,
                 showDivider = true
             ) { sendTestCrash(context) }
         )
         testsCard.addView(
             BalgramSettingsUi.createActionRow(
                 context,
-                BalgramLocale.tr("Отправить тест данных об устройстве", "Send test device info"),
-                BalgramLocale.tr("Модель, SDK, RAM, тема, иконка, кэши", "Model, SDK, RAM, theme, icon, caches"),
-                titleColor = accent,
+                BalgramLocale.tr("Тест данных устройства", "Test device info"),
+                titleColor = BalgramSettingsUi.textPrimary(),
+                iconRes = R.drawable.msg_info,
                 showDivider = true
             ) { sendTestDeviceInfo(context) }
         )
         testsCard.addView(
             BalgramSettingsUi.createActionRow(
                 context,
-                BalgramLocale.tr("Принудительно отправить ежедневную статистику", "Force send daily stats"),
-                BalgramLocale.tr("Обходит 24ч-таймер (forced = true)", "Bypasses 24h timer (forced = true)"),
-                titleColor = accent,
+                BalgramLocale.tr("Отправить статистику", "Send daily stats"),
+                titleColor = BalgramSettingsUi.textPrimary(),
+                iconRes = R.drawable.msg_stats,
                 showDivider = true
             ) { forceSendDailyStats(context) }
         )
         testsCard.addView(
             BalgramSettingsUi.createActionRow(
                 context,
-                BalgramLocale.tr("Отправить отчёт проверки соединений в бота", "Send connections check report to bot"),
-                BalgramLocale.tr("Полный аудит внешних сервисов", "Full audit of external endpoints"),
-                titleColor = accent,
+                BalgramLocale.tr("Отчёт соединений", "Connections report"),
+                titleColor = BalgramSettingsUi.textPrimary(),
+                iconRes = R.drawable.settings_data,
                 showDivider = false
             ) { sendConnectionsReportToBot(context) }
         )
         BalgramSettingsUi.addCardWithEdges(container, testsCard)
 
         if (lastTestResult.isNotBlank()) {
-            val resCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(12f), AndroidUtilities.dp(14f), AndroidUtilities.dp(12f))
-            }
+            val resCard = BalgramSettingsUi.createSurfaceCard(context, 12f, 10f)
             resCard.addView(TextView(context).apply {
                 text = lastTestResult
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
                 setTextColor(BalgramSettingsUi.textPrimary())
                 setTextIsSelectable(true)
             })
-            BalgramSettingsUi.addCardWithEdges(container, resCard, topDp = 8f)
+            BalgramSettingsUi.addCardWithEdges(container, resCard, topDp = 6f)
         }
 
         // 2. Polls management
@@ -1002,27 +1262,65 @@ class DevAdminActivity : BaseFragment() {
             BalgramSettingsUi.createNavRow(
                 context,
                 BalgramLocale.tr("Создать или закрыть опрос", "Create or close poll"),
-                BalgramLocale.tr("Управление опросами на сервере", "Manage polls on relay"),
+                iconRes = R.drawable.msg_add,
+                iconTint = accent,
                 showDivider = true
             ) { showPollEditorDialog(context) }
         )
         pollsCard.addView(
             BalgramSettingsUi.createNavRow(
                 context,
-                BalgramLocale.tr("Открыть экран голосования", "Open voting screen"),
+                BalgramLocale.tr("Открыть голосование", "Open voting"),
+                iconRes = R.drawable.msg_stats,
+                iconTint = accent,
                 showDivider = false
             ) { presentFragment(FeatureVotingActivity()) }
         )
         BalgramSettingsUi.addCardWithEdges(container, pollsCard)
 
+        // 2.5 Seasonal & holiday decorations (developer only)
+        if (BalgramBadgeManager.isCurrentUserDeveloper()) {
+            container.addView(
+                BalgramSettingsUi.createSectionHeader(
+                    context,
+                    BalgramLocale.tr("Сезонные и праздничные украшения", "Seasonal & holiday decorations")
+                )
+            )
+            val seasonalCard = BalgramSettingsUi.createCard(context)
+            val activeSubtitle = if (loadingSeasonal && !seasonalState.fromServer) {
+                BalgramLocale.tr("Загрузка состояния сервера…", "Loading server state…")
+            } else {
+                BalgramLocale.trFmt(
+                    "Активна сейчас: %s",
+                    "Active now: %s",
+                    seasonalState.resolvedTheme.displayTitle
+                )
+            }
+            seasonalCard.addView(
+                BalgramSettingsUi.createNavRow(
+                    context = context,
+                    title = seasonalState.modeDisplayText,
+                    subtitle = activeSubtitle,
+                    value = BalgramLocale.tr("Изменить", "Change"),
+                    valueColor = accent,
+                    iconRes = R.drawable.msg_customize,
+                    iconTint = accent,
+                    showChevron = true,
+                    showDivider = false
+                ) { showSeasonalModeDialog(context) }
+            )
+            BalgramSettingsUi.addCardWithEdges(container, seasonalCard)
+        }
+
         // 3. Badges & Hall of Fame management
-        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Значки и Список славы", "Badges & Hall of Fame")))
+        container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Значки", "Badges")))
         val badgeActions = BalgramSettingsUi.createCard(context)
         badgeActions.addView(
             BalgramSettingsUi.createActionRow(
                 context,
-                BalgramLocale.tr("Выдать / изменить значок по ID", "Grant / edit badge by ID"),
+                BalgramLocale.tr("Выдать / изменить значок", "Grant / edit badge"),
                 titleColor = accent,
+                iconRes = R.drawable.msg_add,
                 showDivider = true
             ) { showGrantByIdDialog(context) }
         )
@@ -1031,21 +1329,22 @@ class DevAdminActivity : BaseFragment() {
                 BalgramSettingsUi.createActionRow(
                     context,
                     BalgramLocale.tr("Удалить все значки", "Delete all badges"),
-                    BalgramLocale.tr("Очистит все значки кроме developer", "Clears all badges except developer"),
                     titleColor = BalgramSettingsUi.dangerColor(),
+                    iconRes = R.drawable.msg_delete,
                     showDivider = true
                 ) { confirmClearAllBadges(context) }
             )
         }
         val searchBox = EditText(context).apply {
-            hint = BalgramLocale.tr("Поиск по ID, @username, имени или роли…", "Search by ID, @username, name, or role…")
+            hint = BalgramLocale.tr("Поиск: ID, @username, имя…", "Search: ID, @username, name…")
             setText(searchQuery)
             setSelection(text.length)
             setSingleLine(true)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             setTextColor(BalgramSettingsUi.textPrimary())
             setHintTextColor(textSecondary)
             background = null
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(11f), AndroidUtilities.dp(16f), AndroidUtilities.dp(11f))
+            setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(9f), AndroidUtilities.dp(14f), AndroidUtilities.dp(9f))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -1061,7 +1360,35 @@ class DevAdminActivity : BaseFragment() {
         val listCard = BalgramSettingsUi.createCard(context)
         badgeListCard = listCard
         renderBadgeListItems(context)
-        BalgramSettingsUi.addCardWithEdges(container, listCard, topDp = 8f)
+        BalgramSettingsUi.addCardWithEdges(container, listCard, topDp = 6f)
+
+        // 3.5 Banned users management
+        container.addView(
+            BalgramSettingsUi.createSectionHeader(
+                context,
+                BalgramLocale.tr("Заблокированные пользователи", "Banned users")
+            )
+        )
+        val bansActions = BalgramSettingsUi.createCard(context)
+        bansActions.addView(
+            BalgramSettingsUi.createActionRow(
+                context,
+                BalgramLocale.tr("Заблокировать пользователя", "Ban user"),
+                titleColor = BalgramSettingsUi.dangerColor(),
+                iconRes = R.drawable.msg_warning,
+                showDivider = false
+            ) {
+                DevAdminUiHelper.showBanUserDialog(context = context) {
+                    fetchAdminBans()
+                }
+            }
+        )
+        BalgramSettingsUi.addCardWithEdges(container, bansActions)
+
+        val bansCard = BalgramSettingsUi.createCard(context)
+        bansListCard = bansCard
+        renderBansListItems(context)
+        BalgramSettingsUi.addCardWithEdges(container, bansCard, topDp = 6f)
 
         // 4. Security
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Безопасность", "Security")))
@@ -1071,6 +1398,7 @@ class DevAdminActivity : BaseFragment() {
                 context,
                 BalgramLocale.tr("Выйти на этом устройстве", "Sign out on this device"),
                 titleColor = BalgramSettingsUi.warningColor(),
+                iconRes = R.drawable.msg_cancel,
                 showDivider = true
             ) {
                 DevAdminAuth.logoutLocal(context)
@@ -1081,18 +1409,13 @@ class DevAdminActivity : BaseFragment() {
         secCard.addView(
             BalgramSettingsUi.createActionRow(
                 context,
-                BalgramLocale.tr("Отозвать доступ со всех устройств", "Revoke access on all devices"),
+                BalgramLocale.tr("Отозвать все устройства", "Revoke all devices"),
                 titleColor = BalgramSettingsUi.dangerColor(),
+                iconRes = R.drawable.msg_delete,
                 showDivider = false
             ) {
                 AlertDialog.Builder(context)
                     .setTitle(BalgramLocale.tr("Отозвать все устройства?", "Revoke all devices?"))
-                    .setMessage(
-                        BalgramLocale.tr(
-                            "Все выданные токены панели управления станут недействительными.",
-                            "All issued admin panel tokens will be invalidated."
-                        )
-                    )
                     .setPositiveButton(BalgramLocale.tr("Отозвать", "Revoke")) { _, _ ->
                         DevAdminAuth.revokeAllDevices(context) { ok, err ->
                             if (ok) {
@@ -1107,6 +1430,6 @@ class DevAdminActivity : BaseFragment() {
                     .show()
             }
         )
-        BalgramSettingsUi.addCardWithEdges(container, secCard, bottomDp = 16f)
+        BalgramSettingsUi.addCardWithEdges(container, secCard, bottomDp = 12f)
     }
 }

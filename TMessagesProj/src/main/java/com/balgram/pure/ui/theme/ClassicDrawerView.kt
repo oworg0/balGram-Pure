@@ -254,7 +254,7 @@ class ClassicDrawerView(
 
         menuContainer.addView(menuDivider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, 0f, 6f, 0f, 6f))
 
-        val pureRefs = createMenuItem("balgram", R.drawable.msg_palette, "balGram Pure", "balGram Pure", isAccent = true) {
+        val pureRefs = createMenuItem("balgram", R.drawable.balgram_logo_mark, "balGram Pure", "balGram Pure", isAccent = true) {
             onCloseDrawer(false)
             hostFragment.presentFragment(BalgramPureSettingsActivity())
         }

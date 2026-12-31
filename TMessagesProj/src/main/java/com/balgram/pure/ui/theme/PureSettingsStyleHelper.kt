@@ -160,31 +160,66 @@ object PureSettingsStyleHelper {
     }
 
     /**
+     * Preserves distinguishable brand colors for special feature rows in OLD_CLASSIC
+     * (Telegram Premium, Stars, Gram Earnings, Business, Gift, and multi-color Wallet),
+     * while keeping regular settings rows in classic neutral monochrome.
+     */
+    @JvmStatic
+    fun applyOldClassicIconColorFilter(
+        iconView: ImageView?,
+        itemId: Int,
+        resourcesProvider: Theme.ResourcesProvider?
+    ) {
+        if (iconView == null) return
+        val isDark = PureThemeManager.isDarkThemeOverride()
+            ?: (resourcesProvider?.isDark ?: Theme.isCurrentThemeDark())
+        when (itemId) {
+            9901 -> iconView.setColorFilter(PureThemeManager.getEffectiveAccentColor(), PorterDuff.Mode.SRC_IN)
+            25 -> {
+                if (com.balgram.pure.icons.BalgramIconPackManager.isResourceOverridden(R.drawable.settings_wallet)) {
+                    iconView.setColorFilter(
+                        Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider),
+                        PorterDuff.Mode.SRC_IN
+                    )
+                } else {
+                    iconView.clearColorFilter() // Multi-color Wallet diamond icon — never flatten with SRC_IN
+                }
+            }
+            11 -> iconView.setColorFilter(if (isDark) 0xFFA77BFF.toInt() else 0xFF8A5CF5.toInt(), PorterDuff.Mode.SRC_IN) // Telegram Premium (purple-violet)
+            12 -> iconView.setColorFilter(if (isDark) 0xFFFFB830.toInt() else 0xFFE69500.toInt(), PorterDuff.Mode.SRC_IN) // Telegram Stars (golden-yellow)
+            13 -> iconView.setColorFilter(if (isDark) 0xFF38BDF8.toInt() else 0xFF1488E1.toInt(), PorterDuff.Mode.SRC_IN) // Gram Earnings (sky blue)
+            15 -> iconView.setColorFilter(if (isDark) 0xFFF4606E.toInt() else 0xFFDF3955.toInt(), PorterDuff.Mode.SRC_IN) // Telegram Business (coral-red)
+            16 -> iconView.setColorFilter(if (isDark) 0xFFFB923C.toInt() else 0xFFE26314.toInt(), PorterDuff.Mode.SRC_IN) // Send a Gift (warm orange)
+            else -> iconView.setColorFilter(
+                Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider),
+                PorterDuff.Mode.SRC_IN
+            )
+        }
+    }
+
+    /**
      * Styles icons inside SettingsActivity.SettingCell:
      * - When unified + minimal accent icons: soft tinted rounded box matching BalgramPureSettingsActivity hub.
-     * - When Old Classic: flat borderless monochrome icon (existing behavior).
+     * - When Old Classic: flat borderless icons with distinguishable brand colors on special rows.
      * - When stock: leaves gradient drawable untouched.
      *
      * Returns true when custom styling was applied (caller skips stock gradient setup).
      */
     @JvmStatic
+    @JvmOverloads
     fun applySettingsCellIconStyle(
         iconLayout: FrameLayout,
         iconView: ImageView,
         iconRes: Int,
         isBalgramRow: Boolean,
-        resourcesProvider: Theme.ResourcesProvider?
+        resourcesProvider: Theme.ResourcesProvider?,
+        itemId: Int = if (isBalgramRow) 9901 else 0
     ): Boolean {
         if (PureUiStyleHelper.shouldDisableSettingCellIconBackground()) {
             iconLayout.background = null
             iconView.setPadding(0, 0, 0, 0)
             iconView.setImageResource(if (isBalgramRow) R.drawable.balgram_logo_mark else iconRes)
-            val tint = if (isBalgramRow) {
-                PureThemeManager.getEffectiveAccentColor()
-            } else {
-                Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider)
-            }
-            iconView.setColorFilter(tint, PorterDuff.Mode.SRC_IN)
+            applyOldClassicIconColorFilter(iconView, itemId, resourcesProvider)
             return true
         }
 
@@ -197,17 +232,11 @@ object PureSettingsStyleHelper {
 
         if (isBalgramRow) {
             iconView.setImageResource(R.drawable.balgram_logo_mark)
-            val pad = AndroidUtilities.dp(5f)
+            val pad = AndroidUtilities.dp(4f)
             iconView.setPadding(pad, pad, pad, pad)
-            if (shouldUseMinimalAccentIcons()) {
-                val bg = PureDrawableFactory.createRoundedRect(accent, 9f)
-                iconLayout.background = bg
-                iconView.setColorFilter(PureThemeManager.getOnAccentColor(accent), PorterDuff.Mode.SRC_IN)
-            } else {
-                val bg = PureDrawableFactory.createRoundedRect(accent, 10f)
-                iconLayout.background = bg
-                iconView.setColorFilter(PureThemeManager.getOnAccentColor(accent), PorterDuff.Mode.SRC_IN)
-            }
+            val badgeBg = PureThemePalette.withAlpha(accent, if (isDark) 0x26 else 0x16)
+            iconLayout.background = PureDrawableFactory.createRoundedRect(badgeBg, 9f)
+            iconView.setColorFilter(accent, PorterDuff.Mode.SRC_IN)
             return true
         }
 

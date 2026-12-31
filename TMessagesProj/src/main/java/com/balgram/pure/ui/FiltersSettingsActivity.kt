@@ -127,27 +127,24 @@ class FiltersSettingsActivity : BaseFragment() {
                 rebuildUi(context)
             }
         )
-        val mainDeps = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        mainDeps.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Действие при совпадении", "Action on match"),
-                value = MessageFiltersManager.getActionLabel(MessageFiltersManager.getAction()),
-                valueColor = accent,
-                showDivider = true
-            ) { showActionModeDialog() }
-        )
-        mainDeps.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Область применения", "Scope"),
-                value = MessageFiltersManager.getScopeLabel(MessageFiltersManager.getScope()),
-                valueColor = accent,
-                showDivider = false
-            ) { showScopeDialog() }
-        )
-        mainCard.addView(mainDeps)
-        dependentViews.add(mainDeps)
+        val actionRow = BalgramSettingsUi.createNavRow(
+            context = context,
+            title = BalgramLocale.tr("Действие при совпадении", "Action on match"),
+            value = MessageFiltersManager.getActionLabel(MessageFiltersManager.getAction()),
+            valueColor = accent,
+            showDivider = true
+        ) { showActionModeDialog() }
+        val scopeRow = BalgramSettingsUi.createNavRow(
+            context = context,
+            title = BalgramLocale.tr("Область применения", "Scope"),
+            value = MessageFiltersManager.getScopeLabel(MessageFiltersManager.getScope()),
+            valueColor = accent,
+            showDivider = false
+        ) { showScopeDialog() }
+        mainCard.addView(actionRow)
+        mainCard.addView(scopeRow)
+        dependentViews.add(actionRow)
+        dependentViews.add(scopeRow)
         BalgramSettingsUi.addCardWithEdges(container, mainCard)
 
         // 2. Быстрые фильтры
@@ -200,9 +197,7 @@ class FiltersSettingsActivity : BaseFragment() {
         container.addView(rulesHeader)
         dependentViews.add(rulesHeader)
         if (rules.isEmpty()) {
-            val emptyCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f))
-            }
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
             emptyCard.addView(TextView(context).apply {
                 text = BalgramLocale.tr("Правил пока нет", "No rules yet")
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
@@ -242,9 +237,7 @@ class FiltersSettingsActivity : BaseFragment() {
         val testHeader = BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Проверка", "Test"))
         container.addView(testHeader)
         dependentViews.add(testHeader)
-        val testCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
-        }
+        val testCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 14f)
         val resultText = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
         }
@@ -317,6 +310,7 @@ class FiltersSettingsActivity : BaseFragment() {
             isFocusable = true
             setOnClickListener { showAddOrEditRuleDialog(rule.type, rule) }
         }
+        BalgramSettingsUi.markSegmentRow(wrapper)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

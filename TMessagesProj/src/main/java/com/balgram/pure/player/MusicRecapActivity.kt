@@ -97,9 +97,7 @@ class MusicRecapActivity : BaseFragment() {
         container.addView(filterRow)
 
         // KPI hero summary card
-        val heroCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f))
-        }
+        val heroCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
         heroCard.addView(TextView(context).apply {
             text = BalgramMusicRecapManager.formatDuration(recap.totalListenMs)
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28f)
@@ -272,25 +270,26 @@ class MusicRecapActivity : BaseFragment() {
         textSecondary: Int,
         isDark: Boolean
     ): LinearLayout {
-        val card = BalgramSettingsUi.createCard(context)
         if (items.isEmpty()) {
-            card.addView(TextView(context).apply {
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
+            emptyCard.addView(TextView(context).apply {
                 text = BalgramLocale.tr(
                     "Пока нет данных. Послушайте пару треков.",
                     "No data yet. Listen to a few tracks first."
                 )
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f)
                 setTextColor(textSecondary)
-                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f))
             })
-            return card
+            return emptyCard
         }
+        val card = BalgramSettingsUi.createCard(context)
 
         items.forEachIndexed { idx, item ->
             val wrap = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(11f), AndroidUtilities.dp(16f), AndroidUtilities.dp(11f))
             }
+            BalgramSettingsUi.markSegmentRow(wrap)
             val topLine = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL

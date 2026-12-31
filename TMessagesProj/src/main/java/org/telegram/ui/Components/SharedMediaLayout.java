@@ -3491,7 +3491,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
             final boolean isOldClassicTabs = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic();
             if (isOldClassicTabs) {
-                topPanelLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+                topPanelLayout.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault, resourcesProvider) | 0xFF000000);
                 topPanelLayout.setPadding(dp(11), dp(4), dp(11), dp(4));
             } else {
                 BlurredBackgroundDrawable topPanelLayoutBackground = iBlur3FactoryLiquidGlass.create(topPanelLayout, glassColors);
@@ -3552,7 +3552,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 scrollSlidingTextTabStrip.setPadding(0, 0, 0, 0);
                 scrollSlidingTextTabStrip.setClipToPadding(true);
                 scrollSlidingTextTabStrip.setBlurredBackground(null);
-                scrollSlidingTextTabStrip.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+                scrollSlidingTextTabStrip.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault, resourcesProvider) | 0xFF000000);
                 scrollSlidingTextTabStrip.setOpen(false);
                 addView(scrollSlidingTextTabStrip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP));
             } else {

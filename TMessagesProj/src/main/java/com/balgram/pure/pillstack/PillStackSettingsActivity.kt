@@ -56,6 +56,11 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             val isFirst: Boolean,
             val isLast: Boolean
         ) : ListItem()
+        data class OrientationSegment(
+            val isVertical: Boolean,
+            val isFirst: Boolean,
+            val isLast: Boolean
+        ) : ListItem()
         data class ChoiceRow(
             val placement: BalgramConfig.PillStackPlacement,
             val selected: Boolean,
@@ -257,10 +262,8 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             )
         )
         items.add(
-            ListItem.ToggleRow(
-                id = "vertical",
-                title = BalgramLocale.tr("Вертикальное перелистывание (↑↓)", "Vertical scrolling (↑↓)"),
-                checked = PillStackManager.isVerticalScroll(),
+            ListItem.OrientationSegment(
+                isVertical = PillStackManager.isVerticalScroll(),
                 isFirst = false,
                 isLast = true
             )
@@ -284,16 +287,7 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
                 isLast = true
             )
         )
-        items.add(
-            ListItem.Hint(
-                BalgramLocale.tr(
-                    "Если строка поиска скрыта, панель автоматически переносится в заголовок справа.",
-                    "When the search bar is hidden, the panel automatically moves to the right side of the header."
-                )
-            )
-        )
-
-        items.add(ListItem.SectionHeader(BalgramLocale.tr("Активные виджеты", "Active widgets"), topDp = 18f))
+        items.add(ListItem.SectionHeader(BalgramLocale.tr("Активные виджеты", "Active widgets"), topDp = 12f))
         activeList.forEachIndexed { idx, w ->
             items.add(
                 ListItem.WidgetRow(
@@ -305,16 +299,8 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             )
         }
         items.add(ListItem.AddButton)
-        items.add(
-            ListItem.Hint(
-                BalgramLocale.tr(
-                    "Нажмите на виджет для меню или перетащите за маркер справа.",
-                    "Tap a widget for options or drag the handle to reorder."
-                )
-            )
-        )
 
-        items.add(ListItem.SectionHeader(BalgramLocale.tr("Скрытые виджеты", "Hidden widgets"), topDp = 18f))
+        items.add(ListItem.SectionHeader(BalgramLocale.tr("Скрытые виджеты", "Hidden widgets"), topDp = 12f))
         if (hiddenList.isEmpty()) {
             items.add(
                 ListItem.Hint(
@@ -553,6 +539,7 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
         private val TYPE_HINT = 3
         private val TYPE_WIDGET = 4
         private val TYPE_CHOICE = 5
+        private val TYPE_ORIENTATION = 6
 
         override fun getItemCount(): Int = items.size
 
@@ -563,6 +550,7 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
             is ListItem.Hint -> TYPE_HINT
             is ListItem.WidgetRow -> TYPE_WIDGET
             is ListItem.ChoiceRow -> TYPE_CHOICE
+            is ListItem.OrientationSegment -> TYPE_ORIENTATION
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -667,11 +655,65 @@ class PillStackSettingsActivity : BaseFragment(), PillStackManager.Listener {
                         when (item.id) {
                             "enabled" -> PillStackManager.setEnabled(currentChecked)
                             "loop" -> PillStackManager.setInfiniteLoop(currentChecked)
-                            "vertical" -> PillStackManager.setVerticalScroll(currentChecked)
                         }
                     }
                     wrap.addView(row)
-                    if (!item.isLast) wrap.addView(BalgramSettingsUi.createDivider(ctx, 16f))
+                    if (!item.isLast) wrap.addView(BalgramSettingsUi.createDivider(ctx, 14f))
+                }
+                is ListItem.OrientationSegment -> {
+                    val wrap = holder.itemView as LinearLayout
+                    wrap.removeAllViews()
+                    (wrap.layoutParams as RecyclerView.LayoutParams).setMargins(margin, 0, margin, 0)
+                    wrap.background = makeCardCornerBg(item.isFirst, item.isLast)
+                    wrap.clipToOutline = !BalgramSettingsUi.isOldClassic()
+
+                    val row = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(8f), AndroidUtilities.dp(14f), AndroidUtilities.dp(10f))
+                    }
+                    row.addView(TextView(ctx).apply {
+                        text = BalgramLocale.tr("Ориентация прокрутки", "Scroll orientation")
+                        setTextSize(TypedValue.COMPLEX_UNIT_DIP, BalgramSettingsUi.ROW_SUBTITLE_SP)
+                        setTextColor(textSecondary)
+                    })
+                    val segTrack = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        background = PureDrawableFactory.createRoundedRect(
+                            PureThemePalette.withAlpha(textPrimary, if (BalgramSettingsUi.isDark()) 0x14 else 0x0A),
+                            12f
+                        )
+                        setPadding(AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f), AndroidUtilities.dp(3f))
+                    }
+                    val onAccent = BalgramSettingsUi.onAccentColor(accent)
+                    val makeSeg: (String, Boolean, Boolean) -> TextView = { label, active, verticalValue ->
+                        TextView(ctx).apply {
+                            text = label
+                            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f)
+                            typeface = if (active) AndroidUtilities.bold() else Typeface.DEFAULT
+                            gravity = Gravity.CENTER
+                            setTextColor(if (active) onAccent else textPrimary)
+                            background = if (active) PureDrawableFactory.createRoundedRect(accent, 9.5f) else null
+                            setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(7f), AndroidUtilities.dp(8f), AndroidUtilities.dp(7f))
+                            setOnClickListener {
+                                if (PillStackManager.isVerticalScroll() != verticalValue) {
+                                    PillStackManager.setVerticalScroll(verticalValue)
+                                    rebuildItems()
+                                }
+                            }
+                        }
+                    }
+                    segTrack.addView(
+                        makeSeg(BalgramLocale.tr("Горизонтальное", "Horizontal"), !item.isVertical, false),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    )
+                    segTrack.addView(
+                        makeSeg(BalgramLocale.tr("Вертикальное", "Vertical"), item.isVertical, true),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    )
+                    row.addView(segTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = AndroidUtilities.dp(6f)
+                    })
+                    wrap.addView(row)
                 }
                 is ListItem.ChoiceRow -> {
                     val wrap = holder.itemView as LinearLayout

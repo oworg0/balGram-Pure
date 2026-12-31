@@ -447,8 +447,13 @@ class PillStackBadgeView(
     private fun handlePureWidgetTap(widget: PillWidget) {
         when (widget.presetKind) {
             PillPresetKind.PURE_GHOST -> {
+                val wasHideOnline = com.balgram.pure.data.ayu.AyuGhostManager.shouldHideOwnOnline()
                 val next = !com.balgram.pure.config.BalgramConfig.isAyuGhostEnabled()
                 com.balgram.pure.config.BalgramConfig.setAyuGhostEnabled(next)
+                val nowHideOnline = com.balgram.pure.data.ayu.AyuGhostManager.shouldHideOwnOnline()
+                if (wasHideOnline != nowHideOnline) {
+                    com.balgram.pure.data.ayu.AyuGhostManager.onGhostModeStateChanged(nowHideOnline)
+                }
                 Toast.makeText(
                     context,
                     BalgramLocale.tr(

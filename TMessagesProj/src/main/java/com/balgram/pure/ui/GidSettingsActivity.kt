@@ -96,9 +96,7 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
         val lastUpdated = GidScamBaseManager.formatLastUpdated()
 
         // Hero card with clean profile badge preview & live count
-        val heroCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f))
-        }
+        val heroCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
 
         val previewBox = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -244,25 +242,22 @@ class GidSettingsActivity : BaseFragment(), GidScamBaseManager.Listener {
                 rebuildUi(context)
             }
         )
-        val gidDeps = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        gidDeps.addView(
-            BalgramSettingsUi.createSwitchRow(
-                context = context,
-                title = BalgramLocale.tr("Автообновление при запуске", "Auto-update on launch"),
-                subtitle = BalgramLocale.tr("Фоновая проверка раз в 30 мин", "Checks every 30 min"),
-                checked = BalgramConfig.isGidAutoUpdateEnabled(),
-                showDivider = true
-            ) { BalgramConfig.setGidAutoUpdateEnabled(it) }
-        )
-        gidDeps.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = BalgramLocale.tr("Проверить ID вручную", "Check ID manually"),
-                showDivider = false
-            ) { showCheckIdDialog() }
-        )
-        BalgramSettingsUi.setSectionEnabled(gidDeps, enabled)
-        mainCard.addView(gidDeps)
+        val gidAutoRow = BalgramSettingsUi.createSwitchRow(
+            context = context,
+            title = BalgramLocale.tr("Автообновление", "Auto-update"),
+            subtitle = BalgramLocale.tr("Фоновая проверка раз в 30 мин", "Background check every 30 min"),
+            checked = BalgramConfig.isGidAutoUpdateEnabled(),
+            showDivider = true
+        ) { BalgramConfig.setGidAutoUpdateEnabled(it) }
+        val gidCheckRow = BalgramSettingsUi.createNavRow(
+            context = context,
+            title = BalgramLocale.tr("Проверить ID вручную", "Check ID manually"),
+            showDivider = false
+        ) { showCheckIdDialog() }
+        BalgramSettingsUi.setSectionEnabled(gidAutoRow, enabled)
+        BalgramSettingsUi.setSectionEnabled(gidCheckRow, enabled)
+        mainCard.addView(gidAutoRow)
+        mainCard.addView(gidCheckRow)
         BalgramSettingsUi.addCardWithEdges(container, mainCard)
 
         // 3. Дополнительно (без пользовательских источников)

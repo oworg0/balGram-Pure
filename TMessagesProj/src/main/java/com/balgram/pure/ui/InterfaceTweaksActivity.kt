@@ -60,7 +60,7 @@ class InterfaceTweaksActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Список чатов и папки", "Chat list & folders"))
+        actionBar.setTitle(BalgramLocale.tr("Оформление списка", "List appearance"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -89,36 +89,13 @@ class InterfaceTweaksActivity : BaseFragment() {
         val container = contentLayout ?: return
         container.removeAllViews()
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
-        actionBar.setTitle(BalgramLocale.tr("Список чатов и папки", "Chat list & folders"))
+        actionBar.setTitle(BalgramLocale.tr("Оформление списка", "List appearance"))
 
         val accent = BalgramSettingsUi.accentColor()
 
         // Live chat list preview
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Предпросмотр списка", "List preview"), topDp = 10f))
         BalgramSettingsUi.addCardWithEdges(container, buildChatRowPreview(context), bottomDp = 2f)
-
-        // Pill Stack entry row
-        val pillCard = BalgramSettingsUi.createCard(context)
-        val pillCount = PillStackManager.getActiveWidgets().size
-        val pillVal = if (PillStackManager.isEnabled()) {
-            BalgramLocale.tr("Вкл. · $pillCount", "On · $pillCount")
-        } else {
-            BalgramLocale.tr("Выкл.", "Off")
-        }
-        pillCard.addView(
-            BalgramSettingsUi.createNavRow(
-                context = context,
-                title = "Pill Stack",
-                subtitle = BalgramLocale.tr(
-                    "Интерактивные виджеты в строке поиска",
-                    "Interactive widgets inside the search bar"
-                ),
-                value = pillVal,
-                valueColor = accent,
-                showDivider = false
-            ) { presentFragment(PillStackSettingsActivity()) }
-        )
-        BalgramSettingsUi.addCardWithEdges(container, pillCard, topDp = 10f)
 
         // 1. Top bar & header
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Верхняя панель и заголовок", "Top bar & title")))
@@ -145,21 +122,9 @@ class InterfaceTweaksActivity : BaseFragment() {
                 context = context,
                 title = BalgramLocale.tr("Заголовок по центру", "Center title"),
                 checked = BalgramConfig.isCenterTitle(),
-                showDivider = true
-            ) {
-                BalgramConfig.setCenterTitle(it)
-                refreshHeaderPreviewOnly()
-                PureGraphicsHelper.notifyUiReload(false)
-            }
-        )
-        headerCard.addView(
-            BalgramSettingsUi.createSwitchRow(
-                context = context,
-                title = BalgramLocale.tr("Размытие шапки и блик", "Header blur & sheen"),
-                checked = BalgramConfig.isGlassStrokeHeaderBlur(),
                 showDivider = false
             ) {
-                BalgramConfig.setGlassStrokeHeaderBlur(it)
+                BalgramConfig.setCenterTitle(it)
                 refreshHeaderPreviewOnly()
                 PureGraphicsHelper.notifyUiReload(false)
             }
@@ -194,7 +159,7 @@ class InterfaceTweaksActivity : BaseFragment() {
         listCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Минималистичные бейджи возле ника", "Minimal nickname badges"),
+                title = BalgramLocale.tr("Бейджи возле ника", "Minimal nickname badges"),
                 subtitle = "Verified, Bot, Scam, Fake, GiD",
                 checked = BalgramConfig.isMinimalBadgesEnabled(),
                 showDivider = false
@@ -210,7 +175,7 @@ class InterfaceTweaksActivity : BaseFragment() {
         pinnedCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Линия после закреплённых", "Pinned chats separator"),
+                title = BalgramLocale.tr("Линия закреплённых", "Pinned chats separator"),
                 subtitle = BalgramLocale.tr("Отделяет закреплённые чаты от остальных", "Separates pinned chats from the rest"),
                 checked = BalgramConfig.isPinnedChatsSeparatorEnabled(),
                 showDivider = false
@@ -247,7 +212,7 @@ class InterfaceTweaksActivity : BaseFragment() {
         // 3. Folder tabs
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Вкладки папок", "Folder tabs")))
         val foldersCard = BalgramSettingsUi.createCard(context)
-        foldersCard.addView(buildFoldersPreview(context))
+        foldersCard.addView(BalgramSettingsUi.markSegmentRow(buildFoldersPreview(context)))
         foldersCard.addView(BalgramSettingsUi.createDivider(context, 0f))
 
         val curFolderStyle = BalgramConfig.getFolderTitlesStyle()
@@ -276,6 +241,7 @@ class InterfaceTweaksActivity : BaseFragment() {
                 }
             )
         }
+        BalgramSettingsUi.markSegmentRow(folderStyleRow)
         foldersCard.addView(folderStyleRow)
         foldersCard.addView(BalgramSettingsUi.createDivider(context, 16f))
         foldersCard.addView(
@@ -753,50 +719,13 @@ class InterfaceTweaksActivity : BaseFragment() {
             titleTv.layoutParams = lp
         }
 
-        val isDark = BalgramSettingsUi.isDark()
-        val glassBlur = BalgramConfig.isGlassStrokeHeaderBlur()
         val spacingMode = BalgramConfig.getDialogDividerStyle() == DialogDividerStyle.SPACING
-        val cornerR = if (spacingMode && !BalgramSettingsUi.isOldClassic()) {
-            AndroidUtilities.dpf2(BalgramConfig.getSectionCornerRadiusDp().toFloat().coerceAtMost(18f))
-        } else 0f
-
         val baseSurface = BalgramSettingsUi.cardBackgroundColor()
-        if (glassBlur) {
-            val tintedBg = PureThemePalette.mix(
-                baseSurface,
-                if (isDark) Color.WHITE else BalgramSettingsUi.accentColor(),
-                if (isDark) 0.12f else 0.08f
-            )
-            val fill = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    PureThemePalette.withAlpha(tintedBg, if (isDark) 0xD8 else 0xEC),
-                    PureThemePalette.withAlpha(baseSurface, if (isDark) 0xB8 else 0xDC)
-                )
-            ).apply { cornerRadius = cornerR }
-
-            val sheen = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    PureThemePalette.withAlpha(Color.WHITE, if (isDark) 0x26 else 0x70),
-                    Color.TRANSPARENT
-                )
-            ).apply {
-                cornerRadius = cornerR
-                setStroke(
-                    AndroidUtilities.dp(1f),
-                    PureThemePalette.withAlpha(if (isDark) Color.WHITE else Color.BLACK, if (isDark) 0x28 else 0x16)
-                )
-            }
-            header.background = LayerDrawable(arrayOf(fill, sheen))
-            divider?.visibility = View.GONE
-        } else {
-            header.background = PureDrawableFactory.createRoundedRect(
-                baseSurface,
-                if (spacingMode && !BalgramSettingsUi.isOldClassic()) BalgramConfig.getSectionCornerRadiusDp().toFloat().coerceAtMost(18f) else 0f
-            )
-            divider?.visibility = if (spacingMode) View.GONE else View.VISIBLE
-        }
+        header.background = PureDrawableFactory.createRoundedRect(
+            baseSurface,
+            if (spacingMode && !BalgramSettingsUi.isOldClassic()) BalgramConfig.getSectionCornerRadiusDp().toFloat().coerceAtMost(18f) else 0f
+        )
+        divider?.visibility = if (spacingMode) View.GONE else View.VISIBLE
     }
 
     private fun refreshAvatarPreviewOnly(percent: Int) {

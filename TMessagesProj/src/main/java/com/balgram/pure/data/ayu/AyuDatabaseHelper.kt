@@ -450,6 +450,37 @@ class AyuDatabaseHelper private constructor(context: Context) :
         }
     }
 
+    fun deleteDeletedMessages(account: Int, dialogId: Long, msgIds: Collection<Int>) {
+        if (msgIds.isEmpty()) return
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                for (mid in msgIds) {
+                    if (mid <= 0) continue
+                    if (dialogId != 0L) {
+                        db.delete(
+                            TABLE_DELETED,
+                            "account=? AND dialog_id=? AND msg_id=?",
+                            arrayOf(account.toString(), dialogId.toString(), mid.toString())
+                        )
+                    } else {
+                        db.delete(
+                            TABLE_DELETED,
+                            "account=? AND msg_id=?",
+                            arrayOf(account.toString(), mid.toString())
+                        )
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (t: Throwable) {
+            FileLog.e("AyuDB deleteDeletedMessages error", t)
+        }
+    }
+
     fun clearDeleted() {
         try {
             writableDatabase.delete(TABLE_DELETED, null, null)

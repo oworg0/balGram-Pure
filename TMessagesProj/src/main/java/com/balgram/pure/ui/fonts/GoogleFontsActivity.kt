@@ -386,7 +386,21 @@ class GoogleFontsActivity : BaseFragment() {
                 PureFontManager.getTypefaceForFamily(installed, FontWeight.MEDIUM) ?: cardTf
             } else AndroidUtilities.bold()
 
-            subtitleView.text = if (isActive) BalgramLocale.trFmt("Активный • %s", "Active • %s", entry.category.title) else entry.subtitle
+            subtitleView.text = if (isActive) {
+                BalgramLocale.trFmt(
+                    "Активный • %s\nСъешь же ещё этих мягких французских булок, 0123456789",
+                    "Active • %s\nThe quick brown fox jumps over the lazy dog, 0123456789",
+                    entry.category.title
+                )
+            } else {
+                BalgramLocale.trFmt(
+                    "%s\nСъешь же ещё этих мягких французских булок, 0123456789",
+                    "%s\nThe quick brown fox jumps over the lazy dog, 0123456789",
+                    entry.subtitle
+                )
+            }
+            subtitleView.typeface = cardTf
+            subtitleView.maxLines = 3
             subtitleView.setTextColor(if (isActive) blueBadge else textSecondary)
 
             when {

@@ -4259,6 +4259,9 @@ public class Theme {
     }
 
     public static int getEventType() {
+        if (com.balgram.pure.seasonal.SeasonalThemeManager.shouldSuppressTelegramHoliday()) {
+            return -1;
+        }
         Calendar calendar = Calendar.getInstance();
         calendar.setTimeInMillis(System.currentTimeMillis());
         int monthOfYear = calendar.get(Calendar.MONTH);
@@ -4278,6 +4281,9 @@ public class Theme {
     }
 
     public static Drawable getCurrentHolidayDrawable() {
+        if (com.balgram.pure.seasonal.SeasonalThemeManager.shouldSuppressTelegramHoliday()) {
+            return null;
+        }
         if ((System.currentTimeMillis() - lastHolidayCheckTime) >= 60 * 1000) {
             lastHolidayCheckTime = System.currentTimeMillis();
             Calendar calendar = Calendar.getInstance();
@@ -5552,7 +5558,9 @@ public class Theme {
                 }
             }
             currentTheme = themeInfo;
-            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
+            if (save && !switchingNightTheme) {
+                com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
+            }
             refreshThemeColors();
         } catch (Exception e) {
             FileLog.e(e);
@@ -5664,7 +5672,9 @@ public class Theme {
                             }
                         }
                         currentTheme = themeInfo;
-                        com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
+                        if (save && !switchingNightTheme) {
+                            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
+                        }
                         refreshThemeColors();
                     } catch (Exception e) {
                         FileLog.e(e);
@@ -5718,7 +5728,9 @@ public class Theme {
                 }
             }
             currentTheme = themeInfo;
-            com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
+            if (save && !switchingNightTheme) {
+                com.balgram.pure.ui.theme.PureThemeManager.onNativeThemeSelected(themeInfo);
+            }
             refreshThemeColors();
         } catch (Exception e) {
             FileLog.e(e);
@@ -5890,15 +5902,19 @@ public class Theme {
     public static void refreshThemeColors(boolean bg, boolean messages) {
         // build the new table aside and publish it at once: getColor() never sees a half-filled table, and the live
         // SparseIntArray is never mutated while it is being read (a concurrent put corrupts its key order)
-        final SparseIntArray colors = currentColorsNoAccent.clone();
+        final Boolean pureDark = com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride();
+        final boolean effectiveDark = pureDark != null ? pureDark : currentTheme.isDark();
+        final SparseIntArray baseSource = com.balgram.pure.ui.theme.PureThemeManager.resolveBaseTableForRefresh(currentColorsNoAccent, currentTheme.isDark());
+        final SparseIntArray colors = baseSource.clone();
         boolean gradientIcons = true;
-        ThemeAccent accent = currentTheme.getAccent(false);
+        ThemeAccent accent = (pureDark != null && pureDark != currentTheme.isDark()) ? null : currentTheme.getAccent(false);
         if (accent != null) {
-            gradientIcons = accent.fillAccentColors(currentColorsNoAccent, colors);
+            gradientIcons = accent.fillAccentColors(baseSource, colors);
         }
-        applyCalculatedTableColors(currentColorsNoAccent, colors, currentTheme.isDark());
-        applyCalculatedArticleCodeColors(currentColorsNoAccent, colors, currentTheme.isDark());
+        applyCalculatedTableColors(baseSource, colors, effectiveDark);
+        applyCalculatedArticleCodeColors(baseSource, colors, effectiveDark);
         shouldDrawGradientIcons = gradientIcons;
+        com.balgram.pure.ui.theme.PureThemeManager.applyOverridesToTable(colors);
         currentColors = colors;
         if (!messages) {
             boolean async = !(LaunchActivity.getLastFragment() instanceof ChatActivity);
@@ -6241,6 +6257,10 @@ public class Theme {
     }
 
     public static boolean isCurrentThemeNight() {
+        Boolean pureDark = com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride();
+        if (pureDark != null) {
+            return pureDark;
+        }
         return currentTheme == currentNightTheme;
     }
 
@@ -6457,6 +6477,10 @@ public class Theme {
 
     public static void applyDayNightThemeMaybe(boolean night) {
         if (previousTheme != null) {
+            return;
+        }
+        com.balgram.pure.ui.theme.PureThemePalette purePalette = com.balgram.pure.ui.theme.PureThemeManager.getActivePalette();
+        if (purePalette != null && purePalette.getMode() != com.balgram.pure.config.BalgramConfig.PureThemeMode.EMERALD) {
             return;
         }
 
@@ -7669,6 +7693,9 @@ public class Theme {
         dialogs_tagTextPaint.setTextSize(dp(10));
         dialogs_searchNamePaint.setTextSize(dp(16));
         dialogs_searchNameEncryptedPaint.setTextSize(dp(16));
+        if (com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            applyDialogsTheme();
+        }
     }
 
     public static void applyDialogsTheme() {
@@ -8817,7 +8844,7 @@ public class Theme {
                 || key_chat_stickerReplyLine == key || key_chat_stickerReplyNameText == key || key_chat_stickerReplyMessageText == key)) {
             return 0xffffffff;
         }
-        if (currentTheme == defaultTheme) {
+        if (currentTheme == defaultTheme && com.balgram.pure.ui.theme.PureThemeManager.getActivePalette() == null) {
             boolean useDefault;
             if (isMyMessagesBubbles(key)) {
                 useDefault = currentTheme.isDefaultMyMessagesBubbles();

@@ -149,7 +149,6 @@ object BalgramCrashHandler {
                 appendLine("font_mode=${BalgramConfig.getFontMode()}")
                 appendLine("proxy_enabled=${BalgramConfig.isTgWsEnabled()}")
                 appendLine("ghost_mode=${BalgramConfig.isAyuGhostEnabled()}")
-                appendLine("local_premium=${BalgramConfig.isLocalPremiumEnabled()}")
                 appendLine("ai_enabled=${BalgramConfig.isAiEnabled()}")
                 appendLine("stt_enabled=${BalgramConfig.isSttEnabled()}")
                 appendLine("tts_enabled=${BalgramConfig.isTtsEnabled()}")

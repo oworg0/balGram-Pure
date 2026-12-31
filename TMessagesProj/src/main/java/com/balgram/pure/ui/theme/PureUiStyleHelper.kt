@@ -19,6 +19,7 @@ import com.balgram.pure.config.BalgramConfig.DesignStyle
 import com.balgram.pure.config.BalgramConfig.PureThemeMode
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.ActionBar
+import org.telegram.ui.ActionBar.SimpleActionBar
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 
@@ -88,21 +89,78 @@ object PureUiStyleHelper {
     @JvmStatic
     fun getClassicPopupRadiusDp(): Float = 7f
 
+    @JvmStatic
+    fun isPurePopupStyleActive(): Boolean =
+        isOldClassic() || isMinimalPill() || PureThemeManager.isOverrideActive()
+
+    @JvmStatic
+    fun getPopupRadiusDp(): Float = when {
+        isOldClassic() -> getClassicPopupRadiusDp()
+        else -> 18f
+    }
+
+    @JvmStatic
+    fun shouldReplacePopupBackground(drawable: Drawable?): Boolean {
+        if (drawable == null || !isPurePopupStyleActive()) return false
+        if (drawable is ClassicPopupBackgroundDrawable) return false
+        // Preserve BlurredBackgroundDrawable and custom GradientDrawable (e.g. MessageMenuHelper glass)
+        val clsName = drawable.javaClass.name
+        if (clsName.contains("BlurredBackground")) return false
+        if (drawable is GradientDrawable) return false
+        return true
+    }
+
     /**
-     * Unified classic opaque popup menu drawable used globally in Old Classic mode
-     * across ChatActivity, ProfileActivity, DialogsActivity, SettingsActivity, etc.
+     * Unified opaque popup menu drawable used globally in Old Classic (7dp) and
+     * Minimal Pill / PureTheme (18dp rounded surface with soft rim & padding).
+     * Never alters stock CLASSIC + SYSTEM appearance.
      */
     @JvmStatic
     fun createClassicPopupBackground(bgColor: Int, borderColor: Int): Drawable {
-        val padH = AndroidUtilities.dp(2f)
-        val padV = AndroidUtilities.dp(4f)
-        return ClassicPopupBackgroundDrawable(bgColor, borderColor, AndroidUtilities.dpf2(getClassicPopupRadiusDp()), padH, padV)
+        if (isOldClassic()) {
+            val padH = AndroidUtilities.dp(2f)
+            val padV = AndroidUtilities.dp(4f)
+            return ClassicPopupBackgroundDrawable(
+                bgColor,
+                borderColor,
+                AndroidUtilities.dpf2(getClassicPopupRadiusDp()),
+                padH,
+                padV
+            )
+        }
+        val palette = PureThemeManager.getActivePalette()
+        val effectiveBg = palette?.surfaceElevated ?: bgColor
+        val isDark = PureThemeManager.isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
+        val effectiveBorder = palette?.divider ?: PureThemePalette.withAlpha(
+            if (isDark) Color.WHITE else Color.BLACK,
+            if (isDark) 0x22 else 0x12
+        )
+        val padH = AndroidUtilities.dp(4f)
+        val padV = AndroidUtilities.dp(6f)
+        return ClassicPopupBackgroundDrawable(
+            effectiveBg,
+            effectiveBorder,
+            AndroidUtilities.dpf2(getPopupRadiusDp()),
+            padH,
+            padV
+        )
     }
 
     @JvmStatic
     fun updateClassicPopupBackgroundColor(drawable: Drawable?, bgColor: Int, borderColor: Int): Boolean {
         if (drawable is ClassicPopupBackgroundDrawable) {
-            drawable.setColors(bgColor, borderColor)
+            if (isOldClassic()) {
+                drawable.setColors(bgColor, borderColor)
+            } else {
+                val palette = PureThemeManager.getActivePalette()
+                val effectiveBg = palette?.surfaceElevated ?: bgColor
+                val isDark = PureThemeManager.isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
+                val effectiveBorder = palette?.divider ?: PureThemePalette.withAlpha(
+                    if (isDark) Color.WHITE else Color.BLACK,
+                    if (isDark) 0x22 else 0x12
+                )
+                drawable.setColors(effectiveBg, effectiveBorder)
+            }
             return true
         }
         return false
@@ -221,15 +279,24 @@ object PureUiStyleHelper {
 
     /**
      * Flat full-width header background with a crisp bottom divider (no muddy gradient shadow
-     * and no LayerDrawable negative-inset quirks).
+     * and no LayerDrawable negative-inset quirks). Always fully opaque (alpha = 255).
      */
     private class FlatHeaderBackgroundDrawable(
-        private val bgColor: Int,
-        private val dividerColor: Int,
+        bgColor: Int,
+        dividerColor: Int,
         private val dividerHeightPx: Int
     ) : Drawable() {
-        private val bgPaint = Paint().apply { color = bgColor }
+        private val bgPaint = Paint().apply { color = bgColor or 0xFF000000.toInt() }
         private val linePaint = Paint().apply { color = dividerColor }
+
+        fun setColors(bgColor: Int, dividerColor: Int) {
+            val opaqueBg = bgColor or 0xFF000000.toInt()
+            if (bgPaint.color != opaqueBg || linePaint.color != dividerColor) {
+                bgPaint.color = opaqueBg
+                linePaint.color = dividerColor
+                invalidateSelf()
+            }
+        }
 
         override fun draw(canvas: Canvas) {
             val b = bounds
@@ -257,6 +324,108 @@ object PureUiStyleHelper {
 
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.OPAQUE
+    }
+
+    private val opaqueOverlayPaint = Paint()
+    private val opaqueOverlayLinePaint = Paint()
+
+    @JvmStatic
+    @JvmOverloads
+    fun createFlatHeaderDrawable(
+        resourcesProvider: Theme.ResourcesProvider? = null,
+        withDivider: Boolean = true
+    ): Drawable {
+        val bgColor = Theme.getColor(Theme.key_actionBarDefault, resourcesProvider) or 0xFF000000.toInt()
+        val dividerColor = Theme.getColor(Theme.key_divider, resourcesProvider)
+        val lineH = if (withDivider) AndroidUtilities.dp(1f).coerceAtLeast(1) else 0
+        return FlatHeaderBackgroundDrawable(bgColor, dividerColor, lineH)
+    }
+
+    @JvmStatic
+    fun applySimpleActionBarStyle(
+        actionBar: SimpleActionBar?,
+        resourcesProvider: Theme.ResourcesProvider? = null
+    ) {
+        if (actionBar == null || !isOldClassic()) return
+        actionBar.setExtraHeight(0)
+        val existing = actionBar.background
+        if (existing is FlatHeaderBackgroundDrawable) {
+            existing.setColors(
+                Theme.getColor(Theme.key_actionBarDefault, resourcesProvider),
+                Theme.getColor(Theme.key_divider, resourcesProvider)
+            )
+        } else {
+            actionBar.background = createFlatHeaderDrawable(resourcesProvider, true)
+        }
+        actionBar.elevation = 0f
+        actionBar.invalidate()
+    }
+
+    @JvmStatic
+    fun updateFlatHeaderDrawableIfNeeded(
+        drawable: Drawable?,
+        resourcesProvider: Theme.ResourcesProvider? = null
+    ) {
+        if (drawable is FlatHeaderBackgroundDrawable && isOldClassic()) {
+            drawable.setColors(
+                Theme.getColor(Theme.key_actionBarDefault, resourcesProvider),
+                Theme.getColor(Theme.key_divider, resourcesProvider)
+            )
+        }
+    }
+
+    /**
+     * Draws a solid opaque top header background (alpha = 255) with a crisp 1dp bottom divider
+     * inside GlassFadeBlurredDrawable when OLD_CLASSIC mode is active.
+     */
+    @JvmStatic
+    fun drawOpaqueTopHeader(canvas: Canvas, bounds: Rect, bgColor: Int, drawDivider: Boolean) {
+        val opaqueBg = bgColor or 0xFF000000.toInt()
+        opaqueOverlayPaint.color = opaqueBg
+        opaqueOverlayPaint.alpha = 255
+        canvas.drawRect(bounds, opaqueOverlayPaint)
+        if (drawDivider) {
+            val lineH = AndroidUtilities.dp(1f).coerceAtLeast(1)
+            opaqueOverlayLinePaint.color = Theme.getColor(Theme.key_divider)
+            canvas.drawRect(
+                bounds.left.toFloat(),
+                (bounds.bottom - lineH).toFloat(),
+                bounds.right.toFloat(),
+                bounds.bottom.toFloat(),
+                opaqueOverlayLinePaint
+            )
+        }
+    }
+
+    /**
+     * Ensures simple-glass list views (LanguageSelectActivity and similar screens) start
+     * strictly below the opaque ActionBar + status bar in OLD_CLASSIC mode with clipToPadding=true.
+     * Returns true when classic layout params were applied.
+     */
+    @JvmStatic
+    fun applyClassicListViewParamsIfNeeded(
+        listView: ViewGroup?,
+        insetTop: Int,
+        insetBottom: Int,
+        paddingTop: Int,
+        paddingBottom: Int
+    ): Boolean {
+        if (listView == null || !isOldClassic()) return false
+        listView.clipToPadding = true
+        val lp = listView.layoutParams as? ViewGroup.MarginLayoutParams
+        val targetTopMargin = insetTop + paddingTop
+        if (lp != null && (lp.leftMargin != 0 || lp.topMargin != targetTopMargin || lp.rightMargin != 0 || lp.bottomMargin != 0)) {
+            lp.leftMargin = 0
+            lp.topMargin = targetTopMargin
+            lp.rightMargin = 0
+            lp.bottomMargin = 0
+            listView.requestLayout()
+        }
+        val targetBottomPad = insetBottom + paddingBottom
+        if (listView.paddingLeft != 0 || listView.paddingTop != 0 || listView.paddingRight != 0 || listView.paddingBottom != targetBottomPad) {
+            listView.setPadding(0, 0, 0, targetBottomPad)
+        }
+        return true
     }
 
     @JvmStatic
@@ -414,20 +583,26 @@ object PureUiStyleHelper {
                 tabsView.visibility = View.VISIBLE
                 val palette = PureThemeManager.getActivePalette()
                 val surface = palette?.surface ?: Theme.getColor(Theme.key_windowBackgroundWhite)
-                val barHeightDp = if (dockCompact) 50f else 62f
+                val hideLabels = BalgramConfig.isDockIconOnly() || BalgramConfig.isMinimalPillHideDockLabels()
+                val barHeightDp = when {
+                    dockCompact && hideLabels -> 46f
+                    dockCompact -> 50f
+                    hideLabels -> 52f
+                    else -> 62f
+                }
                 tabsView.background = PureDrawableFactory.createPill(surface, barHeightDp / 2f)
                 tabsView.elevation = 0f
                 tabsView.clipToOutline = true
                 if (tabsView is ViewGroup) {
                     tabsView.clipChildren = true
                 }
-                val padV = AndroidUtilities.dp(if (dockCompact) 4f else 6f)
+                val padV = AndroidUtilities.dp(if (dockCompact || hideLabels) 4f else 6f)
                 tabsView.setPadding(AndroidUtilities.dp(8f), padV, AndroidUtilities.dp(8f), padV)
                 if (lp != null) {
                     val hMargin = AndroidUtilities.dp(14f)
                     lp.leftMargin = hMargin
                     lp.rightMargin = hMargin
-                    lp.bottomMargin = AndroidUtilities.dp(if (dockCompact) 8f else 10f)
+                    lp.bottomMargin = AndroidUtilities.dp(if (dockCompact || hideLabels) 8f else 10f)
                     lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                     lp.height = AndroidUtilities.dp(barHeightDp)
                     tabsView.layoutParams = lp
@@ -459,7 +634,7 @@ object PureUiStyleHelper {
     fun getScreenBackgroundColor(): Int {
         val palette = PureThemeManager.getActivePalette()
         if (palette != null) {
-            return if (isMinimalPill()) palette.background else palette.surfaceMuted
+            return palette.background
         }
         return Theme.getColor(Theme.key_windowBackgroundGray)
     }
@@ -533,9 +708,6 @@ object PureUiStyleHelper {
         }
     }
 
-    private val dialogCardPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val dialogCardRect = android.graphics.RectF()
-
     @JvmStatic
     fun drawDialogCardBackground(canvas: android.graphics.Canvas, width: Int, height: Int) {
         PureGraphicsHelper.drawDialogCardOrSpacing(canvas, width, height)
@@ -543,6 +715,26 @@ object PureUiStyleHelper {
 
     @JvmStatic
     fun shouldSkipDialogDivider(): Boolean = !PureGraphicsHelper.shouldDrawDialogSeparatorLine()
+
+    @JvmStatic
+    fun resolveGeneralTopicIconColor(stockColor: Int): Int {
+        if (!isMinimalPill()) return stockColor
+        val palette = PureThemeManager.getActivePalette()
+        if (palette != null) {
+            return if (palette.isDark) {
+                PureThemePalette.mix(palette.textPrimary, palette.textSecondary, 0.35f)
+            } else {
+                palette.textSecondary
+            }
+        }
+        val surface = Theme.getColor(Theme.key_windowBackgroundWhite)
+        val candidate = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText)
+        return if (androidx.core.graphics.ColorUtils.calculateContrast(candidate, surface) >= 3.0) {
+            candidate
+        } else {
+            Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
+        }
+    }
 
     /**
      * Visual styling for TextSettingsCell / DialogCell in Minimal Pill vs Old Classic.

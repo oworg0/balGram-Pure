@@ -1613,7 +1613,7 @@ public class QrShareView extends View {
     private void openLayer(int t) {
         if (!themeEditable) return;
         // gifts as a theme are for Premium only; the colours and the emoji presets are for everyone
-        if (t == SCENE_GIFT && !org.telegram.messenger.UserConfig.getInstance(currentAccount).isPremium() && !com.balgram.pure.premium.BalgramLocalPremium.isEnabled()) {
+        if (t == SCENE_GIFT && !org.telegram.messenger.UserConfig.getInstance(currentAccount).isPremium()) {
             showToast(0, org.telegram.messenger.LocaleController.getString(R.string.QrPremiumGiftsToast), org.telegram.messenger.LocaleController.getString(R.string.QrPremiumSubscribe));
             haptic();
             return;

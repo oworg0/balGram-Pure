@@ -1,24 +1,21 @@
 package com.balgram.pure.noref
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.ui.PureColorPickerDialog
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import org.telegram.messenger.AndroidUtilities
@@ -38,19 +35,6 @@ class NoReferralSettingsActivity : BaseFragment() {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
-
-    private val paletteColors = intArrayOf(
-        0xFF22C58B.toInt(), // Default green
-        0xFF10B981.toInt(), // Emerald
-        0xFF3B82F6.toInt(), // Blue
-        0xFF06B6D4.toInt(), // Cyan
-        0xFF8B5CF6.toInt(), // Violet
-        0xFFEC4899.toInt(), // Pink
-        0xFFEF4444.toInt(), // Red
-        0xFFF59E0B.toInt(), // Amber
-        0xFF84CC16.toInt(), // Lime
-        0xFF64748B.toInt()  // Slate
-    )
 
     override fun onResume() {
         super.onResume()
@@ -80,102 +64,19 @@ class NoReferralSettingsActivity : BaseFragment() {
     private fun hexString(color: Int): String = String.format("#%06X", color and 0xFFFFFF)
 
     private fun showColorPickerDialog(context: Context) {
-        var chosenColor = BalgramConfig.getNoRefHighlightColor()
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(10f), AndroidUtilities.dp(18f), AndroidUtilities.dp(8f))
-        }
-
-        val grid = GridLayout(context).apply {
-            columnCount = 5
-            useDefaultMargins = false
-        }
-
-        val hexInput = EditText(context).apply {
-            setText(hexString(chosenColor))
-            hint = "#22C58B"
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
-            setTextColor(BalgramSettingsUi.textPrimary())
-            setHintTextColor(BalgramSettingsUi.textHint())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-            setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(10f), AndroidUtilities.dp(12f), AndroidUtilities.dp(10f))
-            background = PureDrawableFactory.createRoundedRect(BalgramSettingsUi.elevatedSurfaceColor(), 10f)
-        }
-
-        val swatches = ArrayList<View>(paletteColors.size)
-        fun updateSwatchBorders() {
-            swatches.forEachIndexed { idx, v ->
-                val c = paletteColors[idx]
-                val selected = (c and 0xFFFFFF) == (chosenColor and 0xFFFFFF)
-                v.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(c)
-                    if (selected) {
-                        setStroke(AndroidUtilities.dp(3f), BalgramSettingsUi.textPrimary())
-                    }
-                }
-            }
-        }
-
-        for (color in paletteColors) {
-            val dot = FrameLayout(context).apply {
-                setOnClickListener {
-                    chosenColor = color
-                    hexInput.setText(hexString(color))
-                    updateSwatchBorders()
-                }
-            }
-            swatches.add(dot)
-            val lp = GridLayout.LayoutParams().apply {
-                width = AndroidUtilities.dp(40f)
-                height = AndroidUtilities.dp(40f)
-                setMargins(AndroidUtilities.dp(6f), AndroidUtilities.dp(6f), AndroidUtilities.dp(6f), AndroidUtilities.dp(6f))
-            }
-            grid.addView(dot, lp)
-        }
-        updateSwatchBorders()
-
-        hexInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                val raw = s?.toString()?.trim().orEmpty()
-                val normalized = if (raw.startsWith("#")) raw else "#$raw"
-                if (normalized.length == 7) {
-                    try {
-                        chosenColor = Color.parseColor(normalized)
-                        updateSwatchBorders()
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
-        })
-
-        root.addView(grid, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
-        root.addView(
-            BalgramSettingsUi.createBodyText(
-                context,
-                BalgramLocale.tr("HEX-код цвета", "HEX color code"),
-                12.5f,
-                BalgramSettingsUi.textSecondary()
-            ),
-            LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 14f, 0f, 6f)
-        )
-        root.addView(hexInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
-
-        AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("Выбрать цвет подсветки", "Choose highlight color"))
-            .setView(root)
-            .setPositiveButton(BalgramLocale.tr("Сохранить", "Save")) { _, _ ->
-                BalgramConfig.setNoRefHighlightColor(chosenColor)
-                rebuildUi(context)
-            }
-            .setNeutralButton(BalgramLocale.tr("Сбросить", "Reset")) { _, _ ->
+        PureColorPickerDialog.show(
+            context = context,
+            initialColor = BalgramConfig.getNoRefHighlightColor(),
+            title = BalgramLocale.tr("Выбрать цвет подсветки", "Choose highlight color"),
+            resetLabel = BalgramLocale.tr("Сбросить", "Reset"),
+            onReset = {
                 BalgramConfig.setNoRefHighlightColor(BalgramConfig.DEFAULT_NOREF_HIGHLIGHT_COLOR)
                 rebuildUi(context)
             }
-            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
-            .show()
+        ) { chosenColor ->
+            BalgramConfig.setNoRefHighlightColor(chosenColor)
+            rebuildUi(context)
+        }
     }
 
     private fun rebuildUi(context: Context) {
@@ -218,6 +119,7 @@ class NoReferralSettingsActivity : BaseFragment() {
             isFocusable = true
             setOnClickListener { showColorPickerDialog(context) }
         }
+        BalgramSettingsUi.markSegmentRow(colorRow)
         val swatch = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL

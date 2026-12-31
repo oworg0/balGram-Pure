@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
+import android.graphics.fonts.FontStyle
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
@@ -28,7 +31,8 @@ import java.util.concurrent.ConcurrentHashMap
 object PureFontManager {
 
     private const val META_FILE = "meta.json"
-    private const val FONTS_DIR = "fonts"
+    private const val FONTS_DIR = "balgram_fonts"
+    private const val LEGACY_FONTS_DIR = "fonts"
     private const val MIN_FONT_SIZE_BYTES = 1024L
     private const val MAX_FONT_SIZE_BYTES = 40L * 1024L * 1024L
 
@@ -49,6 +53,12 @@ object PureFontManager {
     @Volatile
     private var cachedScalePercent: Int = 0 // 0 = Auto, 80..115 = manual %
 
+    @Volatile
+    private var cachedFallbackFont: String = BalgramConfig.FALLBACK_FONT_SYSTEM
+
+    @Volatile
+    private var legacyMigrated: Boolean = false
+
     private val bakedScaleByCacheKey = ConcurrentHashMap<String, Float>()
 
     private val lock = Any()
@@ -62,14 +72,17 @@ object PureFontManager {
             cachedMode = BalgramConfig.getFontMode()
             cachedFamilyId = BalgramConfig.getCustomFontFamily()
             cachedScalePercent = BalgramConfig.getCustomFontScalePercent()
+            cachedFallbackFont = BalgramConfig.getFallbackFont()
             BalgramConfig.addListener { key ->
                 if (key == BalgramConfig.KEY_FONT_MODE ||
                     key == BalgramConfig.KEY_CUSTOM_FONT_FAMILY ||
-                    key == BalgramConfig.KEY_CUSTOM_FONT_SCALE_PERCENT
+                    key == BalgramConfig.KEY_CUSTOM_FONT_SCALE_PERCENT ||
+                    key == BalgramConfig.KEY_FALLBACK_FONT
                 ) {
                     cachedMode = BalgramConfig.getFontMode()
                     cachedFamilyId = BalgramConfig.getCustomFontFamily()
                     cachedScalePercent = BalgramConfig.getCustomFontScalePercent()
+                    cachedFallbackFont = BalgramConfig.getFallbackFont()
                     clearTypefaceCache()
                 }
             }
@@ -82,7 +95,57 @@ object PureFontManager {
         val ctx = context ?: ApplicationLoader.applicationContext
         val dir = File(ctx.filesDir, FONTS_DIR)
         if (!dir.exists()) dir.mkdirs()
+        if (!legacyMigrated) {
+            synchronized(lock) {
+                if (!legacyMigrated) {
+                    legacyMigrated = true
+                    migrateLegacyFontsDirIfNeeded(ctx, dir)
+                }
+            }
+        }
         return dir
+    }
+
+    private fun migrateLegacyFontsDirIfNeeded(ctx: Context, targetDir: File) {
+        try {
+            val legacyDir = File(ctx.filesDir, LEGACY_FONTS_DIR)
+            if (!legacyDir.exists() || !legacyDir.isDirectory) return
+            val children = legacyDir.listFiles() ?: return
+            for (child in children) {
+                val dest = File(targetDir, child.name)
+                if (dest.exists()) continue
+                if (!child.renameTo(dest)) {
+                    child.copyRecursively(dest, overwrite = false)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    @JvmStatic
+    fun getFallbackFontDisplayName(context: Context? = null): String {
+        if (!initialized && BalgramConfig.isInitialized()) init()
+        val key = cachedFallbackFont
+        return when (key) {
+            BalgramConfig.FALLBACK_FONT_SYSTEM -> BalgramLocale.tr("Системный", "System")
+            BalgramConfig.FALLBACK_FONT_BUILTIN -> BalgramLocale.tr("Встроенный (Roboto)", "Built-in (Roboto)")
+            else -> getFamily(key, context)?.displayName ?: BalgramLocale.tr("Системный", "System")
+        }
+    }
+
+    @JvmStatic
+    fun applyFallbackFont(fallbackKey: String, context: Context?) {
+        val ctx = context ?: ApplicationLoader.applicationContext
+        if (ctx != null && !BalgramConfig.isInitialized()) {
+            BalgramConfig.init(ctx)
+        }
+        val clean = fallbackKey.trim().ifEmpty { BalgramConfig.FALLBACK_FONT_SYSTEM }
+        cachedFallbackFont = clean
+        if (BalgramConfig.isInitialized()) {
+            BalgramConfig.setFallbackFont(clean)
+        }
+        clearTypefaceCache()
+        notifyFontChanged(ctx)
     }
 
     @JvmStatic
@@ -289,7 +352,8 @@ object PureFontManager {
         bakedScaleByCacheKey[cacheKey] = if (normalized.appliedScaleInFont) effectiveScale else 1.0f
 
         val isVar = family.isVariable || rawFile.name.contains("_var") || rawFile.name.contains("[")
-        val loaded = loadTypefaceSafely(file, weight, isVar)
+        val loaded = buildTypefaceWithFallback(family, file, rawFile, weight, isVar)
+            ?: loadTypefaceSafely(file, weight, isVar)
             ?: loadTypefaceSafely(rawFile, weight, isVar)
             ?: return null
 
@@ -311,6 +375,87 @@ object PureFontManager {
 
         typefaceCache[cacheKey] = result
         return result
+    }
+
+    private fun buildTypefaceWithFallback(
+        family: InstalledFontFamily,
+        normalizedFile: File,
+        rawFile: File,
+        weight: FontWeight,
+        isVariable: Boolean
+    ): Typeface? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val fallbackKey = cachedFallbackFont
+        val targetFile = if (normalizedFile.exists()) normalizedFile else rawFile
+        return try {
+            val primaryBuilder = Font.Builder(targetFile)
+            if (isVariable) {
+                primaryBuilder.setFontVariationSettings("'wght' ${weight.cssWeight}")
+            }
+            primaryBuilder.setWeight(weight.cssWeight.coerceIn(100, 900))
+            val slant = if (weight.isItalic && targetFile.name.contains("italic", ignoreCase = true)) {
+                FontStyle.FONT_SLANT_ITALIC
+            } else {
+                FontStyle.FONT_SLANT_UPRIGHT
+            }
+            primaryBuilder.setSlant(slant)
+            val primaryFamily = FontFamily.Builder(primaryBuilder.build()).build()
+
+            val customBuilder = Typeface.CustomFallbackBuilder(primaryFamily)
+            customBuilder.setStyle(
+                FontStyle(
+                    weight.cssWeight.coerceIn(100, 900),
+                    if (weight.isItalic) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT
+                )
+            )
+
+            var addedSecondary = false
+            when (fallbackKey) {
+                BalgramConfig.FALLBACK_FONT_BUILTIN -> {
+                    val ctx = ApplicationLoader.applicationContext
+                    if (ctx != null) {
+                        val assetPath = when (weight) {
+                            FontWeight.MEDIUM, FontWeight.BOLD -> AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM
+                            FontWeight.ITALIC -> "fonts/ritalic.ttf"
+                            FontWeight.MEDIUM_ITALIC -> AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC
+                            FontWeight.REGULAR -> "fonts/rregular.ttf"
+                        }
+                        try {
+                            val fbFont = Font.Builder(ctx.assets, assetPath).build()
+                            customBuilder.addCustomFallback(FontFamily.Builder(fbFont).build())
+                            addedSecondary = true
+                        } catch (_: Throwable) {
+                            try {
+                                val fbRegular = Font.Builder(ctx.assets, "fonts/rregular.ttf").build()
+                                customBuilder.addCustomFallback(FontFamily.Builder(fbRegular).build())
+                                addedSecondary = true
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                }
+                BalgramConfig.FALLBACK_FONT_SYSTEM -> {
+                    customBuilder.setSystemFallback("sans-serif")
+                }
+                else -> {
+                    if (fallbackKey != family.id) {
+                        val fbFamily = getFamily(fallbackKey)
+                        val fbFile = fbFamily?.bestFileFor(weight)
+                        if (fbFile != null && fbFile.exists()) {
+                            val fbFont = Font.Builder(fbFile).build()
+                            customBuilder.addCustomFallback(FontFamily.Builder(fbFont).build())
+                            addedSecondary = true
+                        }
+                    }
+                }
+            }
+            if (addedSecondary) {
+                customBuilder.setSystemFallback("sans-serif")
+            }
+            customBuilder.build()
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun loadTypefaceSafely(file: File, weight: FontWeight, isVariable: Boolean): Typeface? {
@@ -680,7 +825,9 @@ object PureFontManager {
                 clearTypefaceCache()
                 notifyFontChanged(context)
             }
-            Result.success(readFamilyFromDir(family.directory)!!)
+            val updated = readFamilyFromDir(family.directory)
+                ?: return Result.failure(IllegalStateException("Failed to reload updated font family"))
+            Result.success(updated)
         } catch (t: Throwable) {
             Result.failure(t)
         } finally {

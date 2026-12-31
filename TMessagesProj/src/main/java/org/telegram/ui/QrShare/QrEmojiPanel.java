@@ -134,7 +134,7 @@ public class QrEmojiPanel extends FrameLayout implements NotificationCenter.Noti
         super(context);
         this.account = account;
         this.delegate = delegate;
-        premium = org.telegram.messenger.UserConfig.getInstance(account).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji();
+        premium = org.telegram.messenger.UserConfig.getInstance(account).isPremium();
 
         grid = new Grid(context);
         layoutManager = new GridLayoutManager(context, spanCount);
@@ -367,7 +367,7 @@ public class QrEmojiPanel extends FrameLayout implements NotificationCenter.Noti
     }
 
     private void reload() {
-        premium = org.telegram.messenger.UserConfig.getInstance(account).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji();
+        premium = org.telegram.messenger.UserConfig.getInstance(account).isPremium();
         final MediaDataController data = MediaDataController.getInstance(account);
         sections.clear();
         // the packs: installed custom emoji packs, their animated (Lottie) emoji only

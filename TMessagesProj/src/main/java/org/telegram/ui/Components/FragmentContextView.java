@@ -853,10 +853,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         if (playbackSpeedButton != null) {
             return;
         }
-        playbackSpeedButton = new ActionBarMenuItem(getContext(), null, 0, getThemedColor(Theme.key_dialogTextBlack), resourcesProvider);
-        if (playbackSpeedButton.getIconView() != null) {
-            ThemeBind.colorFilter(playbackSpeedButton.getIconView(), Theme.key_dialogTextBlack, resourcesProvider, PorterDuff.Mode.SRC_IN);
-        }
+        playbackSpeedButton = new ActionBarMenuItem(getContext(), null, 0, getThemedColor(Theme.key_inappPlayerClose), resourcesProvider);
         playbackSpeedButton.setAdditionalYOffset(dp(24 + 6));
         playbackSpeedButton.setLongClickEnabled(false);
         playbackSpeedButton.setVisibility(GONE);
@@ -993,7 +990,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
         for (int a = 0; a < speedItems.length; a++) {
             if (isFinal && Math.abs(currentPlaybackSpeed - speeds[a]) < 0.05f) {
-                speedItems[a].setColors(getThemedColor(Theme.key_featuredStickers_addButtonPressed), getThemedColor(Theme.key_featuredStickers_addButtonPressed));
+                speedItems[a].setColors(getThemedColor(Theme.key_inappPlayerPlayPause), getThemedColor(Theme.key_inappPlayerPlayPause));
             } else {
                 speedItems[a].setColors(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
             }
@@ -1009,12 +1006,13 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     public void updateColors() {
         capsuleBlobDrawable.updateColors();  // final field, initialized before the constructor body
         float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(isMusic);
-        final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
+        final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_inappPlayerPlayPause : Theme.key_inappPlayerClose);
         if (speedIcon != null) {
             speedIcon.setColor(color);
         }
         // also runs on every theme frame (Theme.Colorable): recolor in place, allocate only when a color changed
         if (playbackSpeedButton != null) {
+            playbackSpeedButton.setIconColor(color);
             final android.graphics.drawable.Drawable background = playbackSpeedButton.getBackground();
             if (background == null || background != lastSpeedButtonBackground) {
                 playbackSpeedButton.setBackground(lastSpeedButtonBackground = Theme.createSelectorDrawable(color & 0x19ffffff, 1, dp(14)));
@@ -1301,6 +1299,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     playbackSpeedButton.setTag(1);
                 }
                 closeButton.setContentDescription(getString(R.string.AccDescrClosePlayer));
+                updateColors();
             } else {
                 playButton.setLayoutParams(LayoutHelper.createFrame(36, 36, Gravity.TOP | Gravity.LEFT, 8, 0, 0, 0));
                 titleTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP, 35 + 16, 0, (isSideMenued ? 64 : 0) + 36, 0));

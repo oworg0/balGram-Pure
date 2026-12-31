@@ -414,12 +414,15 @@ public class ExternalActionActivity extends Activity implements INavigationLayou
         if (account == UserConfig.selectedAccount) {
             return;
         }
+        final int oldAccount = UserConfig.selectedAccount;
+        com.balgram.pure.data.ayu.AyuGhostManager.onLeavingAccount(oldAccount);
         ConnectionsManager.getInstance(UserConfig.selectedAccount).setAppPaused(true, false);
         UserConfig.selectedAccount = account;
         UserConfig.getInstance(0).saveConfig(false);
         if (!ApplicationLoader.mainInterfacePaused) {
             ConnectionsManager.getInstance(UserConfig.selectedAccount).setAppPaused(false, false);
         }
+        com.balgram.pure.data.ayu.AyuGhostManager.onAccountSwitched(oldAccount, account);
     }
 
     @Override

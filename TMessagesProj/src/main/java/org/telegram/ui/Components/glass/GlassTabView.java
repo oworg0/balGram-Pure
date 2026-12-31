@@ -147,20 +147,52 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    private boolean lastPureIconOnly;
+    private boolean lastPureCompact;
+    private boolean hasPureDockState;
+
     public void applyPureDockOptions(boolean iconOnly, boolean compact) {
-        textView.setVisibility(iconOnly ? GONE : VISIBLE);
+        final boolean stateChanged = hasPureDockState && (lastPureIconOnly != iconOnly || lastPureCompact != compact);
+        lastPureIconOnly = iconOnly;
+        lastPureCompact = compact;
+        hasPureDockState = true;
+
+        final int imgSize = compact ? 22 : 24;
+        final int avSize = compact ? 20 : 22;
+
+        textView.animate().cancel();
         if (iconOnly) {
-            final int imgSize = compact ? 22 : 24;
+            if (stateChanged && textView.getVisibility() == VISIBLE) {
+                textView.animate()
+                        .alpha(0f)
+                        .scaleY(0.8f)
+                        .setDuration(150L)
+                        .withEndAction(() -> {
+                            if (lastPureIconOnly) {
+                                textView.setVisibility(GONE);
+                            }
+                        })
+                        .start();
+            } else {
+                textView.setAlpha(0f);
+                textView.setVisibility(GONE);
+            }
             imageView.setLayoutParams(LayoutHelper.createFrame(imgSize, imgSize, Gravity.CENTER));
             if (backupImageView != null) {
-                final int avSize = compact ? 20 : 22;
                 backupImageView.setLayoutParams(LayoutHelper.createFrame(avSize, avSize, Gravity.CENTER));
             }
         } else {
-            final int imgSize = compact ? 22 : 24;
+            textView.setVisibility(VISIBLE);
+            if (stateChanged) {
+                textView.setAlpha(0f);
+                textView.setScaleY(0.85f);
+                textView.animate().alpha(1f).scaleY(1f).setDuration(180L).start();
+            } else {
+                textView.setAlpha(1f);
+                textView.setScaleY(1f);
+            }
             imageView.setLayoutParams(LayoutHelper.createFrame(imgSize, imgSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, compact ? 2 : 4, 0, 0));
             if (backupImageView != null) {
-                final int avSize = compact ? 20 : 22;
                 backupImageView.setLayoutParams(LayoutHelper.createFrame(avSize, avSize, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, compact ? 3 : 5, 0, 0));
             }
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compact ? 10.5f : 12f);

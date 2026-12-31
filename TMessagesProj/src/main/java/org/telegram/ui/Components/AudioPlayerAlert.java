@@ -1671,7 +1671,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         for (int a = 0; a < speedItems.length; a++) {
             if (isFinal && equals(currentPlaybackSpeed, speeds[a])) {
-                speedItems[a].setColors(getThemedColor(Theme.key_featuredStickers_addButtonPressed), getThemedColor(Theme.key_featuredStickers_addButtonPressed));
+                speedItems[a].setColors(getThemedColor(Theme.key_player_buttonActive), getThemedColor(Theme.key_player_buttonActive));
             } else {
                 speedItems[a].setColors(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
             }
@@ -1684,7 +1684,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     public void updateColors() {
         if (playbackSpeedButton != null) {
             float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(true);
-            final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
+            final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_player_buttonActive : Theme.key_inappPlayerClose);
             if (speedIcon != null) {
                 speedIcon.setColor(color);
             }
@@ -3649,14 +3649,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
         if (playbackSpeedButton != null) {
             final float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(true);
-            final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
+            final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_player_buttonActive : Theme.key_inappPlayerClose);
             if (speedIcon != null) {
                 speedIcon.setColor(color);
             }
             Theme.setSelectorDrawableColor(playbackSpeedButton.getBackground(), color & 0x19ffffff, true);
             for (int a = 0; a < speedItems.length; a++) {
                 if (speedItems[a] == null) continue;
-                final int c = getThemedColor(equals(currentPlaybackSpeed, speeds[a]) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_actionBarDefaultSubmenuItem);
+                final int c = getThemedColor(equals(currentPlaybackSpeed, speeds[a]) ? Theme.key_player_buttonActive : Theme.key_actionBarDefaultSubmenuItem);
                 speedItems[a].setColors(c, c);
             }
         }

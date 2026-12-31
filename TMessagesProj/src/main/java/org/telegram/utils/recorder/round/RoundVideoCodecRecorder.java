@@ -406,6 +406,9 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                         buffer,
                         Math.min(buffer.remaining(), AUDIO_BYTES_PER_INPUT)
                 );
+                if (bytesRead > 0) {
+                    com.balgram.pure.media.BalgramNoiseSuppressionHelper.processPcm(balgramNsHandle, buffer, bytesRead, AUDIO_SAMPLE_RATE);
+                }
                 if (bytesRead <= 0) {
                     if (bytesRead < 0) {
                         audioReadErrors++;

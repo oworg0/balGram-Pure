@@ -11,14 +11,17 @@ import com.balgram.pure.i18n.BalgramLocale
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.DialogObject
+import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
+import org.telegram.messenger.SendMessagesHelper
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
 import org.telegram.messenger.support.LongSparseIntArray
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.CheckBoxCell
 import org.telegram.ui.ChatActivity
@@ -235,7 +238,9 @@ object BalgramChatUtils {
             userId.toString()
         } else if (chatId != 0L) {
             val absId = kotlin.math.abs(chatId)
-            if (chat == null || chat.broadcast || chat.megagroup) {
+            if (mode == BalgramConfig.ID_DC_TELEGRAM_API) {
+                absId.toString()
+            } else if (chat == null || chat.broadcast || chat.megagroup) {
                 (-1000000000000L - absId).toString()
             } else {
                 (-absId).toString()
@@ -401,7 +406,7 @@ object BalgramChatUtils {
     // --- Bulk delete all own messages in chat/group/supergroup ---
 
     private const val DELETE_SEARCH_PAGE_SIZE = 100
-    private const val DELETE_BATCH_SIZE = 80
+    private const val DELETE_BATCH_SIZE = 100
     private const val DELETE_BATCH_DELAY_MS = 400L
 
     @JvmStatic
@@ -450,8 +455,21 @@ object BalgramChatUtils {
         currentChat: TLRPC.Chat?,
         currentUser: TLRPC.User?
     ) {
+        confirmAndDeleteAllMyMessages(fragment, currentAccount, dialogId, currentChat, currentUser, 0)
+    }
+
+    @JvmStatic
+    fun confirmAndDeleteAllMyMessages(
+        fragment: ChatActivity,
+        currentAccount: Int,
+        dialogId: Long,
+        currentChat: TLRPC.Chat?,
+        currentUser: TLRPC.User?,
+        topicId: Int
+    ) {
         val ctx = fragment.parentActivity ?: fragment.context ?: return
         val isPrivatePm = currentChat == null && currentUser != null && !currentUser.bot
+        val isForumTopic = topicId > 0 && currentChat != null && ChatObject.isForum(currentChat)
         val revokeBoxRef = arrayOfNulls<CheckBoxCell>(1)
 
         val builder = AlertDialog.Builder(ctx)
@@ -461,13 +479,16 @@ object BalgramChatUtils {
             orientation = LinearLayout.VERTICAL
         }
         val msgView = TextView(ctx).apply {
-            text = if (currentChat != null) {
-                BalgramLocale.tr(
+            text = when {
+                isForumTopic -> BalgramLocale.tr(
+                    "Все ваши сообщения в этой теме будут найдены и удалены. Это действие необратимо.",
+                    "All of your messages in this topic will be found and deleted. This action cannot be undone."
+                )
+                currentChat != null -> BalgramLocale.tr(
                     "Все ваши сообщения в этом чате будут найдены и удалены. Это действие необратимо.",
                     "All of your messages in this chat will be found and deleted. This action cannot be undone."
                 )
-            } else {
-                BalgramLocale.tr(
+                else -> BalgramLocale.tr(
                     "Все ваши сообщения в этой переписке будут найдены и удалены. Это действие необратимо.",
                     "All of your messages in this conversation will be found and deleted. This action cannot be undone."
                 )
@@ -499,7 +520,7 @@ object BalgramChatUtils {
         builder.setView(container)
         builder.setPositiveButton(BalgramLocale.tr("Удалить", "Delete")) { _, _ ->
             val revokeForAll = if (isPrivatePm) (revokeBoxRef[0]?.isChecked ?: true) else false
-            startDeleteAllMyMessages(fragment, ctx, currentAccount, dialogId, currentChat, revokeForAll)
+            startDeleteAllMyMessages(fragment, ctx, currentAccount, dialogId, currentChat, revokeForAll, if (isForumTopic) topicId else 0)
         }
         builder.setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
         val dialog = builder.create()
@@ -516,7 +537,8 @@ object BalgramChatUtils {
         currentAccount: Int,
         dialogId: Long,
         currentChat: TLRPC.Chat?,
-        revokeForAll: Boolean
+        revokeForAll: Boolean,
+        forumTopicId: Int
     ) {
         val controller = MessagesController.getInstance(currentAccount)
         val connections = ConnectionsManager.getInstance(currentAccount)
@@ -614,8 +636,9 @@ object BalgramChatUtils {
             val end = (index + DELETE_BATCH_SIZE).coerceAtMost(ids.size)
             val batch = ArrayList<Int>(ids.subList(index, end))
             val req: org.telegram.tgnet.TLObject = if (isMegagroupOrChannel) {
+                val chat = currentChat ?: return
                 TLRPC.TL_channels_deleteMessages().apply {
-                    channel = controller.getInputChannel(currentChat!!.id)
+                    channel = controller.getInputChannel(chat.id)
                     id = batch
                 }
             } else {
@@ -665,6 +688,10 @@ object BalgramChatUtils {
                     peer = inputPeer
                     from_id = selfInputPeer
                     flags = flags or 1
+                    if (forumTopicId > 0) {
+                        top_msg_id = forumTopicId
+                        flags = flags or 2
+                    }
                     q = ""
                     filter = TLRPC.TL_inputMessagesFilterEmpty()
                     offset_id = offsetId
@@ -729,5 +756,103 @@ object BalgramChatUtils {
         }
 
         fetchNextPage(0)
+    }
+
+    // --- Offer to delete message when text is cleared during editing ---
+
+    @JvmStatic
+    fun confirmDeleteOnEmptyEdit(
+        parentFragment: ChatActivity?,
+        editingMsg: MessageObject?,
+        onCleared: Runnable
+    ): Boolean {
+        if (parentFragment == null || editingMsg == null || editingMsg.id <= 0) return false
+        val ctx = parentFragment.parentActivity ?: parentFragment.context ?: return false
+        val media = editingMsg.messageOwner?.media
+        val isPlainText = media == null ||
+            media is TLRPC.TL_messageMediaEmpty ||
+            media is TLRPC.TL_messageMediaWebPage
+        if (!isPlainText) return false
+
+        val account = parentFragment.currentAccount
+        val dialogId = editingMsg.dialogId
+        val msgId = editingMsg.id
+        val encryptedChat = parentFragment.currentEncryptedChat
+        val topicId = parentFragment.topicId.toInt()
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(BalgramLocale.tr("Удалить это сообщение?", "Delete this message?"))
+            .setMessage(
+                BalgramLocale.tr(
+                    "Текст сообщения пуст. Удалить его вместо сохранения?",
+                    "The message text is empty. Delete it instead of saving?"
+                )
+            )
+            .setPositiveButton(BalgramLocale.tr("Удалить", "Delete")) { _, _ ->
+                val ids = ArrayList<Int>(1).apply { add(msgId) }
+                MessagesController.getInstance(account).deleteMessages(
+                    ids, null, encryptedChat, dialogId, true, 0, false, 0L, null, topicId
+                )
+                onCleared.run()
+            }
+            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
+            .create()
+        parentFragment.showDialog(dialog)
+        val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        if (positiveBtn is TextView) {
+            positiveBtn.setTextColor(Theme.getColor(Theme.key_text_RedBold))
+        }
+        return true
+    }
+
+    // --- Save to Saved Messages without author (drop_author = true) ---
+
+    @JvmStatic
+    fun saveToSavedMessagesNoAuthor(
+        fragment: BaseFragment?,
+        currentAccount: Int,
+        selectedObject: MessageObject?,
+        selectedGroup: MessageObject.GroupedMessages?
+    ): Boolean {
+        if (selectedObject == null || selectedObject.isSponsored || selectedObject.isSecretMedia) return false
+        val ctx = fragment?.parentActivity ?: fragment?.context ?: return false
+        if (selectedObject.messageOwner?.noforwards == true) {
+            Toast.makeText(
+                ctx,
+                BalgramLocale.tr("Пересылка этого сообщения запрещена", "Forwarding this message is restricted"),
+                Toast.LENGTH_SHORT
+            ).show()
+            return false
+        }
+        val selfId = UserConfig.getInstance(currentAccount).getClientUserId()
+        val list = ArrayList<MessageObject>()
+        if (selectedGroup != null && selectedGroup.messages.isNotEmpty()) {
+            list.addAll(selectedGroup.messages)
+        } else {
+            list.add(selectedObject)
+        }
+        SendMessagesHelper.getInstance(currentAccount).sendMessage(
+            list,
+            selfId,
+            true,   // forwardFromMyName -> req.drop_author = true
+            false,
+            true,
+            0,
+            0L
+        )
+        val msg = BalgramLocale.tr(
+            "Сохранено в Избранное без автора",
+            "Saved to Saved Messages without author"
+        )
+        try {
+            if (fragment != null && fragment.fragmentView != null) {
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.saved_messages, msg).show()
+            } else {
+                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Throwable) {
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        }
+        return true
     }
 }

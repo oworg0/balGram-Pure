@@ -242,17 +242,20 @@ public class BotKeyboardView extends LinearLayout implements InAppKeyboardInsetV
 
             if (button.style != null) {
                 if (button.style.bg_primary) {
-                    color = Theme.multAlpha(getThemedColor(Theme.key_botKeyboard_button_primary), 0.8f);
+                    final int base = getThemedColor(Theme.key_botKeyboard_button_primary);
+                    color = Theme.multAlpha(base, 0.8f);
                     pressed = ColorUtils.compositeColors(getThemedColor(Theme.key_listSelector), color);
-                    textColor = Color.WHITE;
+                    textColor = com.balgram.pure.ui.theme.PureThemeManager.getBotButtonOnColor(base, 0.8f);
                 } else if (button.style.bg_danger) {
-                    color = Theme.multAlpha(getThemedColor(Theme.key_botKeyboard_button_danger), 0.8f);
+                    final int base = getThemedColor(Theme.key_botKeyboard_button_danger);
+                    color = Theme.multAlpha(base, 0.8f);
                     pressed = ColorUtils.compositeColors(getThemedColor(Theme.key_listSelector), color);
-                    textColor = Color.WHITE;
+                    textColor = com.balgram.pure.ui.theme.PureThemeManager.getBotButtonOnColor(base, 0.8f);
                 } else if (button.style.bg_success) {
-                    color = Theme.multAlpha(getThemedColor(Theme.key_botKeyboard_button_success), 0.8f);
+                    final int base = getThemedColor(Theme.key_botKeyboard_button_success);
+                    color = Theme.multAlpha(base, 0.8f);
                     pressed = ColorUtils.compositeColors(getThemedColor(Theme.key_listSelector), color);
-                    textColor = Color.WHITE;
+                    textColor = com.balgram.pure.ui.theme.PureThemeManager.getBotButtonOnColor(base, 0.8f);
                 }
             }
 

@@ -33,7 +33,6 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 
-import com.balgram.core.BalgramConfig;
 import com.balgram.pure.network.TgWsProxyManager;
 import com.balgram.pure.NoOpLocationProvider;
 import com.balgram.pure.NoOpMapsProvider;
@@ -85,6 +84,12 @@ public class ApplicationLoader extends Application {
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+    }
+
+    @Override
+    public android.content.res.Resources getResources() {
+        android.content.res.Resources raw = super.getResources();
+        return raw != null ? com.balgram.pure.icons.BalgramIconPackResources.wrap(raw) : null;
     }
 
     public static ILocationServiceProvider getLocationServiceProvider() {
@@ -201,10 +206,14 @@ public class ApplicationLoader extends Application {
 
         com.balgram.pure.data.ayu.AyuMessageManager.init(applicationContext);
         com.balgram.pure.data.pins.LocalPinsManager.init(applicationContext);
-        com.balgram.pure.data.gid.GidScamBaseManager.init(applicationContext);
-        com.balgram.pure.badges.BalgramBadgeManager.init(applicationContext);
         com.balgram.pure.ui.theme.PureThemeManager.init();
         com.balgram.pure.ui.fonts.PureFontManager.init(applicationContext);
+        Utilities.globalQueue.postRunnable(() -> {
+            com.balgram.pure.seasonal.SeasonalThemeManager.init(applicationContext);
+            com.balgram.pure.icons.BalgramIconPackManager.init(applicationContext);
+            com.balgram.pure.data.gid.GidScamBaseManager.init(applicationContext);
+            com.balgram.pure.badges.BalgramBadgeManager.init(applicationContext);
+        });
 
         try {
             LocaleController.getInstance(); //TODO improve
@@ -259,6 +268,9 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
+        if (applicationContext != null) {
+            com.balgram.pure.config.BalgramConfig.init(applicationContext);
+        }
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
@@ -349,12 +361,14 @@ public class ApplicationLoader extends Application {
             applicationContext = getApplicationContext();
         }
         if (applicationContext != null) {
-            BalgramConfig.init(applicationContext);
             com.balgram.pure.config.BalgramConfig.init(applicationContext);
             com.balgram.pure.crash.BalgramCrashHandler.install(applicationContext);
-            com.balgram.pure.crash.BalgramCrashHandler.sendPendingCrashLogAsync(applicationContext);
-            com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(applicationContext, com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_LAUNCH);
             TgWsProxyManager.init(applicationContext);
+            final Context appCtx = applicationContext;
+            Utilities.globalQueue.postRunnable(() -> {
+                com.balgram.pure.crash.BalgramCrashHandler.sendPendingCrashLogAsync(appCtx);
+                com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(appCtx, com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_LAUNCH);
+            });
         }
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);

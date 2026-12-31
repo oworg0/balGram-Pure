@@ -2148,6 +2148,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private final static int gallery_menu_chromecast = 24;
     private final static int gallery_menu_create_sticker = 25;
     private final static int gallery_menu_live_captions = 126;
+    private final static int gallery_menu_search_image = 127;
+    private final static int gallery_menu_subtitles = 128;
+    private ActionBarMenuSubItem subtitlesItem;
+    private com.balgram.pure.media.VideoSubtitlesHelper.SubtitleOverlayView subtitleOverlayView;
+    private String externalSubtitleLabel;
+    private boolean waitingForSubtitleResult;
 
     // Live captions of the video being watched (VideoPlayerCaptions): their item in the player's menu, as in calls
     private org.telegram.ui.Components.VideoPlayerCaptions playerCaptions;
@@ -4214,7 +4220,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.fileLoadFailed) {
+        if (id == NotificationCenter.onActivityResultReceived) {
+            if (waitingForSubtitleResult && args != null && args.length >= 3 && args[0] instanceof Integer && args[1] instanceof Integer) {
+                int reqCode = (Integer) args[0];
+                if (reqCode == com.balgram.pure.media.VideoSubtitlesHelper.REQ_CODE_PICK_SUBTITLE) {
+                    waitingForSubtitleResult = false;
+                    Intent dataIntent = args[2] instanceof Intent ? (Intent) args[2] : null;
+                    com.balgram.pure.media.VideoSubtitlesHelper.handleActivityResult(
+                        parentActivity, reqCode, (Integer) args[1], dataIntent, videoPlayer,
+                        label -> {
+                            externalSubtitleLabel = label;
+                            updateSubtitlesItem();
+                            return kotlin.Unit.INSTANCE;
+                        }
+                    );
+                }
+            }
+        } else if (id == NotificationCenter.fileLoadFailed) {
             String location = (String) args[0];
             for (int a = 0; a < 3; a++) {
                 if (currentFileNames[a] != null && currentFileNames[a].equals(location)) {
@@ -5612,6 +5634,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
+                } else if (id == gallery_menu_search_image) {
+                    com.balgram.pure.media.PureDocumentOpener.openReverseImageSearch(parentActivity, currentAccount, currentMessageObject);
                 } else if (id == gallery_menu_masks || id == gallery_menu_masks2) {
                     if (parentActivity == null || currentMessageObject == null) {
                         return;
@@ -5821,6 +5845,29 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (playerCaptions != null) {
                         playerCaptions.toggle();
                     }
+                } else if (id == gallery_menu_subtitles) {
+                    com.balgram.pure.media.VideoSubtitlesHelper.showSubtitlesMenuDialog(
+                        parentActivity, videoPlayer, subtitleOverlayView,
+                        () -> {
+                            if (parentActivity != null) {
+                                waitingForSubtitleResult = true;
+                                try {
+                                    parentActivity.startActivityForResult(
+                                        com.balgram.pure.media.VideoSubtitlesHelper.buildOpenSubtitleIntent(),
+                                        com.balgram.pure.media.VideoSubtitlesHelper.REQ_CODE_PICK_SUBTITLE
+                                    );
+                                } catch (Exception e) {
+                                    waitingForSubtitleResult = false;
+                                    FileLog.e(e);
+                                }
+                            }
+                            return kotlin.Unit.INSTANCE;
+                        },
+                        () -> {
+                            updateSubtitlesItem();
+                            return kotlin.Unit.INSTANCE;
+                        }
+                    );
                 } else if (id == gallery_menu_loop) {
                     playerLooping = !playerLooping;
                     VideoPlayer.saveLooping(playerLooping, currentMessageObject);
@@ -5898,6 +5945,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoItem.getPopupLayout().addView(videoQualityLayout);
         loopItem = videoItem.addSubItem(gallery_menu_loop, R.drawable.menu_video_loop, LocaleController.getString(R.string.VideoPlayerLoop));
         loopItem.setSelectorColor(0x0fffffff);
+        subtitlesItem = videoItem.addSubItem(gallery_menu_subtitles, R.drawable.outline_caption_24, com.balgram.pure.i18n.BalgramLocale.tr("Субтитры", "Subtitles"));
+        subtitlesItem.setSelectorColor(0x0fffffff);
+        subtitlesItem.setSubtext(com.balgram.pure.i18n.BalgramLocale.tr("Выкл.", "Off"));
         castItemButton = new CastMediaRouteButton(activityContext) {
             @Override
             public void stateUpdated(boolean connected) {
@@ -6026,6 +6076,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.addSubItem(gallery_menu_reply, R.drawable.menu_reply, getString(R.string.Reply)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_report, R.drawable.msg_report, getString(R.string.ReportProfilePhoto)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_share, R.drawable.msg_shareout, getString(R.string.ShareFile)).setColors(0xfffafafa, 0xfffafafa);
+        menuItem.addSubItem(gallery_menu_search_image, R.drawable.msg_search, com.balgram.pure.i18n.BalgramLocale.tr("Найти похожие в браузере", "Find similar in browser")).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_masks2, R.drawable.msg_sticker, getString(R.string.ShowStickers)).setColors(0xfffafafa, 0xfffafafa);
         //menuItem.addSubItem(gallery_menu_edit_avatar, R.drawable.photo_paint, LocaleController.getString(R.string.EditPhoto)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_set_as_main, R.drawable.msg_openprofile, getString(R.string.SetAsMain)).setColors(0xfffafafa, 0xfffafafa);
@@ -7472,7 +7523,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             @Override
             public int getFillColor() {
-                return getThemedColor(Theme.key_chat_editMediaButton);
+                return com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonBg(getThemedColor(Theme.key_chat_editMediaButton));
             }
         };
         pickerViewSendButton.setCircleSize(dp(52), dp(38));
@@ -7905,7 +7956,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         checkImageView.setHasBorder(true);
         checkImageView.setSize(34);
         checkImageView.setCheckOffset(dp(1));
-        checkImageView.setColor(getThemedColor(Theme.key_chat_editMediaButton), 0xffffffff);
+        int checkBg = com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonBg(getThemedColor(Theme.key_chat_editMediaButton));
+        checkImageView.setColor(checkBg, com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonIcon(checkBg, 0xffffffff));
         checkImageView.setVisibility(View.GONE);
         containerView.addView(checkImageView, LayoutHelper.createFrame(34, 34, Gravity.RIGHT | Gravity.TOP, 0, rotation == Surface.ROTATION_270 || rotation == Surface.ROTATION_90 ? 61 : 71, 11, 0));
         if (isStatusBarVisible()) {
@@ -8630,8 +8682,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
+    private void updateSubtitlesItem() {
+        if (subtitlesItem == null) return;
+        subtitlesItem.setSubtext(com.balgram.pure.media.VideoSubtitlesHelper.getActiveSubtitleSummary(videoPlayer, externalSubtitleLabel));
+    }
+
     private int lastQualityIndexSelected;
     private void updateQualityItems() {
+        updateSubtitlesItem();
         if (playerCaptionsQualityUri == null && currentPlayingVideoFile == null && currentPlayingVideoQualityFiles != null) {
             updatePlayerCaptionsVideo(); // which quality is played is known now: the captions hear that one
         }
@@ -9541,6 +9599,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         waitingForDraw = 4;
     }
 
+    private com.balgram.pure.ui.PredictiveBackHelper.Registration predictiveBackRegistration;
+
     private void onShowView() {
         if (parentActivity instanceof LaunchActivity) {
             LaunchActivity launchActivity = (LaunchActivity) parentActivity;
@@ -9549,6 +9609,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void onHideView() {
+        if (predictiveBackRegistration != null) {
+            predictiveBackRegistration.unregister();
+            predictiveBackRegistration = null;
+        }
+        com.balgram.pure.ui.PredictiveBackHelper.resetTransforms(containerView);
         if (parentActivity instanceof LaunchActivity) {
             LaunchActivity launchActivity = (LaunchActivity) parentActivity;
             launchActivity.removeOnUserLeaveHintListener(onUserLeaveHintListener);
@@ -10135,13 +10200,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void updateColors() {
-        int color = getThemedColor(Theme.key_chat_editMediaButton);
+        int color = com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonBg(getThemedColor(Theme.key_chat_editMediaButton));
         if (pickerViewSendButton != null) {
             pickerViewSendButton.updateColors();
             pickerViewSendButton.invalidate();
         }
         if (checkImageView != null) {
-            checkImageView.setColor(getThemedColor(Theme.key_chat_editMediaButton), 0xffffffff);
+            checkImageView.setColor(color, com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonIcon(color, 0xffffffff));
         }
         PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY);
         if (paintItem != null && paintItem.getColorFilter() != null) {
@@ -10756,6 +10821,28 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 videoPlayer.preparePlayer(uri, "other", FileLoader.PRIORITY_HIGH, videoByteOffset);
             }
             updatePlayerCaptionsVideo();
+            externalSubtitleLabel = null;
+            if (subtitleOverlayView == null && containerView != null) {
+                subtitleOverlayView = new com.balgram.pure.media.VideoSubtitlesHelper.SubtitleOverlayView(containerView.getContext());
+                subtitleOverlayView.setVisibility(View.GONE);
+                subtitleOverlayView.setBottomAnchorProvider(() -> {
+                    float bottom = containerView.getHeight() - insets.bottom - dp(8);
+                    if (videoPlayerControlFrameLayout != null && videoPlayerControlFrameLayout.getVisibility() == View.VISIBLE) {
+                        bottom = AndroidUtilities.lerp(bottom, Math.min(bottom, videoPlayerControlFrameLayout.getY()), Utilities.clamp(videoPlayerControlFrameLayout.getAlpha(), 1f, 0f));
+                    }
+                    if (captionScrollView != null && captionContainer != null && captionScrollView.getVisibility() == View.VISIBLE && captionTextViewSwitcher != null && captionTextViewSwitcher.getVisibility() == View.VISIBLE) {
+                        final float captionTop = captionScrollView.getY() + captionContainer.getTop() - captionScrollView.getScrollY() + captionTextViewSwitcher.getTranslationY();
+                        bottom = AndroidUtilities.lerp(bottom, Math.min(bottom, captionTop), Utilities.clamp(captionScrollView.getAlpha(), 1f, 0f));
+                    }
+                    return bottom;
+                });
+                int idx = videoPlayerControlFrameLayout != null ? containerView.indexOfChild(videoPlayerControlFrameLayout) : -1;
+                containerView.addView(subtitleOverlayView, idx, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            }
+            if (subtitleOverlayView != null) subtitleOverlayView.clear();
+            videoPlayer.setCuesListener(cueGroup -> {
+                if (subtitleOverlayView != null) subtitleOverlayView.setCueGroup(cueGroup);
+            });
             if (videoPlayer.player != null) {
                 videoPlayer.player.setVideoFrameMetadataListener(new VideoFrameMetadataListener() {
                     @Override
@@ -10995,6 +11082,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (playerCaptions != null) {
             playerCaptions.setVideo(currentAccount, null);
         }
+        externalSubtitleLabel = null;
+        if (subtitleOverlayView != null) {
+            subtitleOverlayView.clear();
+        }
         hidePipFrame();
         usedSurfaceView = false;
         releasePipSession();
@@ -11120,6 +11211,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     menuItem.showSubItem(gallery_menu_share);
                 } else {
                     menuItem.hideSubItem(gallery_menu_share);
+                    menuItem.hideSubItem(gallery_menu_search_image);
                 }
             }
         }
@@ -14083,6 +14175,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.hideSubItem(gallery_menu_reply);
         menuItem.hideSubItem(gallery_menu_report);
         menuItem.hideSubItem(gallery_menu_share);
+        menuItem.hideSubItem(gallery_menu_search_image);
         menuItem.hideSubItem(gallery_menu_openin);
         menuItem.hideSubItem(gallery_menu_savegif);
         menuItem.hideSubItem(gallery_menu_masks2);
@@ -14759,6 +14852,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 galleryButton.setVisibility(View.GONE);
                 galleryGap.setVisibility(View.GONE);
                 menuItem.hideSubItem(gallery_menu_share);
+                menuItem.hideSubItem(gallery_menu_search_image);
                 setItemVisible(editItem, false, animated);
                 if (!newMessageObject.canDeleteMessage(parentChatActivity != null && parentChatActivity.isInScheduleMode(), null)) {
                     menuItem.hideSubItem(gallery_menu_delete);
@@ -14873,6 +14967,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 galleryButton.setVisibility(View.GONE);
                 galleryGap.setVisibility(View.GONE);
                 menuItem.hideSubItem(gallery_menu_share);
+                menuItem.hideSubItem(gallery_menu_search_image);
                 setItemVisible(editItem, false, animated);
             } else {
                 allowShare = true;
@@ -15808,12 +15903,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 videoItem.setVisibility(View.VISIBLE);
                 menuItem.showSubItem(gallery_menu_speed);
                 menuItem.setSubItemShown(gallery_menu_create_sticker, false);
+                menuItem.setSubItemShown(gallery_menu_search_image, false);
                 speedGap.setVisibility(menuItem.getVisibleSubItemsCount() > 1 ? View.VISIBLE : View.GONE);
             } else {
                 speedItem.setVisibility(View.GONE);
                 videoItem.setVisibility(View.GONE);
                 speedGap.setVisibility(View.GONE);
                 menuItem.setSubItemShown(gallery_menu_create_sticker, !noforwards && currentMessageObject != null && currentMessageObject.isPhoto() && !currentMessageObject.isLivePhoto());
+                menuItem.setSubItemShown(gallery_menu_search_image, !noforwards && currentMessageObject != null && currentMessageObject.isPhoto());
                 menuItem.checkHideMenuItem();
             }
             updateQualityItems();
@@ -17200,6 +17297,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 layoutParams2.bottomMargin = dp(1);
             }
             pickerViewSendButton.setLayoutParams(layoutParams2);
+            pickerViewSendButton.updateColors();
+            pickerViewSendButton.invalidate();
         }
         if (type != SELECT_TYPE_STICKER && stickerMakerView != null) {
             stickerEmpty = false;
@@ -17556,23 +17655,27 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             wm.addView(windowView, windowLayoutParams);
             onShowView();
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                final OnBackInvokedDispatcher dispatcher = windowView.findOnBackInvokedDispatcher();
-                if (dispatcher != null) {
-                    dispatcher.registerOnBackInvokedCallback(
-                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                        () -> {
-                            if (parentActivity instanceof LaunchActivity) {
-                                ((LaunchActivity) parentActivity).onBackPressed();
-                            } else {
-                                if (isVisible()) {
-                                    closePhoto(true, false);
-                                }
-                            }
-                        }
-                    );
-                }
+            if (predictiveBackRegistration != null) {
+                predictiveBackRegistration.unregister();
+                predictiveBackRegistration = null;
             }
+            predictiveBackRegistration = com.balgram.pure.ui.PredictiveBackHelper.registerScaleDismiss(
+                windowView,
+                containerView,
+                null,
+                backgroundDrawable,
+                0.14f,
+                34f,
+                16f,
+                () -> isVisible && currentEditMode == 0 && animationInProgress == 0,
+                () -> {
+                    if (parentActivity instanceof LaunchActivity) {
+                        ((LaunchActivity) parentActivity).onBackPressed();
+                    } else if (isVisible()) {
+                        closePhoto(true, false);
+                    }
+                }
+            );
         } catch (Exception e) {
             FileLog.e(e);
             return false;
@@ -17607,6 +17710,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         observersGroup = NotificationCenter.getInstance(currentAccount)
             .createWeakObserversGroup(this)
             .addGlobal(NotificationCenter.emojiLoaded)
+            .addGlobal(NotificationCenter.onActivityResultReceived)
             .add(NotificationCenter.fileLoadFailed)
             .add(NotificationCenter.fileLoaded)
             .add(NotificationCenter.customStickerCreated)

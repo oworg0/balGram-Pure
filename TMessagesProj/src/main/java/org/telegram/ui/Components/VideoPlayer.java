@@ -64,7 +64,9 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.LoopingMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.exoplayer.source.TrackGroupArray;
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection;
@@ -197,6 +199,50 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     private boolean loopingMediaSource;
     private boolean looping;
     private int repeatCount;
+
+    private MediaSource currentBaseMediaSource;
+    private MediaSource currentSubtitleMediaSource;
+    private CuesListener cuesListener;
+
+    public interface CuesListener {
+        void onCues(CueGroup cueGroup);
+    }
+
+    public MappingTrackSelector getTrackSelector() {
+        return trackSelector;
+    }
+
+    public MediaSource getBaseMediaSource() {
+        return currentBaseMediaSource;
+    }
+
+    public void setCuesListener(CuesListener listener) {
+        this.cuesListener = listener;
+    }
+
+    public void attachExternalSubtitleSource(MediaSource subtitleSource, String language, String label, MediaSource baseSource) {
+        if (player == null || baseSource == null || subtitleSource == null) return;
+        currentBaseMediaSource = baseSource;
+        currentSubtitleMediaSource = subtitleSource;
+        long pos = Math.max(0L, player.getCurrentPosition());
+        boolean playWhenReady = player.getPlayWhenReady();
+        MediaSource merged = new MergingMediaSource(baseSource, subtitleSource);
+        player.setMediaSource(merged, pos);
+        if (trackSelector != null) {
+            TrackSelectionParameters.Builder b = trackSelector.getParameters().buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT);
+            if (!TextUtils.isEmpty(language)) b.setPreferredTextLanguage(language);
+            if (!TextUtils.isEmpty(label)) b.setPreferredTextLabels(label);
+            trackSelector.setParameters(b.build());
+        }
+        player.prepare();
+        player.setPlayWhenReady(playWhenReady);
+    }
+
+    public void clearExternalSubtitleSource() {
+        currentSubtitleMediaSource = null;
+    }
 
     private boolean shouldPauseOther;
     MediaSource.Factory dashMediaSourceFactory;
@@ -414,6 +460,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         isStreaming = scheme != null && !scheme.startsWith("file");
         ensurePlayerCreated();
         MediaSource mediaSource = mediaSourceFromUri(uri, videoByteOffset, type);
+        currentBaseMediaSource = mediaSource;
+        currentSubtitleMediaSource = null;
         player.setMediaSource(mediaSource, true);
         player.prepare();
     }
@@ -764,7 +812,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 autoIsOriginal = true;
                 quality = original;
                 videoQualityToSelect = quality;
-                player.setMediaSource(mediaSourceFromUri(quality.getDownloadUri(), "other"), false);
+                currentBaseMediaSource = mediaSourceFromUri(quality.getDownloadUri(), "other");
+                player.setMediaSource(currentSubtitleMediaSource != null ? new MergingMediaSource(currentBaseMediaSource, currentSubtitleMediaSource) : currentBaseMediaSource, false);
                 reset = true;
             } else if (hlsManifest != null) {
                 autoIsOriginal = false;
@@ -772,7 +821,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 if (!currentStreamIsHls) {
                     currentStreamIsHls = true;
                     currentQualityUri = null;
-                    player.setMediaSource(mediaSourceFromUri(hlsManifest, 0, "hls"), false);
+                    currentBaseMediaSource = mediaSourceFromUri(hlsManifest, 0, "hls");
+                    player.setMediaSource(currentSubtitleMediaSource != null ? new MergingMediaSource(currentBaseMediaSource, currentSubtitleMediaSource) : currentBaseMediaSource, false);
                     reset = true;
                 }
             } else {
@@ -782,7 +832,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 currentStreamIsHls = false;
                 videoQualityToSelect = quality;
                 autoIsOriginal = quality.original;
-                player.setMediaSource(mediaSourceFromUri(quality.getDownloadUri(), "other"), false);
+                currentBaseMediaSource = mediaSourceFromUri(quality.getDownloadUri(), "other");
+                player.setMediaSource(currentSubtitleMediaSource != null ? new MergingMediaSource(currentBaseMediaSource, currentSubtitleMediaSource) : currentBaseMediaSource, false);
                 reset = true;
             }
         } else {
@@ -794,13 +845,15 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             }
             if (hlsManifest == null || quality.uris.size() == 1 || trackSelector.getCurrentMappedTrackInfo() == null) {
                 currentStreamIsHls = false;
-                player.setMediaSource(mediaSourceFromUri(quality.getDownloadUri(), "other"), false);
+                currentBaseMediaSource = mediaSourceFromUri(quality.getDownloadUri(), "other");
+                player.setMediaSource(currentSubtitleMediaSource != null ? new MergingMediaSource(currentBaseMediaSource, currentSubtitleMediaSource) : currentBaseMediaSource, false);
                 reset = true;
             } else {
                 if (!currentStreamIsHls) {
                     currentStreamIsHls = true;
                     currentQualityUri = null;
-                    player.setMediaSource(mediaSourceFromUri(hlsManifest, 0, "hls"), false);
+                    currentBaseMediaSource = mediaSourceFromUri(hlsManifest, 0, "hls");
+                    player.setMediaSource(currentSubtitleMediaSource != null ? new MergingMediaSource(currentBaseMediaSource, currentSubtitleMediaSource) : currentBaseMediaSource, false);
                     reset = true;
                 }
                 TrackSelectionParameters.Builder selector = trackSelector.getParameters().buildUpon().clearOverrides();
@@ -1362,6 +1415,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public void releasePlayer(boolean async) {
         activePlayers.remove(playerId);
+        currentBaseMediaSource = null;
+        currentSubtitleMediaSource = null;
+        cuesListener = null;
         if (player != null) {
             player.release();
             player = null;
@@ -2026,6 +2082,18 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public void setIsStory() {
         isStory = true;
+    }
+
+    @Override
+    public void onCues(CueGroup cueGroup) {
+        Player.Listener.super.onCues(cueGroup);
+        if (cuesListener != null) {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (cuesListener != null) {
+                    cuesListener.onCues(cueGroup);
+                }
+            });
+        }
     }
 
     @Override

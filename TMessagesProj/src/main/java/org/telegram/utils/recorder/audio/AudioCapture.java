@@ -67,7 +67,7 @@ final class AudioCapture {
 
     // Capture thread.
     private AudioRecord audioRecord;
-    private com.balgram.pure.media.BalgramNoiseSuppressionHelper.SessionHandle balgramNsHandle;
+    private volatile com.balgram.pure.media.BalgramNoiseSuppressionHelper.SessionHandle balgramNsHandle;
     private long capturedSamples;
     private long lastProgressMs;
 
@@ -318,7 +318,11 @@ final class AudioCapture {
         frameBuffer.limit(byteCount);
         if (noiseSuppressor != null) {
             long startedAtNs = System.nanoTime();
+            com.balgram.pure.media.BalgramNoiseSuppressionHelper.copyPcmToDry(balgramNsHandle, frameBuffer, byteCount);
             boolean processed = noiseSuppressor.process(frameBuffer, byteCount / 2);
+            if (processed) {
+                com.balgram.pure.media.BalgramNoiseSuppressionHelper.applyWetDryAndDsp(balgramNsHandle, frameBuffer, byteCount, SAMPLE_RATE);
+            }
             long elapsedNs = System.nanoTime() - startedAtNs;
             noiseProcessingCount++;
             noiseProcessingTotalNs += elapsedNs;

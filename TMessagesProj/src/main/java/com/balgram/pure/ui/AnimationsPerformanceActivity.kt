@@ -33,27 +33,26 @@ import org.telegram.ui.Components.LayoutHelper
  * - Тип переходов экранов (6 режимов)
  * - Скорость анимаций
  * - Пружинная физика
- * - Скругление секций (exclusive location)
  * - Отключение размытия (Blur)
+ * (Скругление секций перенесено во «Внешний вид».)
  */
 class AnimationsPerformanceActivity : BaseFragment() {
 
     private var rootScroll: ScrollView? = null
     private var contentLayout: LinearLayout? = null
-    private var sectionRadiusValueText: TextView? = null
     private var transitionsExpanded = false
     private var lastNonZeroSpeed = 100
 
     override fun onResume() {
         super.onResume()
-        actionBar?.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & Performance"))
+        actionBar?.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & speed"))
         parentActivity?.let { rebuildUi(it) }
     }
 
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & Performance"))
+        actionBar.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & speed"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -91,7 +90,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar?.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & Performance"))
+        actionBar?.setTitle(BalgramLocale.tr("Анимации и скорость", "Animations & speed"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -101,9 +100,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
         val badgeColor = perfBadgeColor(activeClass)
 
         // Device summary card
-        val heroCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(14f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
-        }
+        val heroCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 14f)
         val titleRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -145,7 +142,7 @@ class AnimationsPerformanceActivity : BaseFragment() {
         if (currentSpeed > 0) lastNonZeroSpeed = currentSpeed
         val animEnabled = currentSpeed != 0
 
-        lateinit var animDependents: LinearLayout
+        val animDepViews = ArrayList<View>()
         animCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
@@ -165,16 +162,15 @@ class AnimationsPerformanceActivity : BaseFragment() {
                     BalgramConfig.setAnimSpeedPercent(lastNonZeroSpeed.takeIf { it > 0 } ?: 100)
                 }
                 PureGraphicsHelper.applyPerformanceAndGraphicsSettings(context, syncLiteMode = false)
-                BalgramSettingsUi.setSectionEnabled(animDependents, on)
+                animDepViews.forEach { BalgramSettingsUi.setSectionEnabled(it, on) }
             }
         )
-
-        animDependents = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
         val speedSection = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(11f), AndroidUtilities.dp(16f), AndroidUtilities.dp(12f))
         }
+        BalgramSettingsUi.markSegmentRow(speedSection)
         speedSection.addView(
             BalgramSettingsUi.createBodyText(
                 context,
@@ -207,25 +203,26 @@ class AnimationsPerformanceActivity : BaseFragment() {
             )
         }
         speedSection.addView(chipsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 8f, 0f, 0f))
-        animDependents.addView(speedSection)
-        animDependents.addView(BalgramSettingsUi.createDivider(context, 16f))
+        animCard.addView(speedSection)
+        animDepViews.add(speedSection)
+        animCard.addView(BalgramSettingsUi.createDivider(context, 16f))
 
         // Spring physics toggle
-        animDependents.addView(
-            BalgramSettingsUi.createSwitchRow(
-                context = context,
-                title = BalgramLocale.tr("Пружинная физика", "Spring physics"),
-                subtitle = BalgramLocale.tr(
-                    "Плавный отскок панелей и прокрутки",
-                    "Bouncy panels, transitions, and scroll"
-                ),
-                checked = BalgramConfig.isAnimSpringPhysics(),
-                showDivider = true
-            ) { on ->
-                BalgramConfig.setAnimSpringPhysics(on)
-                PureGraphicsHelper.applyPerformanceAndGraphicsSettings(context, syncLiteMode = false)
-            }
-        )
+        val springRow = BalgramSettingsUi.createSwitchRow(
+            context = context,
+            title = BalgramLocale.tr("Пружинная физика", "Spring physics"),
+            subtitle = BalgramLocale.tr(
+                "Плавный отскок панелей и прокрутки",
+                "Bouncy panels, transitions, and scroll"
+            ),
+            checked = BalgramConfig.isAnimSpringPhysics(),
+            showDivider = true
+        ) { on ->
+            BalgramConfig.setAnimSpringPhysics(on)
+            PureGraphicsHelper.applyPerformanceAndGraphicsSettings(context, syncLiteMode = false)
+        }
+        animCard.addView(springRow)
+        animDepViews.add(springRow)
 
         // Screen transition type selector (6 modes)
         val curTransition = BalgramConfig.getAnimTransitionType()
@@ -256,12 +253,12 @@ class AnimationsPerformanceActivity : BaseFragment() {
                 )
             }
         }
-        animDependents.addView(transitionGroup)
-        BalgramSettingsUi.setSectionEnabled(animDependents, animEnabled)
-        animCard.addView(animDependents)
+        animCard.addView(transitionGroup)
+        animDepViews.add(transitionGroup)
+        animDepViews.forEach { BalgramSettingsUi.setSectionEnabled(it, animEnabled) }
         BalgramSettingsUi.addCardWithEdges(container, animCard)
 
-        // 2. Графика (exclusive section corner radius & blur toggle)
+        // 2. Графика (blur toggle; corner radius moved to Appearance)
         container.addView(BalgramSettingsUi.createSectionHeader(context, BalgramLocale.tr("Графика", "Graphics")))
         val gfxCard = BalgramSettingsUi.createCard(context)
 
@@ -274,29 +271,12 @@ class AnimationsPerformanceActivity : BaseFragment() {
                     "Disables glass effects and blur on Android 12+"
                 ),
                 checked = !BalgramConfig.isAnimUiBlur(),
-                showDivider = true
+                showDivider = false
             ) { disableBlur ->
                 BalgramConfig.setAnimUiBlur(!disableBlur)
                 PureGraphicsHelper.applyPerformanceAndGraphicsSettings(context, syncLiteMode = false)
             }
         )
-
-        val secRadiusDp = BalgramConfig.getSectionCornerRadiusDp()
-        val (secRadiusRow, secRadiusVal) = BalgramSettingsUi.createSliderRow(
-            context = context,
-            title = BalgramLocale.tr("Скругление секций", "Section corner radius"),
-            valueText = "$secRadiusDp dp",
-            min = 0,
-            max = 28,
-            current = secRadiusDp,
-            accent = accent,
-            onStopTracking = { PureGraphicsHelper.notifyUiReload(false) }
-        ) { v ->
-            sectionRadiusValueText?.text = "$v dp"
-            BalgramConfig.setSectionCornerRadiusDp(v)
-        }
-        sectionRadiusValueText = secRadiusVal
-        gfxCard.addView(secRadiusRow)
         BalgramSettingsUi.addCardWithEdges(container, gfxCard)
 
         container.addView(

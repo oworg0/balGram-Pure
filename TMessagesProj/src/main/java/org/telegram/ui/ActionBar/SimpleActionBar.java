@@ -244,6 +244,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (glassTitle != null) {
             glassTitle.updateColors();
         }
+        com.balgram.pure.ui.theme.PureUiStyleHelper.updateFlatHeaderDrawableIfNeeded(getBackground(), resourcesProvider);
         invalidate();
         if (openMenuOverlay != null) {
             openMenuOverlay.invalidate();
@@ -982,6 +983,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (glassTitle != null) {
             glassTitle.updateColors();
         }
+        com.balgram.pure.ui.theme.PureUiStyleHelper.updateFlatHeaderDrawableIfNeeded(getBackground(), resourcesProvider);
         invalidate();
     }
 

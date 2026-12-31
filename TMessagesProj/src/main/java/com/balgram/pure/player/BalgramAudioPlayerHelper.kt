@@ -16,6 +16,8 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.media.DynamicPlayerBackdropView
+import com.balgram.pure.media.LyricsRepository
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemeManager
@@ -48,7 +50,12 @@ object BalgramAudioPlayerHelper {
         BalgramConfig.isInitialized() && BalgramConfig.isPlayerQuickBar()
 
     @JvmStatic
-    fun getExtraHeightDp(): Int = if (isQuickBarEnabled()) EXTRA_HEIGHT_DP else 0
+    fun isDynamicPlayerEnabled(): Boolean =
+        !BalgramConfig.isInitialized() || BalgramConfig.isDynamicMusicPlayerEnabled()
+
+    @JvmStatic
+    fun getExtraHeightDp(): Int =
+        if (isQuickBarEnabled() || isDynamicPlayerEnabled()) EXTRA_HEIGHT_DP else 0
 
     @JvmStatic
     fun shouldRememberPosition(durationSec: Double): Boolean {
@@ -150,6 +157,9 @@ object BalgramAudioPlayerHelper {
     ) : BalgramSleepTimer.Listener {
 
         private val scrollView: HorizontalScrollView
+        private val backdropView: DynamicPlayerBackdropView
+        private val lyricsChip: LinearLayout
+        private val quickBarChips = ArrayList<View>()
         private val sleepChipText: TextView
         private val sleepChip: LinearLayout
         private val speedChipText: TextView
@@ -162,6 +172,15 @@ object BalgramAudioPlayerHelper {
             val isDark = BalgramSettingsUi.isDark()
             val chipBg = PureThemePalette.withAlpha(if (isDark) Color.WHITE else Color.BLACK, if (isDark) 0x16 else 0x0C)
 
+            backdropView = DynamicPlayerBackdropView(context).apply {
+                setFeatureEnabled(isDynamicPlayerEnabled())
+            }
+            playerLayout.addView(
+                backdropView,
+                0,
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat())
+            )
+
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -169,7 +188,7 @@ object BalgramAudioPlayerHelper {
             }
 
             val chipRadius = if (PureUiStyleHelper.isOldClassic()) 4f else 14f
-            fun makeChip(iconRes: Int, label: String, onClick: () -> Unit): Pair<LinearLayout, TextView> {
+            fun makeChip(iconRes: Int, label: String, trackAsQuickBar: Boolean = true, onClick: () -> Unit): Pair<LinearLayout, TextView> {
                 val tv = TextView(context).apply {
                     text = label
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
@@ -198,8 +217,21 @@ object BalgramAudioPlayerHelper {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     AndroidUtilities.dp(30f)
                 ).apply { rightMargin = AndroidUtilities.dp(7f) })
+                if (trackAsQuickBar) {
+                    quickBarChips.add(chip)
+                }
                 return chip to tv
             }
+
+            val lyricsPair = makeChip(
+                R.drawable.outline_caption_24,
+                BalgramLocale.tr("Текст", "Lyrics"),
+                trackAsQuickBar = false
+            ) {
+                val cover = lastCoverBitmap ?: MediaController.getInstance().audioInfo?.cover
+                LyricsRepository.showLyricsSheet(context, cover)
+            }
+            lyricsChip = lyricsPair.first
 
             makeChip(R.drawable.msg_list, BalgramLocale.tr("Очередь", "Queue")) {
                 BalgramQueueManager.showQueueSheet(context)
@@ -232,7 +264,7 @@ object BalgramAudioPlayerHelper {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 addView(row, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT.toFloat()))
-                visibility = if (isQuickBarEnabled()) View.VISIBLE else View.GONE
+                visibility = if (isQuickBarEnabled() || isDynamicPlayerEnabled()) View.VISIBLE else View.GONE
             }
 
             // Placed cleanly at top-bottom offset inside playerLayout (above optional save-to-profile button)
@@ -252,19 +284,30 @@ object BalgramAudioPlayerHelper {
             refreshSleepChip()
             refreshSpeedChip()
             updateBackground(null)
-            updateChatButtonVisibility()
+            syncVisibility()
         }
 
         fun updateBackground(coverBitmap: Bitmap?) {
             if (coverBitmap != null) {
                 lastCoverBitmap = coverBitmap
             }
-            applyAdaptiveBackground(playerLayout, lastCoverBitmap, BalgramSettingsUi.isDark())
+            val isDark = BalgramSettingsUi.isDark()
+            val dynamicOn = isDynamicPlayerEnabled()
+            val effectiveCover = lastCoverBitmap ?: MediaController.getInstance().audioInfo?.cover
+            backdropView.setFeatureEnabled(dynamicOn)
+            if (dynamicOn) {
+                val baseColor = PureThemeManager.getActivePalette()?.surface
+                    ?: Theme.getColor(Theme.key_player_background)
+                backdropView.updateTrack(effectiveCover, isDark, baseColor)
+                playerLayout.setBackgroundColor(baseColor)
+            } else {
+                applyAdaptiveBackground(playerLayout, effectiveCover, isDark)
+            }
         }
 
         fun updateChatButtonVisibility() {
             val msg = MediaController.getInstance().playingMessageObject
-            chatChip.visibility = if (msg != null && msg.id > 0) View.VISIBLE else View.GONE
+            chatChip.visibility = if (isQuickBarEnabled() && msg != null && msg.id > 0) View.VISIBLE else View.GONE
         }
 
         fun refreshSpeedChip() {
@@ -305,7 +348,12 @@ object BalgramAudioPlayerHelper {
         }
 
         fun syncVisibility() {
-            scrollView.visibility = if (isQuickBarEnabled()) View.VISIBLE else View.GONE
+            val quickOn = isQuickBarEnabled()
+            val dynamicOn = isDynamicPlayerEnabled()
+            backdropView.setFeatureEnabled(dynamicOn)
+            lyricsChip.visibility = if (dynamicOn) View.VISIBLE else View.GONE
+            quickBarChips.forEach { it.visibility = if (quickOn) View.VISIBLE else View.GONE }
+            scrollView.visibility = if (quickOn || dynamicOn) View.VISIBLE else View.GONE
             updateChatButtonVisibility()
             refreshSpeedChip()
             refreshSleepChip()

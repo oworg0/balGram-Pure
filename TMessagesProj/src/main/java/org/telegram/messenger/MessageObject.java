@@ -2139,7 +2139,6 @@ public class MessageObject {
         emojiAnimatedSticker = null;
         emojiAnimatedStickerId = null;
         if (emojiOnlyCount == 1 && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage) && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice) && (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaEmpty || getMedia(messageOwner) == null) && this.messageOwner.grouped_id == 0) {
-            com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(messageOwner.entities);
             if (messageOwner.entities.isEmpty()) {
                 CharSequence emoji = messageText;
                 int index;
@@ -7941,7 +7940,6 @@ public class MessageObject {
             captionTranslated = false;
         }
         if (!isMediaEmpty() && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) && !TextUtils.isEmpty(text)) {
-            com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
             caption = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
             caption = replaceAnimatedEmoji(caption, entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
 
@@ -7985,6 +7983,9 @@ public class MessageObject {
             applyTimestampsHighlightForReplyMsg(caption);
             if (captionLinksHidden) {
                 removeLinks(caption);
+            } else if (caption instanceof Spannable) {
+                com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.annotateSettingLinks((Spannable) caption);
+                com.balgram.pure.smarttext.SmartTextHelper.annotateMessageSpannable((Spannable) caption, messageOwner != null ? messageOwner.id : 0);
             }
         }
     }
@@ -8290,7 +8291,6 @@ public class MessageObject {
                 return messageOwner.translatedText != null ? messageOwner.translatedText.entities : null;
             }
         }
-        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(messageOwner.entities);
         return messageOwner.entities;
     }
 
@@ -8314,7 +8314,6 @@ public class MessageObject {
         if (entities == null) {
             return spannable;
         }
-        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
         int limitCount = (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH ? 100 : 50) - minusLimit;
         Emoji.EmojiSpan[] emojiSpans = spannable.getSpans(0, spannable.length(), Emoji.EmojiSpan.class);
         for (int i = 0; i < entities.size(); ++i) {
@@ -8375,7 +8374,6 @@ public class MessageObject {
         if (entities == null || entities.isEmpty()) {
             return hasUrls;
         }
-        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
 
         byte t;
         if (photoViewer) {
@@ -8486,9 +8484,6 @@ public class MessageObject {
                     continue;
                 }
                 if ((entity instanceof TLRPC.TL_messageEntityUrl || entity instanceof TLRPC.TL_messageEntityTextUrl) && Browser.isPassportUrl(entity.url)) {
-                    continue;
-                }
-                if (entity instanceof TLRPC.TL_messageEntityTextUrl && com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiUrl(entity.url)) {
                     continue;
                 }
                 if (entity instanceof TLRPC.TL_messageEntityMention && !usernames) {
@@ -8728,14 +8723,14 @@ public class MessageObject {
             if (user != null && user.bot && ("reviews_bot".equals(UserObject.getPublicUsername(user)) || "ReviewInsightsBot".equals(UserObject.getPublicUsername(user)))) {
                 return true;
             }
-            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaEmpty || getMedia(messageOwner) == null || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && (!(getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage) || com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(getMedia(messageOwner)))) {
+            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaEmpty || getMedia(messageOwner) == null || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !(getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage)) {
                 return false;
             }
             if (user != null && user.bot && !hasExtendedMedia()) {
                 return true;
             }
             if (!isOut()) {
-                if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice && !hasExtendedMedia() || (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(getMedia(messageOwner)))) {
+                if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice && !hasExtendedMedia() || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage) {
                     return true;
                 }
                 TLRPC.Chat chat = messageOwner.peer_id != null && messageOwner.peer_id.channel_id != 0 ? getChat(null, null, messageOwner.peer_id.channel_id) : null;
@@ -8744,7 +8739,7 @@ public class MessageObject {
                 }
             }
         } else if (messageOwner.from_id instanceof TLRPC.TL_peerChannel || messageOwner.post) {
-            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !isOutOwner() && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(getMedia(messageOwner))) {
+            if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !isOutOwner()) {
                 return true;
             }
             if (isSupergroup()) {
@@ -8934,6 +8929,8 @@ public class MessageObject {
             removeLinks(messageText);
             return false;
         }
+        com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.annotateSettingLinks((Spannable) messageText);
+        com.balgram.pure.smarttext.SmartTextHelper.annotateMessageSpannable((Spannable) messageText, messageOwner != null ? messageOwner.id : 0);
         return hasUrls;
     }
 
@@ -11297,7 +11294,7 @@ public class MessageObject {
     }
     public int getApproximateHeight(boolean fast) {
         if (type == TYPE_TEXT) {
-            int height = (fast ? textHeightCached() : textHeight()) + (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(getMedia(messageOwner)) ? dp(100) : 0);
+            int height = (fast ? textHeightCached() : textHeight()) + (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage ? dp(100) : 0);
             if (isReply()) {
                 height += dp(42);
             }
@@ -11676,7 +11673,7 @@ public class MessageObject {
     }
 
     public boolean isWebpage() {
-        return getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(getMedia(messageOwner));
+        return getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage;
     }
 
     public boolean isNewGif() {
@@ -13163,7 +13160,7 @@ public class MessageObject {
     }
 
     public boolean hasLinkMediaToMakeSmall() {
-        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(MessageObject.getMedia(messageOwner));
+        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage;
         final TLRPC.WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageOwner).webpage : null;
         final String webpageType = webpage != null ? webpage.type : null;
         return hasLinkPreview && !isGiveawayOrGiveawayResults() &&
@@ -13184,7 +13181,7 @@ public class MessageObject {
     }
 
     public boolean isLinkMediaSmall() {
-        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(MessageObject.getMedia(messageOwner));
+        final boolean hasLinkPreview = !isRestrictedMessage && !linksHidden && MessageObject.getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageOwner).webpage instanceof TLRPC.TL_webPage;
         final TLRPC.WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageOwner).webpage : null;
         final String webpageType = webpage != null ? webpage.type : null;
         return !(webpage != null && TextUtils.isEmpty(webpage.description) && TextUtils.isEmpty(webpage.title)) && (

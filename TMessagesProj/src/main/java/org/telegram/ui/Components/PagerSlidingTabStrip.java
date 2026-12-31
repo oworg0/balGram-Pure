@@ -371,6 +371,7 @@ public class PagerSlidingTabStrip extends HorizontalScrollView implements Theme.
 
     public void setIndicatorColor(int indicatorColor) {
         this.indicatorColor = indicatorColor;
+        updateColors();
         invalidate();
     }
 
@@ -477,11 +478,23 @@ public class PagerSlidingTabStrip extends HorizontalScrollView implements Theme.
                 Theme.setSelectorDrawableColor(background, getGlassIconColor(selected ? 0.1f : 0.05f), true);
             }
 
-            setTextColor(getGlassIconColor(selected ? 0.8f : 0.6f));
+            setTextColor(resolveTabTextColor(selected ? 1f : 0f));
         }
 
         public void setSelectedProgress(float progress) {
-            setTextColor(getGlassIconColor(AndroidUtilities.lerp(0.6f, 0.8f, progress)));
+            setTextColor(resolveTabTextColor(progress));
+        }
+
+        private int resolveTabTextColor(float progress) {
+            if (com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()
+                    || com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                int unselected = getGlassIconColor(0.62f);
+                int selected = android.graphics.Color.alpha(indicatorColor) >= 120
+                        ? com.balgram.pure.ui.theme.PureThemePalette.contrastOnColor(indicatorColor | 0xFF000000)
+                        : getGlassIconColor(0.95f);
+                return ColorUtils.blendARGB(unselected, selected, Math.max(0f, Math.min(1f, progress)));
+            }
+            return getGlassIconColor(AndroidUtilities.lerp(0.6f, 0.8f, progress));
         }
     }
 }

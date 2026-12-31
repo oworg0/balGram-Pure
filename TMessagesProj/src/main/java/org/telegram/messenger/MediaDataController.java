@@ -3798,6 +3798,12 @@ public class MediaDataController extends BaseController {
         return searchServerResultMessagesMap[mergeDialog ? 1 : 0].indexOfKey(messageId) >= 0;
     }
 
+    private TLRPC.MessagesFilter balgramSearchFilter;
+
+    public void setBalgramSearchFilter(TLRPC.MessagesFilter filter) {
+        balgramSearchFilter = filter;
+    }
+
     public void searchMessagesInChat(String query, long dialogId, long mergeDialogId, int guid, int direction, long replyMessageId, TLRPC.User user, TLRPC.Chat chat, ReactionsLayoutInBubble.VisibleReaction reaction) {
         searchMessagesInChat(query, dialogId, mergeDialogId, guid, direction, replyMessageId, false, user, chat, true, reaction);
     }
@@ -3954,7 +3960,7 @@ public class MediaDataController extends BaseController {
                     req.saved_reaction.add(reaction.toTLReaction());
                     req.flags |= 8;
                 }
-                req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+                req.filter = balgramSearchFilter != null ? balgramSearchFilter : new TLRPC.TL_inputMessagesFilterEmpty();
                 mergeReqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (lastMergeDialogId == mergeDialogId) {
                         mergeReqId = 0;
@@ -4039,7 +4045,7 @@ public class MediaDataController extends BaseController {
             req.saved_reaction.add(reaction.toTLReaction());
             req.flags |= 8;
         }
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        req.filter = balgramSearchFilter != null ? balgramSearchFilter : new TLRPC.TL_inputMessagesFilterEmpty();
         lastSearchQuery = query;
         long queryWithDialogFinal = queryWithDialog;
         String finalQuery = query;
@@ -7036,7 +7042,6 @@ public class MediaDataController extends BaseController {
         if (!(messageText instanceof Spannable) || entities == null) {
             return;
         }
-        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
         Spannable spannable = (Spannable) messageText;
         AnimatedEmojiSpan[] emojiSpans = spannable.getSpans(0, spannable.length(), AnimatedEmojiSpan.class);
         for (int j = 0; j < emojiSpans.length; ++j) {
@@ -7078,7 +7083,6 @@ public class MediaDataController extends BaseController {
         if (entities == null || entities.isEmpty() || text == null || text.length() == 0 || entities.size() > MAX_STYLE_ENTITIES_COUNT) {
             return runs;
         }
-        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
 
         ArrayList<TLRPC.MessageEntity> entitiesCopy = new ArrayList<>(entities.size());
         for (int i = 0, size = entities.size(); i < size; i++) {
@@ -7211,7 +7215,6 @@ public class MediaDataController extends BaseController {
         if (entities == null || entities.isEmpty() || text == null || text.length() == 0 || entities.size() > MAX_STYLE_ENTITIES_COUNT) {
             return new ArrayList<>();
         }
-        com.balgram.pure.premium.LocalPremiumEmojiSender.decodeEntitiesInPlace(entities);
 
         ArrayList<TLRPC.MessageEntity> entitiesCopy = new ArrayList<>(entities.size());
         for (int i = 0, size = entities.size(); i < size; i++) {

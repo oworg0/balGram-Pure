@@ -214,8 +214,10 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
 
         listTopOverlay = new View(context);
         sharedMediaLayout.addPagesOverlay(listTopOverlay, 0);
-        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
-            listTopOverlay.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            listTopOverlay.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault) | 0xFF000000);
+        } else if (com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            listTopOverlay.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite) | 0xFF000000);
         } else {
             listTopOverlay.setBackground(glass.createActionBarFadeDrawable(listTopOverlay));
         }
@@ -227,8 +229,10 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         glass.setViews(frameLayout, simpleActionBar, getResourceProvider());
         glass.setCapture((canvas, position) -> sharedMediaLayout.capturePages(canvas, position, frameLayout));
         sharedMediaLayout.setPagesGlassEngine(glassEngine);
-        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
-            simpleActionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            com.balgram.pure.ui.theme.PureUiStyleHelper.applySimpleActionBarStyle(simpleActionBar, getResourceProvider());
+        } else if (com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            simpleActionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite) | 0xFF000000);
         } else {
             simpleActionBar.setBackground(null);
         }
@@ -427,16 +431,19 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             return;
         }
         // the tabs pill right under the glass header, the same overscan as the lists of other simple screens
+        final int topInset = simpleActionBar != null && simpleActionBar.getOccupyStatusBar()
+            ? Math.max(mSystemInsets.top, AndroidUtilities.statusBarHeight)
+            : mSystemInsets.top;
         final int bottomTabsHeight = storiesTabsView != null ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
         sharedMediaLayout.setPagesInsets(
-            SharedMediaLayout.getPagesTabsTop(mSystemInsets.top + ActionBar.getCurrentActionBarHeight()),
-            BaseFragmentSimpleGlass.getOverscan(mSystemInsets.top),
+            SharedMediaLayout.getPagesTabsTop(topInset + ActionBar.getCurrentActionBarHeight()),
+            BaseFragmentSimpleGlass.getOverscan(topInset),
             BaseFragmentSimpleGlass.getOverscan(mSystemInsets.bottom + bottomTabsHeight),
             mSystemInsets.bottom + bottomTabsHeight
         );
         if (listTopOverlay != null) {
             // the tabs and the player above them are on the blur
-            final int height = mSystemInsets.top + ActionBar.getCurrentActionBarHeight() + dp(44) + sharedMediaLayout.getTopPanelShift();
+            final int height = topInset + ActionBar.getCurrentActionBarHeight() + dp(44) + sharedMediaLayout.getTopPanelShift();
             if (listTopOverlay.getLayoutParams().height != height) {
                 listTopOverlay.getLayoutParams().height = height;
                 listTopOverlay.requestLayout();
@@ -809,5 +816,23 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         applyInsets();
+    }
+
+    @Override
+    public void onThemeColorsChanged() {
+        super.onThemeColorsChanged();
+        if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+            if (listTopOverlay != null) {
+                listTopOverlay.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault) | 0xFF000000);
+            }
+            com.balgram.pure.ui.theme.PureUiStyleHelper.applySimpleActionBarStyle(simpleActionBar, getResourceProvider());
+        } else if (com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+            if (listTopOverlay != null) {
+                listTopOverlay.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite) | 0xFF000000);
+            }
+            if (simpleActionBar != null) {
+                simpleActionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite) | 0xFF000000);
+            }
+        }
     }
 }

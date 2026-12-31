@@ -408,6 +408,7 @@ final class WalletCard2DMaterial {
 
     void drawQr(Canvas canvas) {
         int save = canvas.save(); clip.rewind(); clip.addRoundRect(qr, 8, 8, Path.Direction.CW); canvas.clipPath(clip);
+        paint.setColorFilter(null); paint.setShader(null); paint.setColor(Color.WHITE); paint.setAlpha(255);
         paint.setShader(qrGradient); canvas.drawRect(qr, paint); paint.setShader(null);
         bitmap(canvas, textures[4], qr, 55); bitmap(canvas, textures[5], qr, 95);
         if (qrBrush != null) {
@@ -477,8 +478,12 @@ final class WalletCard2DMaterial {
         if (depthScale == 0) return;
         // A face-on card exposes no edge; strokes would only leave a subpixel outline around the face.
         if (Math.abs(Math.sin(Math.toRadians(pitch))) < FLAT_DEPTH_SIN && Math.abs(Math.sin(Math.toRadians(yaw))) < FLAT_DEPTH_SIN) return;
-        int dark = WalletGiftPalette.card2DEdgeTone(0xff088fee, style);
-        int light = WalletGiftPalette.card2DEdgeTone(0xff16abf9, style);
+        int dark = com.balgram.pure.wallet.BalgramWalletCardRenderer.isCustomEnabled()
+                ? com.balgram.pure.wallet.BalgramWalletCardRenderer.getRimDarkColor(0xff088fee)
+                : WalletGiftPalette.card2DEdgeTone(0xff088fee, style);
+        int light = com.balgram.pure.wallet.BalgramWalletCardRenderer.isCustomEnabled()
+                ? com.balgram.pure.wallet.BalgramWalletCardRenderer.getRimLightColor(0xff16abf9)
+                : WalletGiftPalette.card2DEdgeTone(0xff16abf9, style);
         paint.setShader(null); paint.setAlpha(255);
         paint.setColor(depthColor(dark, light, .55f * EDGE_BRIGHTNESS, 0, 0));
         depthPath.rewind(); depthPath.moveTo(depthBack[0], depthBack[1]);

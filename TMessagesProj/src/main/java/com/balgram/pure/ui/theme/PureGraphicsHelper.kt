@@ -125,6 +125,41 @@ object PureGraphicsHelper {
     }
 
     @JvmStatic
+    fun getDialogPillInsetXDp(): Int =
+        if (PureUiStyleHelper.isMinimalPill()) 7 else 0
+
+    @JvmStatic
+    fun getDialogPillInsetXPx(): Int =
+        AndroidUtilities.dp(getDialogPillInsetXDp().toFloat())
+
+    @JvmStatic
+    fun getDialogPillExtraHeightDp(threeLines: Boolean, isForumCell: Boolean, isTopic: Boolean): Int {
+        if (!PureUiStyleHelper.isMinimalPill()) return 0
+        if (BalgramConfig.isCompactChatList()) {
+            return if (threeLines) 10 else 6
+        }
+        return when {
+            isTopic -> if (threeLines) 18 else 14
+            isForumCell -> if (threeLines) 14 else 10
+            else -> if (threeLines) 18 else 12
+        }
+    }
+
+    @JvmStatic
+    fun getDialogPillContentShiftYPx(threeLines: Boolean, isForumCell: Boolean, isTopic: Boolean): Int {
+        if (!PureUiStyleHelper.isMinimalPill()) return 0
+        if (BalgramConfig.isCompactChatList()) {
+            return AndroidUtilities.dp(if (threeLines) 4f else 2f)
+        }
+        val shiftDp = when {
+            isTopic -> if (threeLines) 7f else 6f
+            isForumCell -> 6f
+            else -> if (threeLines) 7f else 6f
+        }
+        return AndroidUtilities.dp(shiftDp)
+    }
+
+    @JvmStatic
     fun drawDialogCardOrSpacing(canvas: Canvas, width: Int, height: Int): Boolean {
         val divStyle = BalgramConfig.getDialogDividerStyle()
         val isPill = PureUiStyleHelper.isMinimalPill()
@@ -495,6 +530,91 @@ object PureGraphicsHelper {
         } catch (_: Throwable) {
         }
         notifyUiReload(rebuildAll = false)
+    }
+
+    @JvmStatic
+    fun resolveDialogNameColor(stockColor: Int): Int {
+        val palette = PureThemeManager.getActivePalette() ?: return stockColor
+        return palette.textPrimary
+    }
+
+    @JvmStatic
+    fun ensureDialogPaints() {
+        val palette = PureThemeManager.getActivePalette() ?: return
+        val nameColor = palette.textPrimary
+        val names = Theme.dialogs_namePaint
+        if (names != null) {
+            for (paint in names) {
+                if (paint != null && (paint.color != nameColor || paint.alpha != 255)) {
+                    paint.color = nameColor
+                    paint.linkColor = nameColor
+                    paint.alpha = 255
+                }
+            }
+        }
+        val secretNames = Theme.dialogs_nameEncryptedPaint
+        if (secretNames != null) {
+            for (paint in secretNames) {
+                if (paint != null && (paint.color != nameColor || paint.alpha != 255)) {
+                    paint.color = nameColor
+                    paint.linkColor = nameColor
+                    paint.alpha = 255
+                }
+            }
+        }
+    }
+
+    /**
+     * Draws clean, tight pill chip background around the active forum topic name
+     * without Telegram's merged L-shaped CornerPath tail extending into an empty row below.
+     */
+    @JvmStatic
+    fun drawForumTopicChips(
+        canvas: Canvas,
+        messageLayout: android.text.StaticLayout?,
+        messageLeft: Int,
+        messageTop: Int,
+        hasTags: Boolean,
+        topMessageTopicEndIndex: Int,
+        baseMessageColor: Int,
+        arrowDrawable: android.graphics.drawable.Drawable?
+    ) {
+        if (messageLayout == null || topMessageTopicEndIndex <= 0 || messageLayout.lineCount <= 0) return
+        val text = messageLayout.text ?: return
+        val safeEnd = topMessageTopicEndIndex.coerceIn(0, text.length)
+        if (safeEnd <= 0) return
+
+        val lineTop = messageTop + messageLayout.getLineTop(0) - (if (hasTags) AndroidUtilities.dp(10f) else 0)
+        val lineBottom = messageTop + messageLayout.getLineBottom(0) - (if (hasTags) AndroidUtilities.dp(10f) else 0)
+        val xStart = messageLeft + messageLayout.getPrimaryHorizontal(0)
+        val xEnd = messageLeft + messageLayout.getPrimaryHorizontal(safeEnd)
+        val left = minOf(xStart, xEnd) - AndroidUtilities.dpf2(5.5f)
+        val rightBase = maxOf(xStart, xEnd)
+        if (rightBase <= minOf(xStart, xEnd) + AndroidUtilities.dpf2(2f)) return
+
+        val showArrow = arrowDrawable != null
+        val arrowReserve = if (showArrow) AndroidUtilities.dpf2(15f) else AndroidUtilities.dpf2(5.5f)
+        val right = rightBase + arrowReserve
+        val vPad = AndroidUtilities.dpf2(1.5f)
+        val top = lineTop - vPad
+        val bottom = lineBottom + vPad
+        val height = (bottom - top).coerceAtLeast(1f)
+        val radius = (height * 0.42f).coerceAtMost(AndroidUtilities.dpf2(9f))
+
+        val isDark = PureThemeManager.isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
+        bgPaint.color = PureThemePalette.withAlpha(baseMessageColor, if (isDark) 34 else 24)
+        tmpRectF.set(left, top, right, bottom)
+        canvas.drawRoundRect(tmpRectF, radius, radius, bgPaint)
+
+        if (arrowDrawable != null) {
+            val aw = arrowDrawable.intrinsicWidth
+            val ah = arrowDrawable.intrinsicHeight
+            val ax = (right - AndroidUtilities.dpf2(3.5f) - aw).toInt()
+            val ay = (((top + bottom) - ah) * 0.5f).toInt()
+            arrowDrawable.alpha = 135
+            arrowDrawable.setBounds(ax, ay, ax + aw, ay + ah)
+            arrowDrawable.draw(canvas)
+        }
     }
 
     @JvmStatic

@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -15,6 +17,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,9 +34,6 @@ import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Cells.HeaderCell
-import org.telegram.ui.Cells.ShadowSectionCell
-import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RadioButton
 import org.telegram.ui.Components.RecyclerListView
@@ -66,15 +66,15 @@ class FontsSettingsActivity : BaseFragment() {
 
     private var rowCount = 0
     private var previewRow = -1
-    private var appFontsHeaderRow = -1
     private var builtinFontRow = -1
     private var systemFontRow = -1
-    private var appFontsShadowRow = -1
-    private var customHeaderRow = -1
     private var customStartRow = -1
     private var customEndRow = -1
     private var addFontRow = -1
-    private var footerInfoRow = -1
+    private var openFullCatalogRow = -1
+    private var fallbackFontRow = -1
+    private var scaleRow = -1
+    private var resetScaleRow = -1
 
     override fun onFragmentCreate(): Boolean {
         PureFontManager.init(context)
@@ -96,16 +96,16 @@ class FontsSettingsActivity : BaseFragment() {
         installedFonts = PureFontManager.listInstalledFamilies(parentActivity)
         rowCount = 0
         previewRow = rowCount++
-        appFontsHeaderRow = rowCount++
         builtinFontRow = rowCount++
         systemFontRow = rowCount++
-        appFontsShadowRow = rowCount++
-        customHeaderRow = rowCount++
         customStartRow = rowCount
         rowCount += installedFonts.size
         customEndRow = rowCount
         addFontRow = rowCount++
-        footerInfoRow = rowCount++
+        openFullCatalogRow = rowCount++
+        fallbackFontRow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) rowCount++ else -1
+        scaleRow = rowCount++
+        resetScaleRow = rowCount++
     }
 
     private fun refreshAll() {
@@ -145,7 +145,17 @@ class FontsSettingsActivity : BaseFragment() {
                 when (position) {
                     builtinFontRow -> selectFont(BalgramConfig.FONT_MODE_BUILTIN, "")
                     systemFontRow -> selectFont(BalgramConfig.FONT_MODE_SYSTEM, "")
-                    addFontRow -> showAddFontSourceDialog()
+                    addFontRow -> launchFontFilePicker(multiSelect = true, requestCode = REQ_PICK_FONT_FILES)
+                    fallbackFontRow -> showFallbackFontDialog()
+                    openFullCatalogRow -> presentFragment(GoogleFontsActivity())
+                    resetScaleRow -> {
+                        val activeMode = BalgramConfig.getFontMode()
+                        val activeFamilyId = BalgramConfig.getCustomFontFamily()
+                        if (activeMode == BalgramConfig.FONT_MODE_CUSTOM && activeFamilyId.isNotEmpty() && BalgramConfig.getCustomFontScalePercent() != 0) {
+                            PureFontManager.applyCustomFontScalePercent(0, parentActivity, reloadUi = true)
+                            refreshAll()
+                        }
+                    }
                     in customStartRow until customEndRow -> {
                         val family = installedFonts.getOrNull(position - customStartRow) ?: return@setOnItemClickListener
                         selectFont(BalgramConfig.FONT_MODE_CUSTOM, family.id)
@@ -188,19 +198,37 @@ class FontsSettingsActivity : BaseFragment() {
         }
     }
 
-    private fun showAddFontSourceDialog() {
+    private fun showFallbackFontDialog() {
         val activity = parentActivity ?: return
-        val items = arrayOf(
-            BalgramLocale.tr("Из файла (TTF / OTF)", "From file (TTF / OTF)"),
-            "Google Fonts"
-        )
+        val options = ArrayList<Pair<String, String>>()
+        options.add(BalgramConfig.FALLBACK_FONT_SYSTEM to BalgramLocale.tr("Системный (Android)", "System (Android)"))
+        options.add(BalgramConfig.FALLBACK_FONT_BUILTIN to BalgramLocale.tr("Встроенный (Roboto)", "Built-in (Roboto)"))
+        val activeFamilyId = BalgramConfig.getCustomFontFamily()
+        for (fam in installedFonts) {
+            if (fam.id != activeFamilyId) {
+                options.add(fam.id to fam.displayName)
+            }
+        }
+        val current = BalgramConfig.getFallbackFont()
+        val labels = options.map { (key, title) ->
+            if (key == current) "● $title" else title
+        }.toTypedArray()
+
         AlertDialog.Builder(activity).apply {
-            setTitle(BalgramLocale.tr("Добавить шрифт", "Add Font"))
-            setItems(items) { _, which ->
-                when (which) {
-                    0 -> launchFontFilePicker(multiSelect = true, requestCode = REQ_PICK_FONT_FILES)
-                    1 -> presentFragment(GoogleFontsActivity())
-                }
+            setTitle(BalgramLocale.tr("Запасной шрифт", "Fallback font"))
+            setItems(labels) { _, which ->
+                val chosenKey = options[which].first
+                PureFontManager.applyFallbackFont(chosenKey, activity)
+                refreshAll()
+                Toast.makeText(
+                    activity,
+                    BalgramLocale.trFmt(
+                        "Запасной шрифт: %s",
+                        "Fallback font: %s",
+                        PureFontManager.getFallbackFontDisplayName(activity)
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
         }.show()
@@ -472,6 +500,7 @@ class FontsSettingsActivity : BaseFragment() {
         private val titleView: TextView
         private val subtitleView: TextView
         private val radioButton: RadioButton
+        private val deleteButton: ImageView
         private val dividerView: View
 
         init {
@@ -509,7 +538,15 @@ class FontsSettingsActivity : BaseFragment() {
             }
             textCol.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
             textCol.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 2f, 0f, 0f))
-            addView(textCol, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.CENTER_VERTICAL, 56f, 0f, 40f, 0f))
+            addView(textCol, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.CENTER_VERTICAL, 56f, 0f, 76f, 0f))
+
+            deleteButton = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setImageResource(R.drawable.msg_delete)
+                visibility = View.GONE
+                contentDescription = BalgramLocale.tr("Удалить шрифт", "Delete font")
+            }
+            addView(deleteButton, LayoutHelper.createFrame(32, 32f, Gravity.END or Gravity.CENTER_VERTICAL, 0f, 0f, 34f, 0f))
 
             radioButton = RadioButton(context).apply {
                 setSize(AndroidUtilities.dp(20f))
@@ -529,7 +566,8 @@ class FontsSettingsActivity : BaseFragment() {
             selected: Boolean,
             needDivider: Boolean,
             isTop: Boolean,
-            isBottom: Boolean
+            isBottom: Boolean,
+            onDelete: (() -> Unit)? = null
         ) {
             val accent = PureThemeManager.getEffectiveAccentColor()
             val textPrimary = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
@@ -548,6 +586,15 @@ class FontsSettingsActivity : BaseFragment() {
 
             subtitleView.text = subtitle
             subtitleView.setTextColor(textSecondary)
+
+            if (onDelete != null) {
+                deleteButton.visibility = View.VISIBLE
+                deleteButton.setColorFilter(Theme.getColor(Theme.key_text_RedRegular))
+                deleteButton.setOnClickListener { onDelete() }
+            } else {
+                deleteButton.visibility = View.GONE
+                deleteButton.setOnClickListener(null)
+            }
 
             radioButton.setColor(Theme.getColor(Theme.key_radioBackground), accent)
             radioButton.setChecked(selected, false)
@@ -574,56 +621,56 @@ class FontsSettingsActivity : BaseFragment() {
             addView(iconView, LayoutHelper.createFrame(24, 24f, Gravity.START or Gravity.CENTER_VERTICAL, 9f, 0f, 0f, 0f))
 
             textView = TextView(context).apply {
-                text = BalgramLocale.tr("Добавить шрифт", "Add font")
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
+                text = BalgramLocale.tr("Загрузить шрифт из файла", "Import font from file")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
                 typeface = AndroidUtilities.bold()
             }
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.CENTER_VERTICAL, 56f, 0f, 12f, 0f))
+            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.CENTER_VERTICAL, 52f, 0f, 12f, 0f))
         }
 
         fun bind(isTop: Boolean, isBottom: Boolean) {
             val accent = PureThemeManager.getEffectiveAccentColor()
-            background = PureUiStyleHelper.createSectionCardBackground(16f, isTop, isBottom)
+            background = PureUiStyleHelper.createSectionCardBackground(15f, isTop, isBottom)
             iconView.setColorFilter(accent)
-            textView.text = BalgramLocale.tr("Добавить шрифт", "Add font")
+            textView.text = BalgramLocale.tr("Загрузить шрифт из файла (.ttf / .otf)", "Import font from file (.ttf / .otf)")
             textView.setTextColor(accent)
         }
     }
 
     private inner class ListAdapter(private val context: Context) : RecyclerListView.SelectionAdapter() {
         private val TYPE_PREVIEW = 0
-        private val TYPE_HEADER = 1
-        private val TYPE_FONT_OPTION = 2
-        private val TYPE_ADD = 3
-        private val TYPE_SHADOW = 4
-        private val TYPE_INFO = 5
+        private val TYPE_FONT_OPTION = 1
+        private val TYPE_ADD = 2
+        private val TYPE_FALLBACK = 3
+        private val TYPE_SCALE = 4
+        private val TYPE_RESET_SCALE = 5
+        private val TYPE_OPEN_FULL_CATALOG = 6
 
         override fun getItemCount(): Int = rowCount
 
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean {
             val pos = holder.adapterPosition
-            return pos == builtinFontRow || pos == systemFontRow || pos == addFontRow || (pos in customStartRow until customEndRow)
+            return pos == builtinFontRow || pos == systemFontRow || pos == addFontRow ||
+                pos == fallbackFontRow || pos == resetScaleRow || pos == openFullCatalogRow ||
+                (pos in customStartRow until customEndRow)
         }
 
         override fun getItemViewType(position: Int): Int = when {
             position == previewRow -> TYPE_PREVIEW
-            position == appFontsHeaderRow || position == customHeaderRow -> TYPE_HEADER
             position == builtinFontRow || position == systemFontRow || (position in customStartRow until customEndRow) -> TYPE_FONT_OPTION
             position == addFontRow -> TYPE_ADD
-            position == appFontsShadowRow -> TYPE_SHADOW
-            else -> TYPE_INFO
+            position == fallbackFontRow -> TYPE_FALLBACK
+            position == scaleRow -> TYPE_SCALE
+            position == resetScaleRow -> TYPE_RESET_SCALE
+            else -> TYPE_OPEN_FULL_CATALOG
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val view: View = when (viewType) {
-                TYPE_PREVIEW -> FontPreviewCardView(context, compact = false).also { previewCard = it }
-                TYPE_HEADER -> HeaderCell(context)
+                TYPE_PREVIEW -> FontPreviewCardView(context, compact = true).also { previewCard = it }
                 TYPE_FONT_OPTION -> FontOptionCell(context)
                 TYPE_ADD -> AddFontCell(context)
-                TYPE_SHADOW -> ShadowSectionCell(context, PureUiStyleHelper.adjustShadowHeightDp(10))
-                else -> TextInfoPrivacyCell(context).apply {
-                    setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(12f), AndroidUtilities.dp(20f), AndroidUtilities.dp(20f))
-                }
+                else -> FrameLayout(context)
             }
             view.layoutParams = RecyclerView.LayoutParams(
                 RecyclerView.LayoutParams.MATCH_PARENT,
@@ -635,15 +682,12 @@ class FontsSettingsActivity : BaseFragment() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val activeMode = BalgramConfig.getFontMode()
             val activeFamilyId = BalgramConfig.getCustomFontFamily()
+            val accent = PureThemeManager.getEffectiveAccentColor()
+            val isCustomActive = activeMode == BalgramConfig.FONT_MODE_CUSTOM && activeFamilyId.isNotEmpty()
+            val manualScalePct = BalgramConfig.getCustomFontScalePercent()
 
             when (position) {
                 previewRow -> previewCard?.updateColorsAndFont(activeMode, activeFamilyId)
-                appFontsHeaderRow -> {
-                    val hc = holder.itemView as HeaderCell
-                    hc.setText(BalgramLocale.tr("Шрифт приложения", "App Font"))
-                    hc.setBackgroundColor(if (PureUiStyleHelper.isMinimalPill()) android.graphics.Color.TRANSPARENT else PureUiStyleHelper.getCardBackgroundColor())
-                    hc.textView?.setTextColor(PureThemeManager.getEffectiveAccentColor())
-                }
                 builtinFontRow -> {
                     val cell = holder.itemView as FontOptionCell
                     cell.bind(
@@ -655,29 +699,20 @@ class FontsSettingsActivity : BaseFragment() {
                         isTop = true,
                         isBottom = false
                     )
-                    PureUiStyleHelper.applyCardItemMargins(cell)
+                    PureUiStyleHelper.applyCardItemMargins(cell, 10)
                 }
                 systemFontRow -> {
                     val cell = holder.itemView as FontOptionCell
                     cell.bind(
                         title = BalgramLocale.tr("Системный", "System"),
-                        subtitle = BalgramLocale.tr("Шрифт Android", "Android font"),
+                        subtitle = "Android",
                         typeface = Typeface.DEFAULT,
                         selected = activeMode == BalgramConfig.FONT_MODE_SYSTEM,
-                        needDivider = false,
+                        needDivider = true,
                         isTop = false,
-                        isBottom = true
+                        isBottom = false
                     )
-                    PureUiStyleHelper.applyCardItemMargins(cell)
-                }
-                appFontsShadowRow -> {
-                    holder.itemView.setBackgroundColor(if (PureUiStyleHelper.isMinimalPill()) android.graphics.Color.TRANSPARENT else Theme.getColor(Theme.key_windowBackgroundGray))
-                }
-                customHeaderRow -> {
-                    val hc = holder.itemView as HeaderCell
-                    hc.setText(BalgramLocale.tr("Свои шрифты", "Custom Fonts"))
-                    hc.setBackgroundColor(if (PureUiStyleHelper.isMinimalPill()) android.graphics.Color.TRANSPARENT else PureUiStyleHelper.getCardBackgroundColor())
-                    hc.textView?.setTextColor(PureThemeManager.getEffectiveAccentColor())
+                    PureUiStyleHelper.applyCardItemMargins(cell, 10)
                 }
                 in customStartRow until customEndRow -> {
                     val idx = position - customStartRow
@@ -686,27 +721,119 @@ class FontsSettingsActivity : BaseFragment() {
                     val tf = PureFontManager.getTypefaceForFamily(family, FontWeight.REGULAR) ?: Typeface.DEFAULT
                     cell.bind(
                         title = family.displayName,
-                        subtitle = family.variantSummary() + if (family.source == "google") " • Google Fonts" else "",
+                        subtitle = family.variantSummary(),
                         typeface = tf,
-                        selected = activeMode == BalgramConfig.FONT_MODE_CUSTOM && activeFamilyId == family.id,
+                        selected = isCustomActive && activeFamilyId == family.id,
                         needDivider = true,
-                        isTop = idx == 0,
-                        isBottom = false
+                        isTop = false,
+                        isBottom = false,
+                        onDelete = { confirmDeleteFamily(family) }
                     )
-                    PureUiStyleHelper.applyCardItemMargins(cell)
+                    PureUiStyleHelper.applyCardItemMargins(cell, 10)
                 }
                 addFontRow -> {
                     val cell = holder.itemView as AddFontCell
-                    cell.bind(
-                        isTop = installedFonts.isEmpty(),
-                        isBottom = true
-                    )
-                    PureUiStyleHelper.applyCardItemMargins(cell)
+                    cell.bind(isTop = false, isBottom = false)
+                    PureUiStyleHelper.applyCardItemMargins(cell, 10)
                 }
-                footerInfoRow -> {
-                    val info = holder.itemView as TextInfoPrivacyCell
-                    info.setText(BalgramLocale.tr("TTF/OTF, мультивыбор начертаний. Долгий тап — правка и удаление.", "TTF/OTF with multi-weight selection. Long-press to edit or delete."))
-                    info.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4))
+                fallbackFontRow -> {
+                    val wrap = holder.itemView as FrameLayout
+                    wrap.removeAllViews()
+                    wrap.background = PureUiStyleHelper.createSectionCardBackground(15f, isTop = false, isBottom = false)
+                    val row = com.balgram.pure.ui.common.BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = BalgramLocale.tr("Запасной шрифт", "Fallback font"),
+                        subtitle = BalgramLocale.tr(
+                            "Для символов, отсутствующих в выбранном шрифте",
+                            "Used for glyphs missing from the active font"
+                        ),
+                        value = PureFontManager.getFallbackFontDisplayName(parentActivity ?: context),
+                        valueColor = accent,
+                        showDivider = true
+                    ) { showFallbackFontDialog() }
+                    wrap.addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+                    PureUiStyleHelper.applyCardItemMargins(wrap, 10)
+                }
+                scaleRow -> {
+                    val wrap = holder.itemView as FrameLayout
+                    wrap.removeAllViews()
+                    wrap.background = PureUiStyleHelper.createSectionCardBackground(15f, isTop = false, isBottom = false)
+                    val autoScalePct = if (isCustomActive) {
+                        PureFontManager.getAutoScalePercent(activeFamilyId, parentActivity ?: context)
+                    } else 100
+                    val effPct = if (manualScalePct in 80..115) manualScalePct else autoScalePct
+                    val label = if (manualScalePct == 0) {
+                        BalgramLocale.trFmt("Авто (%d%%)", "Auto (%d%%)", autoScalePct)
+                    } else "$manualScalePct%"
+                    var valueRef: TextView? = null
+                    val (sliderRow, valueTv) = com.balgram.pure.ui.common.BalgramSettingsUi.createSliderRow(
+                        context = context,
+                        title = BalgramLocale.tr("Масштаб шрифта", "Font scale"),
+                        valueText = label,
+                        min = 80,
+                        max = 115,
+                        current = effPct,
+                        accent = accent,
+                        onStopTracking = { pct ->
+                            if (isCustomActive) {
+                                PureFontManager.applyCustomFontScalePercent(pct, parentActivity ?: context, reloadUi = true)
+                                previewCard?.updateColorsAndFont(activeMode, activeFamilyId)
+                                notifyDataSetChanged()
+                            }
+                        }
+                    ) { pct ->
+                        valueRef?.text = "$pct%"
+                        if (isCustomActive) {
+                            previewCard?.updateColorsAndFont(activeMode, activeFamilyId, previewScaleOverride = pct / 100f)
+                        }
+                    }
+                    valueRef = valueTv
+                    if (!isCustomActive) {
+                        com.balgram.pure.ui.common.BalgramSettingsUi.setSectionEnabled(sliderRow, false)
+                    }
+                    wrap.addView(sliderRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+                    PureUiStyleHelper.applyCardItemMargins(wrap, 10)
+                }
+                resetScaleRow -> {
+                    val wrap = holder.itemView as FrameLayout
+                    wrap.removeAllViews()
+                    wrap.background = PureUiStyleHelper.createSectionCardBackground(15f, isTop = false, isBottom = true)
+                    val row = com.balgram.pure.ui.common.BalgramSettingsUi.createActionRow(
+                        context = context,
+                        title = BalgramLocale.tr("Сбросить масштаб", "Reset scale"),
+                        titleColor = accent,
+                        iconRes = R.drawable.msg_retry,
+                        showDivider = false
+                    ) {
+                        if (isCustomActive && manualScalePct != 0) {
+                            PureFontManager.applyCustomFontScalePercent(0, parentActivity ?: context, reloadUi = true)
+                            refreshAll()
+                        }
+                    }
+                    if (!isCustomActive || manualScalePct == 0) {
+                        com.balgram.pure.ui.common.BalgramSettingsUi.setSectionEnabled(row, false)
+                    }
+                    wrap.addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+                    PureUiStyleHelper.applyCardItemMargins(wrap, 10)
+                }
+                openFullCatalogRow -> {
+                    val wrap = holder.itemView as FrameLayout
+                    wrap.removeAllViews()
+                    wrap.background = PureUiStyleHelper.createSectionCardBackground(16f, isTop = false, isBottom = false)
+                    val row = com.balgram.pure.ui.common.BalgramSettingsUi.createNavRow(
+                        context = context,
+                        title = BalgramLocale.trFmt(
+                            "Каталог Google Fonts (%d)",
+                            "Google Fonts catalog (%d)",
+                            GoogleFontsCatalog.ENTRIES.size
+                        ),
+                        subtitle = BalgramLocale.tr("Поиск, фильтры и загрузка в 1 касание", "Search, filters & 1-tap download"),
+                        iconRes = R.drawable.msg_search,
+                        iconTint = accent,
+                        showDivider = true
+                    ) { presentFragment(GoogleFontsActivity()) }
+                    wrap.addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat()))
+                    PureUiStyleHelper.applyCardItemMargins(wrap, 10)
                 }
             }
         }

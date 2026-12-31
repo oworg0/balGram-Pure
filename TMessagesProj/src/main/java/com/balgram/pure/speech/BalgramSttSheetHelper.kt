@@ -40,6 +40,20 @@ object BalgramSttSheetHelper {
         return (msg.isVoice || msg.isRoundVideo) && msg.document != null
     }
 
+    /**
+     * Handles voice/round-video transcribe button taps via balGram Pure's built-in STT
+     * when STT is enabled — completely independent of Telegram Premium.
+     */
+    @JvmStatic
+    fun tryHandleLocalTranscribe(messageObject: MessageObject?): Boolean {
+        if (!BalgramConfig.isInitialized() || !BalgramConfig.isSttEnabled()) return false
+        val msg = messageObject ?: return false
+        if (!isTranscribableMessage(msg)) return false
+        val fragment = org.telegram.ui.LaunchActivity.getLastFragment() ?: return false
+        showTranscribeSheet(fragment, msg, null)
+        return true
+    }
+
     @JvmStatic
     fun showTranscribeSheet(
         fragment: BaseFragment?,

@@ -180,7 +180,10 @@ class BalgramIconPickerView(
         }
         val imgHolder = FrameLayout(context).apply {
             clipToOutline = true
-            background = PureDrawableFactory.createRoundedRect(0xFF1A1A1D.toInt(), 13f)
+            background = PureDrawableFactory.createRoundedRect(
+                com.balgram.pure.ui.theme.PureUiStyleHelper.getElevatedSurfaceColor(),
+                13f
+            )
             addView(
                 ImageView(context).apply {
                     setImageResource(icon.previewRes)
@@ -287,7 +290,7 @@ class BalgramIconPickerView(
 
         @JvmStatic
         fun createGridCard(context: Context): LinearLayout {
-            val card = BalgramSettingsUi.createCard(context)
+            val card = BalgramSettingsUi.createSurfaceCard(context, 0f, 0f)
             card.addView(
                 BalgramIconPickerView(context, Mode.GRID),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT)

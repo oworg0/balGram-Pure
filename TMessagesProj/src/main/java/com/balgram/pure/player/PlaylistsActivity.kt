@@ -61,7 +61,7 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Мои плейлисты", "My Playlists"))
+        actionBar.setTitle(BalgramLocale.tr("Мои плейлисты", "My playlists"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 when (id) {
@@ -86,7 +86,7 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar?.setTitle(BalgramLocale.tr("Мои плейлисты", "My Playlists"))
+        actionBar?.setTitle(BalgramLocale.tr("Мои плейлисты", "My playlists"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -114,9 +114,8 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
         })
 
         if (playlists.isEmpty()) {
-            val emptyCard = BalgramSettingsUi.createCard(context).apply {
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 20f, 32f).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(32f), AndroidUtilities.dp(20f), AndroidUtilities.dp(32f))
             }
             emptyCard.addView(TextView(context).apply {
                 text = "🎵"
@@ -159,10 +158,13 @@ class PlaylistsActivity : BaseFragment(), BalgramPlaylistManager.Listener {
             val wrapper = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = BalgramSettingsUi.createRowRipple()
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
                     presentFragment(PlaylistDetailActivity(pl.id))
                 }
             }
+            BalgramSettingsUi.markSegmentRow(wrapper)
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -363,9 +365,7 @@ class PlaylistDetailActivity(private val playlistId: String) : BaseFragment(), B
         val textSecondary = BalgramSettingsUi.textSecondary()
 
         // Header card
-        val headerCard = BalgramSettingsUi.createCard(context).apply {
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(14f))
-        }
+        val headerCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 15f)
         val titleTv = TextView(context).apply {
             text = pl.name
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19f)

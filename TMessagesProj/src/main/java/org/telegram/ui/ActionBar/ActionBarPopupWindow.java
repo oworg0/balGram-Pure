@@ -162,12 +162,17 @@ public class ActionBarPopupWindow extends PopupWindow {
             this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
 
             if (resId != 0) {
-                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                if (com.balgram.pure.ui.theme.PureUiStyleHelper.isPurePopupStyleActive()) {
                     backgroundDrawable = com.balgram.pure.ui.theme.PureUiStyleHelper.createClassicPopupBackground(
                             Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider),
                             Theme.getColor(Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider)
                     );
-                    setPadding(dp(2), dp(4), dp(2), dp(4));
+                    if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                        setPadding(dp(2), dp(4), dp(2), dp(4));
+                    } else {
+                        setPadding(dp(4), dp(6), dp(4), dp(6));
+                        setElevation(dp(10));
+                    }
                 } else {
                     backgroundDrawable = getResources().getDrawable(resId).mutate();
                     setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -386,13 +391,16 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         @Override
         public void setBackgroundDrawable(Drawable drawable) {
-            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic() && drawable != null) {
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.shouldReplacePopupBackground(drawable)) {
                 int bgColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
                 int borderColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider);
                 backgroundColor = bgColor;
                 backgroundDrawable = com.balgram.pure.ui.theme.PureUiStyleHelper.createClassicPopupBackground(bgColor, borderColor);
                 backgroundDrawable.getPadding(bgPaddings);
                 setPadding(bgPaddings.left, bgPaddings.top, bgPaddings.right, bgPaddings.bottom);
+                if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                    setElevation(dp(10));
+                }
                 return;
             }
             backgroundColor = Color.WHITE;
@@ -573,8 +581,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                         } else {
                             path.rewind();
                         }
-                        float clipR = com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()
-                                ? dp(com.balgram.pure.ui.theme.PureUiStyleHelper.getClassicPopupRadiusDp())
+                        float clipR = com.balgram.pure.ui.theme.PureUiStyleHelper.isPurePopupStyleActive()
+                                ? dp(com.balgram.pure.ui.theme.PureUiStyleHelper.getPopupRadiusDp())
                                 : dp(12);
                         path.addRoundRect(AndroidUtilities.rectTmp, clipR, clipR, Path.Direction.CW);
                         canvas.clipPath(path);
@@ -834,6 +842,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 return false;
             });
         }
+        com.balgram.pure.ui.MenuDragSelectHelper.attachToPopupWindow(this);
         if (superListenerField != null) {
             try {
                 mSuperScrollListener = (ViewTreeObserver.OnScrollChangedListener) superListenerField.get(this);
@@ -924,6 +933,7 @@ public class ActionBarPopupWindow extends PopupWindow {
     @Override
     public void showAsDropDown(View anchor, int xoff, int yoff) {
         try {
+            com.balgram.pure.ui.MenuDragSelectHelper.attachToPopupWindow(this);
             super.showAsDropDown(anchor, xoff, yoff);
             registerListener(anchor);
         } catch (Exception e) {
@@ -1099,6 +1109,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     @Override
     public void showAtLocation(View parent, int gravity, int x, int y) {
+        com.balgram.pure.ui.MenuDragSelectHelper.attachToPopupWindow(this);
         super.showAtLocation(parent, gravity, x, y);
         unregisterListener();
     }

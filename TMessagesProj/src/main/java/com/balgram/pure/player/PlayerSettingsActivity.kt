@@ -29,7 +29,7 @@ class PlayerSettingsActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Плеер и музыка", "Player & Music"))
+        actionBar.setTitle(BalgramLocale.tr("Плеер и музыка", "Player & music"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -48,7 +48,7 @@ class PlayerSettingsActivity : BaseFragment() {
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar?.setTitle(BalgramLocale.tr("Плеер и музыка", "Player & Music"))
+        actionBar?.setTitle(BalgramLocale.tr("Плеер и музыка", "Player & music"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -56,7 +56,7 @@ class PlayerSettingsActivity : BaseFragment() {
         val recapAll = BalgramMusicRecapManager.computeRecap(BalgramMusicRecapManager.Period.ALL)
         val currentSpeed = MediaController.getInstance().getPlaybackSpeed(true)
 
-        // 1. Music Tools
+        // 1. Music Tools (no redundant hero header)
         container.addView(
             BalgramSettingsUi.createSectionHeader(
                 context,
@@ -91,7 +91,7 @@ class PlayerSettingsActivity : BaseFragment() {
                 value = if (recapAll.playCount > 0) "${recapAll.playCount}" else "—",
                 valueColor = accent,
                 iconRes = R.drawable.msg_stats,
-                iconTint = 0xFF8B5CF6.toInt(),
+                iconTint = accent,
                 showDivider = true
             ) { presentFragment(MusicRecapActivity()) }
         )
@@ -113,7 +113,7 @@ class PlayerSettingsActivity : BaseFragment() {
                 },
                 valueColor = if (BalgramSleepTimer.isActive()) accent else BalgramSettingsUi.textSecondary(),
                 iconRes = R.drawable.msg_stories_timer,
-                iconTint = 0xFF0EA5E9.toInt(),
+                iconTint = accent,
                 showDivider = true
             ) {
                 BalgramSleepTimer.showSleepTimerDialog(context) { rebuildUi(context) }
@@ -130,7 +130,7 @@ class PlayerSettingsActivity : BaseFragment() {
                 value = MediaController.getInstance().playlist.size.toString(),
                 valueColor = BalgramSettingsUi.textSecondary(),
                 iconRes = R.drawable.msg_list,
-                iconTint = 0xFF14B8A6.toInt(),
+                iconTint = accent,
                 showDivider = false
             ) {
                 BalgramQueueManager.showQueueSheet(context) { rebuildUi(context) }
@@ -149,10 +149,10 @@ class PlayerSettingsActivity : BaseFragment() {
         settingsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Адаптивный фон по обложке", "Adaptive cover background"),
+                title = BalgramLocale.tr("Адаптивный фон", "Adaptive background"),
                 subtitle = BalgramLocale.tr(
-                    "Мягко тонирует плеер под цвет обложки трека",
-                    "Softly tints the player using the dominant cover color"
+                    "Мягко тонирует плеер под обложку трека",
+                    "Softly tints the player using the cover color"
                 ),
                 checked = BalgramConfig.isPlayerAdaptiveBg(),
                 showDivider = true
@@ -161,10 +161,22 @@ class PlayerSettingsActivity : BaseFragment() {
         settingsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Панель быстрого доступа", "Quick action bar"),
+                title = BalgramLocale.tr("Тексты песен и динамичный фон", "Lyrics & dynamic backdrop"),
+                subtitle = BalgramLocale.tr(
+                    "Переливающийся фон из обложки и кнопка текстов (LRCLIB)",
+                    "Animated cover-color backdrop & lyrics button (LRCLIB)"
+                ),
+                checked = BalgramConfig.isDynamicMusicPlayerEnabled(),
+                showDivider = true
+            ) { BalgramConfig.setDynamicMusicPlayerEnabled(it) }
+        )
+        settingsCard.addView(
+            BalgramSettingsUi.createSwitchRow(
+                context = context,
+                title = BalgramLocale.tr("Быстрая панель", "Quick action bar"),
                 subtitle = BalgramLocale.tr(
                     "Очередь, плейлисты, таймер сна, рекап и скорость",
-                    "Queue, playlists, sleep timer, recap, and speed buttons"
+                    "Queue, playlists, sleep timer, recap & speed"
                 ),
                 checked = BalgramConfig.isPlayerQuickBar(),
                 showDivider = true
@@ -173,10 +185,10 @@ class PlayerSettingsActivity : BaseFragment() {
         settingsCard.addView(
             BalgramSettingsUi.createNavRow(
                 context = context,
-                title = BalgramLocale.tr("Скорость воспроизведения", "Playback speed"),
+                title = BalgramLocale.tr("Скорость", "Playback speed"),
                 subtitle = BalgramLocale.tr(
-                    "Тонкая регулировка от 0.5x до 2.5x",
-                    "Fine control from 0.5x to 2.5x"
+                    "Регулировка от 0.5× до 2.5×",
+                    "Fine control from 0.5× to 2.5×"
                 ),
                 value = BalgramAudioPlayerHelper.formatSpeed(currentSpeed),
                 valueColor = accent,
@@ -188,7 +200,7 @@ class PlayerSettingsActivity : BaseFragment() {
         var thresholdTvRef: TextView? = null
         val (thresholdSlider, thresholdTv) = BalgramSettingsUi.createSliderRow(
             context = context,
-            title = BalgramLocale.tr("Порог сохранения позиции", "Position memory threshold"),
+            title = BalgramLocale.tr("Порог памяти", "Position threshold"),
             valueText = BalgramLocale.trFmt("%d мин", "%d min", BalgramConfig.getPlayerLongPosThresholdMin()),
             min = 1,
             max = 30,
@@ -203,10 +215,10 @@ class PlayerSettingsActivity : BaseFragment() {
         settingsCard.addView(
             BalgramSettingsUi.createSwitchRow(
                 context = context,
-                title = BalgramLocale.tr("Запоминать позицию длинных аудио", "Remember long audio position"),
+                title = BalgramLocale.tr("Помнить позицию", "Remember position"),
                 subtitle = BalgramLocale.tr(
                     "Сохраняет прогресс для подкастов и миксов",
-                    "Saves playback progress for podcasts and long mixes"
+                    "Saves progress for podcasts and long mixes"
                 ),
                 checked = saveLongOn,
                 showDivider = true

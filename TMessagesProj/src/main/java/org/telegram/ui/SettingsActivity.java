@@ -533,7 +533,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
-        com.balgram.pure.premium.BalgramLocalPremium.applySettingsBadge(titleView, user);
         final StringBuilder sb = new StringBuilder();
         if (user != null && !TextUtils.isEmpty(user.phone)) {
             sb.append(com.balgram.pure.data.ayu.AyuMessageManager.maskPhoneNumber(PhoneFormat.getInstance().format("+" + user.phone)));
@@ -868,7 +867,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSettingsPremium() && (!com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners() || com.balgram.pure.premium.BalgramLocalPremium.isEnabled()) && !getMessagesController().premiumFeaturesBlocked()) {
+        if (!com.balgram.pure.utils.BalgramTweaksHelper.shouldHideSettingsPremium() && !getMessagesController().premiumFeaturesBlocked()) {
             items.add(SettingCell.Factory.of(11, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.TelegramPremium)));
         }
         if (!pureHideStarsWallet && getMessagesController().starsPurchaseAvailable()) {
@@ -1380,7 +1379,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             com.balgram.pure.ui.theme.PureSettingsStyleHelper.applySettingsCellTextStyle(titleView, subtitleView, valueView, itemId == 9901, resourcesProvider);
             iconBackground.setDrawBorder(hasBackground && !com.balgram.pure.ui.theme.PureSettingsStyleHelper.shouldUseMinimalAccentIcons() && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark()));
             if (com.balgram.pure.ui.theme.PureUiStyleHelper.shouldDisableSettingCellIconBackground()) {
-                iconView.setColorFilter(itemId == 9901 ? com.balgram.pure.ui.theme.PureThemeManager.getEffectiveAccentColor() : Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider), PorterDuff.Mode.SRC_IN);
+                com.balgram.pure.ui.theme.PureSettingsStyleHelper.applyOldClassicIconColorFilter(iconView, itemId, resourcesProvider);
             }
         }
         @Override
@@ -1399,7 +1398,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CharSequence value
         ) {
             final boolean isBalgramRow = itemId == 9901;
-            final boolean customIcon = com.balgram.pure.ui.theme.PureSettingsStyleHelper.applySettingsCellIconStyle(iconLayout, iconView, icon, isBalgramRow, resourcesProvider);
+            final boolean customIcon = com.balgram.pure.ui.theme.PureSettingsStyleHelper.applySettingsCellIconStyle(iconLayout, iconView, icon, isBalgramRow, resourcesProvider, itemId);
             hasBackground = !customIcon && (iconColorTop != 0 || iconColorBottom != 0);
             iconLayout.setVisibility(icon != 0 ? View.VISIBLE : View.GONE);
             titleView.setTranslationX(icon == 0 ? dp(2) : 0);

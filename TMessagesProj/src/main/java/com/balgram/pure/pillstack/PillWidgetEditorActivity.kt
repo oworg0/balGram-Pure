@@ -20,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.ui.PureColorPickerDialog
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemePalette
@@ -227,6 +228,7 @@ class PillWidgetEditorActivity(
             })
         }
         nameRow.addView(nameInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        BalgramSettingsUi.markSegmentRow(nameRow)
         appearCard.addView(nameRow)
         appearCard.addView(BalgramSettingsUi.createDivider(context, 14f))
 
@@ -261,6 +263,7 @@ class PillWidgetEditorActivity(
         }, LinearLayout.LayoutParams(0, AndroidUtilities.dp(34f), 1f))
         paletteWrap.addView(row1)
         paletteWrap.addView(row2)
+        BalgramSettingsUi.markSegmentRow(paletteWrap)
         appearCard.addView(paletteWrap)
         BalgramSettingsUi.addCardWithEdges(container, appearCard)
         container.addView(
@@ -343,6 +346,7 @@ class PillWidgetEditorActivity(
                 })
             }
             urlWrap.addView(urlInput)
+            BalgramSettingsUi.markSegmentRow(urlWrap)
             srcCard.addView(urlWrap)
             srcCard.addView(BalgramSettingsUi.createDivider(context, 16f))
 
@@ -488,6 +492,7 @@ class PillWidgetEditorActivity(
         chipsRow2.addView(makeTokenChip(context, BalgramLocale.tr("+ Время обновления", "+ Updated"), "{updated}"))
         chipsRow2.addView(makeTokenChip(context, BalgramLocale.tr("+ Текст ответа", "+ Response"), "{response}"))
         tplWrap.addView(chipsRow2)
+        BalgramSettingsUi.markSegmentRow(tplWrap)
         tplCard.addView(tplWrap)
 
         draft.extractors.forEachIndexed { idx, ext ->
@@ -711,30 +716,16 @@ class PillWidgetEditorActivity(
     }
 
     private fun showHexColorDialog(context: Context) {
-        val input = EditText(context).apply {
-            val initHex = if (draft.colorArgb != 0) String.format("#%06X", 0xFFFFFF and draft.colorArgb) else "#10B981"
-            setText(initHex)
-            setSelection(text.length)
-            hint = "#10B981"
-            setSingleLine(true)
-            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-            setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(12f), AndroidUtilities.dp(20f), AndroidUtilities.dp(8f))
+        val initial = if (draft.colorArgb != 0) draft.colorArgb else 0xFF10B981.toInt()
+        PureColorPickerDialog.show(
+            context = context,
+            initialColor = initial,
+            title = BalgramLocale.tr("Свой цвет виджета", "Custom widget color")
+        ) { parsed ->
+            draft = draft.copy(colorArgb = parsed)
+            rebuildUi(context)
+            updateLivePreview()
         }
-        AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("Свой цвет (HEX)", "Custom color (HEX)"))
-            .setView(input)
-            .setPositiveButton(BalgramLocale.tr("Применить", "Apply")) { _, _ ->
-                val parsed = PureThemePalette.parseHexColor(input.text.toString())
-                if (parsed != null) {
-                    draft = draft.copy(colorArgb = parsed)
-                    rebuildUi(context)
-                    updateLivePreview()
-                } else {
-                    Toast.makeText(context, BalgramLocale.tr("Неверный HEX", "Invalid HEX"), Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
-            .show()
     }
 
     private fun showDatePicker(context: Context) {
@@ -920,11 +911,56 @@ class PillWidgetEditorActivity(
             setSingleLine(true)
             setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
         }
-        val colorEd = EditText(context).apply {
-            setText(if ((existing?.colorArgb ?: 0) != 0) String.format("#%06X", 0xFFFFFF and existing!!.colorArgb) else "#E94D5C")
-            hint = "#E94D5C"
-            setSingleLine(true)
-            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        var conditionColor = existing?.colorArgb ?: 0xFFE94D5C.toInt()
+        val colorDot = View(context)
+        val colorLabel = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f)
+            typeface = Typeface.MONOSPACE
+            setTextColor(BalgramSettingsUi.textPrimary())
+        }
+        fun syncConditionColorUi() {
+            val displayColor = if (conditionColor != 0) conditionColor else 0x00000000
+            colorDot.background = PureDrawableFactory.createCircleWithStroke(
+                displayColor,
+                PureThemePalette.withAlpha(BalgramSettingsUi.textPrimary(), 0x33),
+                1.2f
+            )
+            colorLabel.text = if (conditionColor != 0) {
+                PureColorPickerDialog.formatHex(conditionColor)
+            } else {
+                BalgramLocale.tr("Без цвета", "No color")
+            }
+        }
+        syncConditionColorUi()
+        val colorRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(10f), AndroidUtilities.dp(10f), AndroidUtilities.dp(10f))
+            background = PureDrawableFactory.createRoundedRect(BalgramSettingsUi.elevatedSurfaceColor(), 10f)
+            addView(colorDot, LinearLayout.LayoutParams(AndroidUtilities.dp(24f), AndroidUtilities.dp(24f)).apply {
+                rightMargin = AndroidUtilities.dp(10f)
+            })
+            addView(TextView(context).apply {
+                text = BalgramLocale.tr("Цвет: ", "Color: ")
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                setTextColor(BalgramSettingsUi.textSecondary())
+            })
+            addView(colorLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            setOnClickListener {
+                PureColorPickerDialog.show(
+                    context = context,
+                    initialColor = if (conditionColor != 0) conditionColor else 0xFFE94D5C.toInt(),
+                    title = BalgramLocale.tr("Цвет условия", "Condition color"),
+                    resetLabel = BalgramLocale.tr("Без цвета", "No color"),
+                    onReset = {
+                        conditionColor = 0
+                        syncConditionColorUi()
+                    }
+                ) { picked ->
+                    conditionColor = picked
+                    syncConditionColorUi()
+                }
+            }
         }
         val textEd = EditText(context).apply {
             setText(existing?.overrideText.orEmpty())
@@ -935,7 +971,7 @@ class PillWidgetEditorActivity(
         wrap.addView(fieldEd)
         wrap.addView(opBtn)
         wrap.addView(valEd)
-        wrap.addView(colorEd)
+        wrap.addView(colorRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 8f, 0f, 6f))
         wrap.addView(textEd)
 
         val b = AlertDialog.Builder(context)
@@ -944,7 +980,7 @@ class PillWidgetEditorActivity(
             .setPositiveButton(BalgramLocale.tr("Сохранить", "Save")) { _, _ ->
                 val f = fieldEd.text.toString().trim().ifEmpty { "status_code" }
                 val v = valEd.text.toString().trim()
-                val col = PureThemePalette.parseHexColor(colorEd.text.toString()) ?: 0
+                val col = conditionColor
                 val t = textEd.text.toString().trim()
                 val item = PillCondition(f, ops[opIdx], v, colorArgb = col, overrideText = t)
                 val next = draft.conditions.toMutableList()

@@ -73,7 +73,11 @@ object TgWsProxyManager {
         if (!BalgramConfig.isInitialized()) {
             BalgramConfig.init(ctx)
         }
-        if (BalgramConfig.isTgWsEnabled() && BalgramConfig.isTgWsAutoStart()) {
+        if (BalgramConfig.isWsProxyEnabled()) {
+            com.balgram.pure.network.wsproxy.LocalWsProxyServer.onAppStart()
+            pauseReason = PauseReason.USER_DISABLED
+            notifyStatusChanged()
+        } else if (BalgramConfig.isTgWsEnabled() && BalgramConfig.isTgWsAutoStart()) {
             scheduleReconcile(forceApplyToTelegram = true, forceRestart = false)
         } else {
             pauseReason = if (BalgramConfig.isTgWsEnabled()) PauseReason.NONE else PauseReason.USER_DISABLED
@@ -84,6 +88,9 @@ object TgWsProxyManager {
     @JvmStatic
     fun toggle(): Boolean {
         val next = !BalgramConfig.isTgWsEnabled()
+        if (next) {
+            com.balgram.pure.network.wsproxy.LocalWsProxyServer.stopQuietlyForOtherProxy()
+        }
         BalgramConfig.setTgWsEnabled(next)
         onSettingsChanged(restartEngine = true)
         return next
@@ -109,6 +116,9 @@ object TgWsProxyManager {
      */
     @JvmStatic
     fun applyProxyIfActive(currentAccount: Int): Boolean {
+        if (com.balgram.pure.network.wsproxy.LocalWsProxyServer.applyProxyIfActive(currentAccount)) {
+            return true
+        }
         if (!BalgramConfig.isTgWsEnabled() || !engineActiveForTelegram) {
             return false
         }
@@ -126,7 +136,14 @@ object TgWsProxyManager {
      */
     @JvmStatic
     fun isActivelyRouting(): Boolean =
-        BalgramConfig.isTgWsEnabled() && engineActiveForTelegram && TgWsProxyEngine.isRunning()
+        com.balgram.pure.network.wsproxy.LocalWsProxyServer.isActivelyRouting() ||
+            (BalgramConfig.isTgWsEnabled() && engineActiveForTelegram && TgWsProxyEngine.isRunning())
+
+    @JvmStatic
+    fun restoreStockProxyIfIdle() {
+        if (isActivelyRouting()) return
+        restoreTelegramStockProxy()
+    }
 
     @JvmStatic
     fun getPauseReason(): PauseReason = pauseReason
@@ -238,7 +255,7 @@ object TgWsProxyManager {
             pauseReason = PauseReason.USER_DISABLED
             TgWsProxyEngine.stop()
             ctx?.let { BalgramProxyService.stop(it) }
-            if (wasActive && forceApplyToTelegram) {
+            if (wasActive && forceApplyToTelegram && !com.balgram.pure.network.wsproxy.LocalWsProxyServer.isActivelyRouting()) {
                 restoreTelegramStockProxy()
             }
             notifyStatusChanged()
@@ -254,7 +271,7 @@ object TgWsProxyManager {
             engineActiveForTelegram = false
             TgWsProxyEngine.stop()
             ctx?.let { BalgramProxyService.stop(it) }
-            if (wasActive && forceApplyToTelegram) {
+            if (wasActive && forceApplyToTelegram && !com.balgram.pure.network.wsproxy.LocalWsProxyServer.isActivelyRouting()) {
                 restoreTelegramStockProxy()
             }
             notifyStatusChanged()
@@ -280,7 +297,7 @@ object TgWsProxyManager {
             val wasActive = engineActiveForTelegram
             engineActiveForTelegram = false
             ctx?.let { BalgramProxyService.stop(it) }
-            if (wasActive && forceApplyToTelegram) {
+            if (wasActive && forceApplyToTelegram && !com.balgram.pure.network.wsproxy.LocalWsProxyServer.isActivelyRouting()) {
                 restoreTelegramStockProxy()
             }
         }

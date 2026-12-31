@@ -166,6 +166,14 @@ object BalgramRelayConfig {
             val err = if (!ok) {
                 extractErrorText(parsedJson, code)
             } else ""
+            if (code == 403 && parsedJson != null && parsedJson.optString("error", "") == "user_banned") {
+                val appCtx = try { ApplicationLoader.applicationContext } catch (_: Throwable) { null }
+                BalgramBanManager.handleServerBannedResponse(
+                    appCtx,
+                    parsedJson.optString("reason", ""),
+                    parsedJson.optString("scope", BalgramBanManager.SCOPE_ACCOUNT)
+                )
+            }
             RelayResponse(
                 ok = ok,
                 httpCode = code,

@@ -386,6 +386,7 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 )
             }
+            BalgramSettingsUi.markSegmentRow(btnsWrap)
             sttSettingsCard.addView(btnsWrap)
         }
 
@@ -446,7 +447,7 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
 
         val selectedVoiceName = BalgramConfig.getTtsVoiceName()
         val voiceLabel = if (selectedVoiceName.isEmpty()) {
-            BalgramLocale.tr("Системный по умолчанию", "System default")
+            BalgramLocale.tr("Системный голос", "System voice")
         } else {
             cachedVoices.firstOrNull { it.voiceName == selectedVoiceName }?.displayTitle
                 ?: selectedVoiceName.takeLast(20)
@@ -522,6 +523,7 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
             }
         }
         testBtnWrap.addView(testVoiceBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
+        BalgramSettingsUi.markSegmentRow(testBtnWrap)
         ttsCard.addView(testBtnWrap)
 
         BalgramSettingsUi.addCardWithEdges(container, ttsCard, topDp = 10f)
@@ -546,7 +548,7 @@ class SpeechSettingsActivity : BaseFragment(), BalgramTtsManager.StateListener {
             cachedVoices = voices
             val currentName = BalgramConfig.getTtsVoiceName()
             val items = ArrayList<String>(voices.size + 1).apply {
-                add(BalgramLocale.tr("Системный по умолчанию", "System default"))
+                add(BalgramLocale.tr("Системный голос", "System voice"))
                 voices.forEach { add(it.displayTitle) }
             }
             val selectedIdx = if (currentName.isEmpty()) 0 else {

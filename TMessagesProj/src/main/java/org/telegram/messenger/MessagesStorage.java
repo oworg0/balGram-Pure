@@ -5200,6 +5200,7 @@ public class MessagesStorage extends BaseController {
             SQLiteCursor cursor2 = null;
             SQLitePreparedStatement state5 = null;
             SQLitePreparedStatement state6 = null;
+            boolean inDeleteTx = false;
             try {
                 if (messagesOnly == 3) {
                     int lastMid = -1;
@@ -5278,6 +5279,8 @@ public class MessagesStorage extends BaseController {
                         cursor2.dispose();
                         cursor2 = null;
 
+                        database.beginTransaction();
+                        inDeleteTx = true;
                         database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
                         database.executeFast("DELETE FROM widget_state WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
                         database.executeFast("DELETE FROM widget_heights WHERE uid = " + did + " AND mid != " + last_mid_i + " AND mid != " + last_mid).stepThis().dispose();
@@ -5288,6 +5291,8 @@ public class MessagesStorage extends BaseController {
                         database.executeFast("DELETE FROM media_counts_v2 WHERE uid = " + did).stepThis().dispose();
                         database.executeFast("DELETE FROM media_v4 WHERE uid = " + did).stepThis().dispose();
                         database.executeFast("DELETE FROM media_holes_v2 WHERE uid = " + did).stepThis().dispose();
+                        database.commitTransaction();
+                        inDeleteTx = false;
                         getMediaDataController().clearBotKeyboard(did);
 
                         state5 = database.executeFast("REPLACE INTO messages_holes VALUES(?, ?, ?)");
@@ -5306,6 +5311,8 @@ public class MessagesStorage extends BaseController {
                     return;
                 }
 
+                database.beginTransaction();
+                inDeleteTx = true;
                 database.executeFast("UPDATE dialogs SET unread_count = 0, unread_count_i = 0 WHERE did = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM messages_v2 WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM widget_state WHERE uid = " + did).stepThis().dispose();
@@ -5317,6 +5324,8 @@ public class MessagesStorage extends BaseController {
                 database.executeFast("DELETE FROM media_v4 WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM messages_holes WHERE uid = " + did).stepThis().dispose();
                 database.executeFast("DELETE FROM media_holes_v2 WHERE uid = " + did).stepThis().dispose();
+                database.commitTransaction();
+                inDeleteTx = false;
                 getMediaDataController().clearBotKeyboard(did);
                 AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.needReloadRecentDialogsSearch));
                 resetAllUnreadCounters(false);
@@ -5324,6 +5333,12 @@ public class MessagesStorage extends BaseController {
             } catch (Exception e) {
                 checkSQLException(e);
             } finally {
+                if (inDeleteTx) {
+                    try {
+                        database.commitTransaction();
+                    } catch (Exception ignored) {
+                    }
+                }
                 if (cursor != null) {
                     cursor.dispose();
                 }
@@ -15620,7 +15635,7 @@ public class MessagesStorage extends BaseController {
                 cursor = null;
 
                 if (ayuDeletedMessages != null && !ayuDeletedMessages.isEmpty()) {
-                    com.balgram.pure.data.ayu.AyuMessageManager.onMessagesDeleting(currentAccount, dialogId, ayuDeletedMessages);
+                    com.balgram.pure.data.ayu.AyuMessageManager.onMessagesDeletingSync(currentAccount, dialogId, ayuDeletedMessages);
                 }
 
                 ArrayList<TopicKey> topicsToDelete = null;
@@ -16340,7 +16355,7 @@ public class MessagesStorage extends BaseController {
             cursor.dispose();
             cursor = null;
             if (ayuClearedMessages != null && !ayuClearedMessages.isEmpty()) {
-                com.balgram.pure.data.ayu.AyuMessageManager.onMessagesDeleting(currentAccount, -channelId, ayuClearedMessages);
+                com.balgram.pure.data.ayu.AyuMessageManager.onMessagesDeletingSync(currentAccount, -channelId, ayuClearedMessages);
             }
 
             deleteFromDownloadQueue(idsToDelete, true);

@@ -3585,7 +3585,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             @Override
             public int getFillColor() {
-                return getThemedColor(Theme.key_dialogFloatingButton);
+                return com.balgram.pure.ui.theme.PureThemeManager.resolveMediaSendButtonBg(getThemedColor(Theme.key_dialogFloatingButton));
             }
         };
         writeButton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

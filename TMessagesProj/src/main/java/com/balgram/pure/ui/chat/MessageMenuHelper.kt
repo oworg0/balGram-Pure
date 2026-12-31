@@ -51,6 +51,16 @@ object MessageMenuHelper {
         val isDanger: Boolean
     )
 
+    data class LiftLayout(
+        val popupY: Int,
+        val messageLiftOffsetY: Float,
+        val spacerHeight: Int,
+        val maxMenuHeight: Int,
+        val clipTop: Float,
+        val clipBottom: Float,
+        val totalPopupHeight: Int
+    )
+
     @JvmStatic
     fun shouldLiftMessage(): Boolean =
         if (BalgramConfig.isInitialized()) BalgramConfig.isMsgMenuLiftMessage() else true
@@ -59,12 +69,94 @@ object MessageMenuHelper {
     fun shouldBlurBehind(): Boolean {
         if (!BalgramConfig.isInitialized()) return true
         if (!BalgramConfig.isAnimUiBlur()) return false
+        val perf = org.telegram.messenger.SharedConfig.getDevicePerformanceClass()
+        if (perf == org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW ||
+            org.telegram.messenger.LiteMode.isPowerSaverApplied()
+        ) {
+            return false
+        }
         return getMenuStyle() == MessageMenuStyle.GLASS || shouldLiftMessage()
     }
 
     /**
-     * Adjusts popup Y so the lifted message bubble stays clearly visible above (or below)
-     * the context menu instead of having the menu cover the selected text.
+     * Computes exact vertical geometry so the context menu ALWAYS renders in strict order:
+     *   Reactions bar -> Lifted message (entire bubble if possible) -> Menu list -> Bottom quick actions pill.
+     *
+     * Never places the menu over/beside the bubble and never pushes reactions under the status bar.
+     * For very tall messages, caps the visible menu slot (ActionBarPopupWindowLayout scrolls internally)
+     * and clips the message bottom right above the menu list.
+     */
+    @JvmStatic
+    fun computeLiftLayout(
+        contentHeight: Int,
+        topSafeY: Int,
+        bottomSafeY: Int,
+        origMsgTop: Int,
+        origMsgHeight: Int,
+        reactionsSlotHeight: Int,
+        menuNaturalHeight: Int,
+        bottomExtrasHeight: Int
+    ): LiftLayout {
+        val gapMsgToMenu = AndroidUtilities.dp(8f)
+        val availH = (bottomSafeY - topSafeY).coerceAtLeast(AndroidUtilities.dp(240f))
+        val safeMsgH = origMsgHeight.coerceAtLeast(AndroidUtilities.dp(36f))
+        val safeReactionsH = reactionsSlotHeight.coerceAtLeast(0)
+        val safeExtrasH = bottomExtrasHeight.coerceAtLeast(0)
+        val safeMenuNatural = menuNaturalHeight.coerceAtLeast(AndroidUtilities.dp(44f))
+        val minMenuH = minOf(safeMenuNatural, AndroidUtilities.dp(156f))
+
+        val totalNeeded = safeReactionsH + safeMsgH + gapMsgToMenu + safeMenuNatural + safeExtrasH
+
+        val desiredMsgTop: Int
+        val visibleMsgH: Int
+        val maxMenuH: Int
+
+        if (totalNeeded <= availH) {
+            // Case 1: Everything fits without cropping or scrolling menu.
+            visibleMsgH = safeMsgH
+            maxMenuH = safeMenuNatural
+            val minMsgTop = topSafeY + safeReactionsH
+            val maxMsgTop = bottomSafeY - (visibleMsgH + gapMsgToMenu + maxMenuH + safeExtrasH)
+            desiredMsgTop = origMsgTop.coerceIn(minMsgTop, maxOf(minMsgTop, maxMsgTop))
+        } else {
+            // Case 2: Tall message or tall menu — pin reactions safely below status bar.
+            desiredMsgTop = topSafeY + safeReactionsH
+            val spaceBelowMsg = bottomSafeY - (desiredMsgTop + safeMsgH + gapMsgToMenu + safeExtrasH)
+            if (spaceBelowMsg >= minMenuH) {
+                // Full message stays visible; menu scrolls inside the remaining space.
+                visibleMsgH = safeMsgH
+                maxMenuH = minOf(safeMenuNatural, spaceBelowMsg)
+            } else {
+                // Very tall message: keep top portion visible and reserve space for scrollable menu.
+                val maxVisibleMsg = (availH - safeReactionsH - gapMsgToMenu - minMenuH - safeExtrasH)
+                    .coerceAtLeast(AndroidUtilities.dp(96f))
+                visibleMsgH = minOf(safeMsgH, maxVisibleMsg)
+                maxMenuH = (bottomSafeY - (desiredMsgTop + visibleMsgH + gapMsgToMenu + safeExtrasH))
+                    .coerceIn(AndroidUtilities.dp(96f), safeMenuNatural)
+            }
+        }
+
+        val spacerH = visibleMsgH + gapMsgToMenu
+        val popupY = (desiredMsgTop - safeReactionsH).coerceAtLeast(topSafeY)
+        val messageLiftOffsetY = (desiredMsgTop - origMsgTop).toFloat()
+        val clipTop = desiredMsgTop.toFloat() - AndroidUtilities.dp(4f)
+        val clipBottom = (desiredMsgTop + visibleMsgH).toFloat() + AndroidUtilities.dp(4f)
+        val totalPopupH = (safeReactionsH + spacerH + maxMenuH + safeExtrasH + AndroidUtilities.dp(12f))
+            .coerceAtMost(availH)
+
+        return LiftLayout(
+            popupY = popupY,
+            messageLiftOffsetY = messageLiftOffsetY,
+            spacerHeight = spacerH,
+            maxMenuHeight = maxMenuH,
+            clipTop = clipTop,
+            clipBottom = clipBottom,
+            totalPopupHeight = totalPopupH
+        )
+    }
+
+    /**
+     * Adjusts popup Y fallback when lift spacer layout is not used.
      */
     @JvmStatic
     fun computeLiftedPopupY(
@@ -80,12 +172,10 @@ object MessageMenuHelper {
         val gap = AndroidUtilities.dp(10f)
         val cellScreenTop = (listY + cellTop).toInt()
         val cellScreenBottom = cellScreenTop + cellHeight
-        // Prefer placing menu cleanly below the lifted message bubble
         val belowY = cellScreenBottom + gap
         if (belowY <= maxY) {
             return belowY.coerceAtLeast(minY)
         }
-        // Otherwise place menu cleanly above the lifted message bubble
         val aboveY = cellScreenTop - popupTotalHeight - gap
         if (aboveY >= minY) {
             return aboveY.coerceAtMost(maxY)
@@ -99,7 +189,7 @@ object MessageMenuHelper {
 
     @JvmStatic
     fun shouldGroupActions(): Boolean =
-        if (BalgramConfig.isInitialized()) BalgramConfig.isMsgMenuGroupActions() else false
+        if (BalgramConfig.isInitialized()) BalgramConfig.isMsgMenuGroupActions() else true
 
     @JvmStatic
     fun filterAndAppendMenuItems(
@@ -171,6 +261,15 @@ object MessageMenuHelper {
             items.add(BalgramLocale.tr("Повторить (+1)", "Repeat (+1)"))
             options.add(ChatActivity.OPTION_BALGRAM_REPEAT)
             icons.add(R.drawable.msg_retry)
+        }
+
+        val selfId = org.telegram.messenger.UserConfig.getInstance(chatActivity.currentAccount).clientUserId
+        if (!noforwardsOrPaidMedia && options.contains(ChatActivity.OPTION_FORWARD) && chatActivity.dialogId != selfId && selectedObject.id > 0) {
+            val fwdIdx = options.indexOf(ChatActivity.OPTION_FORWARD)
+            val insertAt = if (fwdIdx >= 0) fwdIdx + 1 else options.size
+            items.add(insertAt, BalgramLocale.tr("В Избранное без автора", "Save without author"))
+            options.add(insertAt, ChatActivity.OPTION_BALGRAM_SAVE_NO_AUTHOR)
+            icons.add(insertAt, R.drawable.msg_saved)
         }
 
         if (BalgramConfig.isMsgMenuClear() && selectedObject.id > 0 && !selectedObject.isSponsored) {
@@ -326,6 +425,15 @@ object MessageMenuHelper {
         actions: List<GroupedAction>,
         isReactionsAvailable: Boolean,
         onClick: (Int) -> Unit
+    ): LinearLayout = buildGroupedActionsBar(context, actions, isReactionsAvailable, onClick, null)
+
+    @JvmStatic
+    fun buildGroupedActionsBar(
+        context: Context,
+        actions: List<GroupedAction>,
+        isReactionsAvailable: Boolean,
+        onClick: (Int) -> Unit,
+        onLongClick: ((Int) -> Boolean)?
     ): LinearLayout {
         val style = getMenuStyle()
         val isDark = BalgramSettingsUi.isDark()
@@ -380,6 +488,9 @@ object MessageMenuHelper {
                 isFocusable = true
                 setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(10f), AndroidUtilities.dp(10f), AndroidUtilities.dp(10f))
                 setOnClickListener { onClick(a.option) }
+                if (onLongClick != null) {
+                    setOnLongClickListener { onLongClick(a.option) }
+                }
             }
             bar.addView(btn, LinearLayout.LayoutParams(0, AndroidUtilities.dp(42f), 1f))
         }
@@ -451,6 +562,15 @@ object MessageMenuHelper {
                     selectedObject.document,
                     selectedObject,
                     selectedObject.isAnimatedEmoji
+                )
+                true
+            }
+            ChatActivity.OPTION_BALGRAM_SAVE_NO_AUTHOR -> {
+                com.balgram.pure.utils.BalgramChatUtils.saveToSavedMessagesNoAuthor(
+                    chatActivity,
+                    account,
+                    selectedObject,
+                    selectedGroup
                 )
                 true
             }

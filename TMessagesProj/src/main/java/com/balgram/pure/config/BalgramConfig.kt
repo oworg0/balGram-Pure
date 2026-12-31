@@ -37,6 +37,13 @@ object BalgramConfig {
     const val KEY_TGWS_LOGGING_ENABLED = "tgws_logging_enabled"
     const val KEY_TGWS_MAX_LOG_ENTRIES = "tgws_max_log_entries"
 
+    // --- Autonomous WebSocket proxy keys ---
+    const val KEY_WSPROXY_ENABLED = "wsproxy_enabled"
+    const val KEY_WSPROXY_MODE = "wsproxy_mode"
+    const val KEY_WSPROXY_CUSTOM_URL = "wsproxy_custom_url"
+    const val WSPROXY_MODE_AUTO = "AUTO"
+    const val WSPROXY_MODE_CUSTOM = "CUSTOM"
+
     // --- Defaults ---
     const val DEFAULT_LOCAL_IP = "127.0.0.1"
     const val DEFAULT_LOCAL_PORT = 10808
@@ -65,7 +72,15 @@ object BalgramConfig {
     const val KEY_AYU_GHOST_ASK_BEFORE_STORY = "ayu_ghost_ask_before_story"
     const val KEY_AYU_GHOST_MARK_READ_ON_INTERACT = "ayu_ghost_mark_read_on_interact"
     const val KEY_AYU_GHOST_SEND_SILENT = "ayu_ghost_send_silent"
+    const val KEY_AYU_GHOST_SEND_SILENT_MODE = "ayu_ghost_send_silent_mode"
     const val KEY_AYU_GHOST_SEND_SCHEDULED = "ayu_ghost_send_scheduled"
+    const val KEY_AYU_GHOST_AUTO_OFFLINE = "ayu_ghost_auto_offline"
+    const val KEY_AYU_GHOST_LOCKED_MASK = "ayu_ghost_locked_mask"
+    const val KEY_AYU_MEDIA_CACHE_LIMIT_MB = "ayu_media_cache_limit_mb"
+
+    const val SILENT_MODE_NEVER = 0
+    const val SILENT_MODE_GHOST = 1
+    const val SILENT_MODE_ALWAYS = 2
 
     // Message history
     const val KEY_AYU_SAVE_DELETED = "ayu_save_deleted"
@@ -156,6 +171,9 @@ object BalgramConfig {
     const val KEY_FONT_MODE = "pure_font_mode"
     const val KEY_CUSTOM_FONT_FAMILY = "pure_custom_font_family"
     const val KEY_CUSTOM_FONT_SCALE_PERCENT = "pure_custom_font_scale_percent" // 0 = Auto, 80..115 = manual %
+    const val KEY_FALLBACK_FONT = "pure_fallback_font"
+    const val FALLBACK_FONT_SYSTEM = "system"
+    const val FALLBACK_FONT_BUILTIN = "builtin"
     const val KEY_UNIFIED_TG_SETTINGS_STYLE = "pure_unified_tg_settings_style"
     const val KEY_SETTINGS_ICON_STYLE = "pure_settings_icon_style"
 
@@ -213,7 +231,12 @@ object BalgramConfig {
     const val KEY_DOCK_SHOW_PROFILE = "pure_dock_show_profile"
     const val KEY_DOCK_ICON_ONLY = "pure_dock_icon_only"
     const val KEY_DOCK_COMPACT = "pure_dock_compact"
+    const val KEY_MINIMAL_PILL_HIDE_DOCK_LABELS = "minimal_pill_hide_dock_labels"
+    const val KEY_DOCK_KEEP_VISIBLE_ON_SCROLL = "pure_dock_keep_visible_on_scroll"
     const val KEY_DOCK_ORDER = "pure_dock_order"
+    const val KEY_EMOJI_GRID_COLS = "pure_emoji_grid_cols"
+    const val KEY_STICKERS_GRID_COLS = "pure_stickers_grid_cols"
+    const val KEY_GIFS_GRID_COLS = "pure_gifs_grid_cols"
     const val KEY_DRAWER_ORDER = "pure_drawer_order"
     const val KEY_DIALOGS_MENU_ORDER = "pure_dialogs_menu_order"
 
@@ -235,6 +258,18 @@ object BalgramConfig {
     const val KEY_NOREF_ONLY_SELECTED_CHATS = "pure_noref_only_selected_chats"
     const val KEY_NOREF_CHAT_IDS = "pure_noref_chat_ids"
     const val DEFAULT_NOREF_HIGHLIGHT_COLOR = 0xFF22C58B.toInt()
+
+    // --- Seasonal & Holiday decorations keys ---
+    const val KEY_SEASONAL_DECORATIONS_ENABLED = "seasonal_decorations_enabled"
+    const val KEY_SEASONAL_MODE = "seasonal_mode"
+    const val KEY_SEASONAL_THEME = "seasonal_theme"
+    const val KEY_SEASONAL_RESOLVED_THEME = "seasonal_resolved_theme"
+    const val KEY_SEASONAL_LAST_SYNC_MS = "seasonal_last_sync_ms"
+
+    // --- Global Icon Packs keys ---
+    const val KEY_ICON_PACK_ID = "balgram_icon_pack_id"
+    const val KEY_SEASONAL_ICONS_SYNC = "seasonal_icons_sync"
+    const val DEFAULT_ICON_PACK_ID = "telegram"
 
     const val KEY_DRAWER_SHOW_PROFILE = "pure_drawer_show_profile"
     const val KEY_DRAWER_SHOW_NEW_GROUP = "pure_drawer_show_new_group"
@@ -334,6 +369,29 @@ object BalgramConfig {
     const val KEY_TRANSLATE_PROVIDER = "pure_translate_provider"
     const val KEY_TRANSLATE_TARGET_LANG = "pure_translate_target_lang"
     const val KEY_TRANSLATE_DO_NOT_TRANSLATE = "pure_translate_do_not_translate"
+    const val KEY_TRANSLATE_KEEP_FORMATTING = "pure_translate_keep_formatting"
+
+    // --- Smart input & message highlights ---
+    const val KEY_SMART_INPUT_ENABLED = "pure_smart_input_enabled"
+    const val KEY_SMART_HIGHLIGHT_ENABLED = "pure_smart_highlight_enabled"
+    const val KEY_CALC_MATH_ENABLED = "pure_calc_math_enabled"
+    const val KEY_CALC_CURRENCY_ENABLED = "pure_calc_currency_enabled"
+    const val KEY_CALC_UNITS_ENABLED = "pure_calc_units_enabled"
+    const val KEY_CALC_TIMEZONE_ENABLED = "pure_calc_timezone_enabled"
+    const val KEY_CALC_GROUP_THOUSANDS = "pure_calc_group_thousands"
+    const val KEY_CALC_DECIMAL_FORMAT = "pure_calc_decimal_format"
+    const val KEY_CALC_ANGLE_UNIT = "pure_calc_angle_unit"
+    const val KEY_CALC_DEFAULT_CURRENCY = "pure_calc_default_currency"
+    const val KEY_CALC_UNIT_SYSTEM = "pure_calc_unit_system"
+
+    const val CALC_DECIMAL_AUTO = 0
+    const val CALC_DECIMAL_DOT = 1
+    const val CALC_DECIMAL_COMMA = 2
+    const val CALC_ANGLE_DEGREES = 0
+    const val CALC_ANGLE_RADIANS = 1
+    const val CALC_UNITS_AUTO = 0
+    const val CALC_UNITS_METRIC = 1
+    const val CALC_UNITS_IMPERIAL = 2
 
     // General tweaks
     const val KEY_DISABLE_NUMBER_ROUNDING = "pure_disable_number_rounding"
@@ -409,6 +467,7 @@ object BalgramConfig {
     const val KEY_POLL_RESULTS_BEFORE_VOTE = "pure_poll_results_before_vote"
     const val KEY_WIDE_CHANNEL_POSTS = "pure_wide_channel_posts"
     const val KEY_HIDE_KEYBOARD_ON_SCROLL = "pure_hide_keyboard_on_scroll"
+    const val KEY_INTERACTIVE_KEYBOARD_SCROLL = "pure_interactive_keyboard_scroll"
     const val KEY_QUICK_ADMIN_ACTIONS = "pure_quick_admin_actions"
     const val KEY_HIDE_GREETING_STICKER = "pure_hide_greeting_sticker"
     const val KEY_COMMA_AFTER_MENTION = "pure_comma_after_mention"
@@ -427,6 +486,9 @@ object BalgramConfig {
     const val KEY_PIP_ON_SWIPE = "pure_pip_on_swipe"
     const val KEY_UNMUTE_WITH_VOLUME = "pure_unmute_with_volume"
     const val KEY_VIDEO_AUTO_PAUSE = "pure_video_auto_pause"
+    const val KEY_VIDEO_AUTO_PAUSE_CHAT = "pure_video_auto_pause_chat"
+    const val KEY_VIDEO_AUTO_PAUSE_BACKGROUND = "pure_video_auto_pause_background"
+    const val KEY_VIDEO_AUTO_PAUSE_PIP = "pure_video_auto_pause_pip"
 
     // --- Stage 4: Extra Appearance / Interface Tweaks keys ---
     const val KEY_UNIFIED_CORNER_RADIUS = "pure_unified_corner_radius"
@@ -438,12 +500,14 @@ object BalgramConfig {
     const val KEY_SECTION_CORNER_RADIUS_DP = "pure_section_corner_radius_dp"
     const val KEY_SYSTEM_EMOJI = "pure_system_emoji"
     const val KEY_PER_CHAT_THEMES = "pure_per_chat_themes"
-    const val KEY_GLASS_STROKE_HEADER_BLUR = "pure_glass_stroke_header_blur"
 
     // --- Stage 4: Extra Privacy key ---
     const val KEY_HIDE_BOTS_IN_BLOCKED = "pure_hide_bots_in_blocked"
 
-    // --- Stage 6: Local Premium keys ---
+    // --- Independent Ad Hiding key ---
+    const val KEY_HIDE_ADS = "pure_hide_ads"
+
+    // --- Legacy Local Premium keys (kept strictly for safe backup import no-op) ---
     const val KEY_LOCAL_PREMIUM_ENABLED = "pure_local_premium_enabled"
     const val KEY_LOCAL_PREMIUM_HIDE_ADS = "pure_local_premium_hide_ads"
     const val KEY_LOCAL_PREMIUM_UNLOCK_ICONS = "pure_local_premium_unlock_icons"
@@ -470,29 +534,73 @@ object BalgramConfig {
     const val KEY_CRASH_UPLOAD_ENABLED = "pure_crash_upload_enabled"
     const val KEY_CRASH_LAST_SENT_FILE = "pure_crash_last_sent_file"
 
-    // --- Microphone Noise Suppression & Round Video Glow ---
+    // --- Microphone Noise Suppression & Round Video Screen Flash ---
     const val KEY_NOISE_SUPPRESSION_ENABLED = "pure_noise_suppression_enabled"
-    const val KEY_ROUND_VIDEO_GLOW_ENABLED = "pure_round_video_glow_enabled"
-    const val KEY_ROUND_VIDEO_GLOW_COLOR_MODE = "pure_round_video_glow_color_mode"
-    const val KEY_ROUND_VIDEO_GLOW_CUSTOM_COLOR = "pure_round_video_glow_custom_color"
-    const val DEFAULT_ROUND_VIDEO_GLOW_CUSTOM_COLOR = 0xFF22C58B.toInt()
+    const val KEY_NOISE_SUPPRESSION_LEVEL = "pure_noise_suppression_level"
+    const val KEY_ROUND_VIDEO_FLASH_ENABLED = "pure_round_video_flash_enabled"
+    const val KEY_ROUND_VIDEO_FLASH_COLOR = "pure_round_video_flash_color"
+    const val KEY_ROUND_VIDEO_FLASH_USE_CUSTOM = "pure_round_video_flash_use_custom"
+    const val KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR = "pure_round_video_flash_custom_color"
+    const val KEY_DISMISSED_NOTICE_IDS = "pure_dismissed_notice_ids"
 
-    enum class RoundVideoGlowMode(val key: String, private val titleRu: String, private val titleEn: String, val presetColor: Int) {
-        ACCENT("accent", "Акцент", "Accent", 0),
-        EMERALD("emerald", "Изумруд", "Emerald", 0xFF10B981.toInt()),
-        CYAN("cyan", "Циан", "Cyan", 0xFF06B6D4.toInt()),
-        VIOLET("violet", "Фиолет", "Violet", 0xFF8B5CF6.toInt()),
-        GOLD("gold", "Золото", "Gold", 0xFFF59E0B.toInt()),
-        ROSE("rose", "Розовый", "Rose", 0xFFF43F5E.toInt()),
-        RAINBOW("rainbow", "Радуга", "Rainbow", 0),
-        CUSTOM("custom", "Свой HEX", "Custom HEX", 0);
+    enum class NoiseSuppressionLevel(
+        val key: String,
+        val strengthPercent: Int,
+        private val titleRu: String,
+        private val titleEn: String,
+        private val subRu: String,
+        private val subEn: String
+    ) {
+        LOW(
+            "low", 25,
+            "Слабое", "Low",
+            "Мягкая фильтрация низкого гула, естественный голос", "Gentle rumble filter, natural voice"
+        ),
+        MEDIUM(
+            "medium", 50,
+            "Среднее", "Medium",
+            "Сбалансированное подавление фонового шума", "Balanced background noise reduction"
+        ),
+        STRONG(
+            "strong", 75,
+            "Сильное", "Strong",
+            "Заметно тише паузы и шум улицы/вентилятора", "Quieter pauses, reduces street/fan noise"
+        ),
+        MAX(
+            "max", 100,
+            "Максимальное", "Max",
+            "Агрессивное подавление шума в шумной обстановке", "Aggressive suppression in loud environments"
+        );
+
+        val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
+        val subtitle: String get() = com.balgram.pure.i18n.BalgramLocale.tr(subRu, subEn)
+
+        companion object {
+            @JvmStatic
+            fun fromKey(key: String?): NoiseSuppressionLevel =
+                values().firstOrNull { it.key == key } ?: MEDIUM
+        }
+    }
+
+    enum class RoundVideoFlashColor(
+        val key: String,
+        private val titleRu: String,
+        private val titleEn: String,
+        val colorArgb: Int
+    ) {
+        WHITE("white", "Белый", "White", 0xFFFFFFFF.toInt()),
+        WARM("warm", "Тёплый", "Warm", 0xFFFFB74D.toInt()),
+        PINK("pink", "Розовый", "Pink", 0xFFFF4D9E.toInt()),
+        BLUE("blue", "Голубой", "Blue", 0xFF29B6FF.toInt()),
+        VIOLET("violet", "Фиолетовый", "Violet", 0xFFA259FF.toInt()),
+        EMERALD("emerald", "Изумрудный", "Emerald", 0xFF1CE89B.toInt());
 
         val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
 
         companion object {
             @JvmStatic
-            fun fromKey(key: String?): RoundVideoGlowMode =
-                values().firstOrNull { it.key == key } ?: ACCENT
+            fun fromKey(key: String?): RoundVideoFlashColor =
+                values().firstOrNull { it.key == key } ?: WHITE
         }
     }
 
@@ -502,6 +610,7 @@ object BalgramConfig {
     const val KEY_PLAYER_SAVE_LONG_POS = "pure_player_save_long_pos"
     const val KEY_PLAYER_LONG_POS_THRESHOLD_MIN = "pure_player_long_pos_threshold_min"
     const val KEY_PLAYER_RECAP_TRACKING = "pure_player_recap_tracking"
+    const val KEY_DYNAMIC_MUSIC_PLAYER = "pure_dynamic_music_player"
 
     // --- Run B: Wallet Card Customization keys ---
     const val KEY_WALLET_CARD_CUSTOM_JSON = "pure_wallet_card_custom_json"
@@ -585,7 +694,7 @@ object BalgramConfig {
         }
     }
 
-    // --- Stage 5.1: AI Assistant keys ---
+    // --- Stage 5.1: AI Services keys ---
     const val KEY_AI_ENABLED = "ai_enabled"
     const val KEY_AI_PROVIDER = "ai_provider"
     const val KEY_AI_PRESET = "ai_preset"
@@ -594,6 +703,17 @@ object BalgramConfig {
     const val KEY_AI_MODEL = "ai_model"
     const val KEY_AI_SYSTEM_PROMPT = "ai_system_prompt"
     const val KEY_AI_TEMPERATURE_PERCENT = "ai_temperature_percent"
+    const val KEY_AI_SERVICES_JSON = "ai_services_json"
+    const val KEY_AI_ACTIVE_SERVICE_ID = "ai_active_service_id"
+    const val KEY_AI_AUTO_RETRY_PARAMS = "ai_auto_retry_params"
+    const val KEY_AI_ROLES_JSON = "ai_roles_json"
+    const val KEY_AI_ACTIVE_ROLE_ID = "ai_active_role_id"
+    const val KEY_AI_HISTORY_LIMIT = "ai_history_limit"
+    const val KEY_AI_TG_EDITOR_ENABLED = "ai_tg_editor_enabled"
+    const val KEY_AI_TG_SUMMARY_ENABLED = "ai_tg_summary_enabled"
+    const val KEY_AI_STREAMING = "ai_streaming"
+    const val KEY_AI_RESPONSE_ONLY = "ai_response_only"
+    const val KEY_AI_REPLY_AS_QUOTE = "ai_reply_as_quote"
 
     const val DEFAULT_AI_SYSTEM_PROMPT =
         "You are a concise, helpful assistant. Respond clearly, with structure, in the language of the user's request."
@@ -740,7 +860,7 @@ object BalgramConfig {
 
     enum class MessageMenuStyle(val key: String, private val titleRu: String, private val titleEn: String) {
         GLASS("glass", "Стекло", "Glass"),
-        CLASSIC("classic", "Классический", "Classic"),
+        CLASSIC("classic", "Обычный", "Default"),
         COMPACT("compact", "Компактный", "Compact");
 
         val title: String get() = com.balgram.pure.i18n.BalgramLocale.tr(titleRu, titleEn)
@@ -928,6 +1048,19 @@ object BalgramConfig {
     }
 
     @JvmStatic
+    fun ensureInitialized() {
+        if (prefs == null) {
+            try {
+                val ctx = org.telegram.messenger.ApplicationLoader.applicationContext
+                if (ctx != null) {
+                    init(ctx)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    @JvmStatic
     fun isInitialized(): Boolean = prefs != null
 
     private fun requirePrefs(): SharedPreferences =
@@ -961,6 +1094,12 @@ object BalgramConfig {
     }
 
     @JvmStatic
+    fun setBooleanCommit(key: String, value: Boolean) {
+        requirePrefs().edit().putBoolean(key, value).commit()
+        notifyChanged(key)
+    }
+
+    @JvmStatic
     fun getInt(key: String, defaultValue: Int = 0): Int =
         requirePrefs().getInt(key, defaultValue)
 
@@ -987,6 +1126,12 @@ object BalgramConfig {
     @JvmStatic
     fun setString(key: String, value: String?) {
         requirePrefs().edit().putString(key, value ?: "").apply()
+        notifyChanged(key)
+    }
+
+    @JvmStatic
+    fun setStringCommit(key: String, value: String?) {
+        requirePrefs().edit().putString(key, value ?: "").commit()
         notifyChanged(key)
     }
 
@@ -1166,6 +1311,38 @@ object BalgramConfig {
         setInt(KEY_TGWS_MAX_LOG_ENTRIES, value.coerceIn(50, 5000))
     }
 
+    // --- Typed Autonomous WebSocket proxy getters/setters ---
+    @JvmStatic
+    fun isWsProxyEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_WSPROXY_ENABLED, false) else false
+
+    @JvmStatic
+    fun setWsProxyEnabled(value: Boolean) = setBoolean(KEY_WSPROXY_ENABLED, value)
+
+    @JvmStatic
+    fun getWsProxyMode(): String =
+        if (isInitialized()) {
+            val raw = getString(KEY_WSPROXY_MODE, WSPROXY_MODE_AUTO).trim().uppercase()
+            if (raw == WSPROXY_MODE_CUSTOM) WSPROXY_MODE_CUSTOM else WSPROXY_MODE_AUTO
+        } else WSPROXY_MODE_AUTO
+
+    @JvmStatic
+    fun setWsProxyMode(value: String) {
+        val normalized = if (value.trim().equals(WSPROXY_MODE_CUSTOM, ignoreCase = true)) {
+            WSPROXY_MODE_CUSTOM
+        } else {
+            WSPROXY_MODE_AUTO
+        }
+        setString(KEY_WSPROXY_MODE, normalized)
+    }
+
+    @JvmStatic
+    fun getWsProxyCustomUrl(): String =
+        if (isInitialized()) getString(KEY_WSPROXY_CUSTOM_URL, "").trim() else ""
+
+    @JvmStatic
+    fun setWsProxyCustomUrl(value: String) = setString(KEY_WSPROXY_CUSTOM_URL, value.trim())
+
     // --- Privacy & History master switch ---
     @JvmStatic
     fun isPrivacySubsystemDisabled(): Boolean =
@@ -1173,10 +1350,10 @@ object BalgramConfig {
 
     @JvmStatic
     fun setPrivacySubsystemDisabled(value: Boolean) {
-        setBoolean(KEY_PRIVACY_SUBSYSTEM_DISABLED, value)
+        setBooleanCommit(KEY_PRIVACY_SUBSYSTEM_DISABLED, value)
         if (value) {
-            setBoolean(KEY_PRIVACY_ENGINE_ENABLED, false)
-            setBoolean(KEY_AYU_GHOST_ENABLED, false)
+            setBooleanCommit(KEY_PRIVACY_ENGINE_ENABLED, false)
+            setBooleanCommit(KEY_AYU_GHOST_ENABLED, false)
         }
     }
 
@@ -1185,7 +1362,7 @@ object BalgramConfig {
         if (isInitialized() && !isPrivacySubsystemDisabled()) getBoolean(KEY_PRIVACY_ENGINE_ENABLED, true) else false
 
     @JvmStatic
-    fun setPrivacyEngineEnabled(value: Boolean) = setBoolean(KEY_PRIVACY_ENGINE_ENABLED, value)
+    fun setPrivacyEngineEnabled(value: Boolean) = setBooleanCommit(KEY_PRIVACY_ENGINE_ENABLED, value)
 
     private fun privacyBool(key: String, default: Boolean): Boolean =
         if (isInitialized() && isPrivacyEngineEnabled()) getBoolean(key, default) else false
@@ -1195,55 +1372,109 @@ object BalgramConfig {
     fun isAyuGhostEnabled(): Boolean = privacyBool(KEY_AYU_GHOST_ENABLED, false)
 
     @JvmStatic
-    fun setAyuGhostEnabled(value: Boolean) = setBoolean(KEY_AYU_GHOST_ENABLED, value)
+    fun setAyuGhostEnabled(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_ENABLED, value)
 
     @JvmStatic
     fun isAyuGhostDontReadMessages(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_READ_MESSAGES, true)
 
     @JvmStatic
-    fun setAyuGhostDontReadMessages(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_READ_MESSAGES, value)
+    fun setAyuGhostDontReadMessages(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_READ_MESSAGES, value)
 
     @JvmStatic
     fun isAyuGhostDontSendTyping(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_SEND_TYPING, true)
 
     @JvmStatic
-    fun setAyuGhostDontSendTyping(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_SEND_TYPING, value)
+    fun setAyuGhostDontSendTyping(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_SEND_TYPING, value)
 
     @JvmStatic
     fun isAyuGhostDontSendOnline(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_SEND_ONLINE, true)
 
     @JvmStatic
-    fun setAyuGhostDontSendOnline(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_SEND_ONLINE, value)
+    fun setAyuGhostDontSendOnline(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_SEND_ONLINE, value)
 
     @JvmStatic
     fun isAyuGhostDontReadStories(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_READ_STORIES, true)
 
     @JvmStatic
-    fun setAyuGhostDontReadStories(value: Boolean) = setBoolean(KEY_AYU_GHOST_DONT_READ_STORIES, value)
+    fun setAyuGhostDontReadStories(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_READ_STORIES, value)
 
     @JvmStatic
     fun isAyuGhostAskBeforeStory(): Boolean = privacyBool(KEY_AYU_GHOST_ASK_BEFORE_STORY, true)
 
     @JvmStatic
-    fun setAyuGhostAskBeforeStory(value: Boolean) = setBoolean(KEY_AYU_GHOST_ASK_BEFORE_STORY, value)
+    fun setAyuGhostAskBeforeStory(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_ASK_BEFORE_STORY, value)
 
     @JvmStatic
     fun isAyuGhostMarkReadOnInteract(): Boolean = privacyBool(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, true)
 
     @JvmStatic
-    fun setAyuGhostMarkReadOnInteract(value: Boolean) = setBoolean(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, value)
+    fun setAyuGhostMarkReadOnInteract(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, value)
 
     @JvmStatic
-    fun isAyuGhostSendSilent(): Boolean = privacyBool(KEY_AYU_GHOST_SEND_SILENT, false)
+    fun isAyuGhostSendSilent(): Boolean = when (getAyuGhostSilentMode()) {
+        SILENT_MODE_ALWAYS -> true
+        SILENT_MODE_GHOST -> isAyuGhostEnabled()
+        else -> false
+    }
 
     @JvmStatic
-    fun setAyuGhostSendSilent(value: Boolean) = setBoolean(KEY_AYU_GHOST_SEND_SILENT, value)
+    fun setAyuGhostSendSilent(value: Boolean) {
+        setBooleanCommit(KEY_AYU_GHOST_SEND_SILENT, value)
+        setInt(KEY_AYU_GHOST_SEND_SILENT_MODE, if (value) SILENT_MODE_ALWAYS else SILENT_MODE_NEVER)
+    }
+
+    @JvmStatic
+    fun getAyuGhostSilentMode(): Int {
+        if (!isInitialized()) return SILENT_MODE_NEVER
+        if (contains(KEY_AYU_GHOST_SEND_SILENT_MODE)) {
+            return getInt(KEY_AYU_GHOST_SEND_SILENT_MODE, SILENT_MODE_NEVER).coerceIn(0, 2)
+        }
+        return if (privacyBool(KEY_AYU_GHOST_SEND_SILENT, false)) SILENT_MODE_ALWAYS else SILENT_MODE_NEVER
+    }
+
+    @JvmStatic
+    fun setAyuGhostSilentMode(mode: Int) {
+        val m = mode.coerceIn(0, 2)
+        setInt(KEY_AYU_GHOST_SEND_SILENT_MODE, m)
+        setBooleanCommit(KEY_AYU_GHOST_SEND_SILENT, m == SILENT_MODE_ALWAYS)
+    }
 
     @JvmStatic
     fun isAyuGhostSendScheduled(): Boolean = privacyBool(KEY_AYU_GHOST_SEND_SCHEDULED, false)
 
     @JvmStatic
-    fun setAyuGhostSendScheduled(value: Boolean) = setBoolean(KEY_AYU_GHOST_SEND_SCHEDULED, value)
+    fun setAyuGhostSendScheduled(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_SEND_SCHEDULED, value)
+
+    @JvmStatic
+    fun isAyuGhostAutoOffline(): Boolean = privacyBool(KEY_AYU_GHOST_AUTO_OFFLINE, true)
+
+    @JvmStatic
+    fun setAyuGhostAutoOffline(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_AUTO_OFFLINE, value)
+
+    @JvmStatic
+    fun getAyuGhostLockedMask(): Int = if (isInitialized()) getInt(KEY_AYU_GHOST_LOCKED_MASK, 0) else 0
+
+    @JvmStatic
+    fun setAyuGhostLockedMask(mask: Int) = setInt(KEY_AYU_GHOST_LOCKED_MASK, mask)
+
+    @JvmStatic
+    fun isAyuGhostOptionLocked(bit: Int): Boolean = (getAyuGhostLockedMask() and (1 shl bit)) != 0
+
+    @JvmStatic
+    fun toggleAyuGhostOptionLocked(bit: Int): Boolean {
+        val cur = getAyuGhostLockedMask()
+        val flag = 1 shl bit
+        val nowLocked = (cur and flag) == 0
+        setAyuGhostLockedMask(if (nowLocked) cur or flag else cur and flag.inv())
+        return nowLocked
+    }
+
+    @JvmStatic
+    fun getAyuMediaCacheLimitMb(): Int =
+        if (isInitialized()) getInt(KEY_AYU_MEDIA_CACHE_LIMIT_MB, 2048) else 2048
+
+    @JvmStatic
+    fun setAyuMediaCacheLimitMb(mb: Int) = setInt(KEY_AYU_MEDIA_CACHE_LIMIT_MB, mb)
 
     // Message history
     @JvmStatic
@@ -1707,6 +1938,19 @@ object BalgramConfig {
         setInt(KEY_CUSTOM_FONT_SCALE_PERCENT, sanitized)
     }
 
+    /** Fallback font for missing glyphs: "system", "builtin", or an installed custom font family ID. */
+    @JvmStatic
+    fun getFallbackFont(): String {
+        if (!isInitialized()) return FALLBACK_FONT_SYSTEM
+        return getString(KEY_FALLBACK_FONT, FALLBACK_FONT_SYSTEM).trim().ifEmpty { FALLBACK_FONT_SYSTEM }
+    }
+
+    @JvmStatic
+    fun setFallbackFont(value: String) {
+        val clean = value.trim().ifEmpty { FALLBACK_FONT_SYSTEM }
+        setString(KEY_FALLBACK_FONT, clean)
+    }
+
     @JvmStatic
     fun isUnifiedTelegramSettingsStyle(): Boolean =
         if (isInitialized()) getBoolean(KEY_UNIFIED_TG_SETTINGS_STYLE, true) else true
@@ -1873,11 +2117,12 @@ object BalgramConfig {
     fun setAddQuickBalgramButton(value: Boolean) = setBoolean(KEY_ADD_QUICK_BALGRAM_BUTTON, value)
 
     @JvmStatic
-    fun isAddScrollToFirstButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ADD_SCROLL_TO_FIRST_BUTTON, false) else false
+    fun isAddScrollToFirstButton(): Boolean = true
 
     @JvmStatic
-    fun setAddScrollToFirstButton(value: Boolean) = setBoolean(KEY_ADD_SCROLL_TO_FIRST_BUTTON, value)
+    fun setAddScrollToFirstButton(@Suppress("UNUSED_PARAMETER") value: Boolean) {
+        setBoolean(KEY_ADD_SCROLL_TO_FIRST_BUTTON, true)
+    }
 
     @JvmStatic
     fun isAddThemeToggleButton(): Boolean =
@@ -1887,11 +2132,12 @@ object BalgramConfig {
     fun setAddThemeToggleButton(value: Boolean) = setBoolean(KEY_ADD_THEME_TOGGLE_BUTTON, value)
 
     @JvmStatic
-    fun isFastCopyIdInProfile(): Boolean =
-        if (isInitialized()) getBoolean(KEY_FAST_COPY_ID_IN_PROFILE, false) else false
+    fun isFastCopyIdInProfile(): Boolean = true
 
     @JvmStatic
-    fun setFastCopyIdInProfile(value: Boolean) = setBoolean(KEY_FAST_COPY_ID_IN_PROFILE, value)
+    fun setFastCopyIdInProfile(@Suppress("UNUSED_PARAMETER") value: Boolean) {
+        setBoolean(KEY_FAST_COPY_ID_IN_PROFILE, true)
+    }
 
     // --- Typed Interface Elements: Bottom Dock ---
     @JvmStatic
@@ -1956,6 +2202,50 @@ object BalgramConfig {
 
     @JvmStatic
     fun setDockCompact(value: Boolean) = setBoolean(KEY_DOCK_COMPACT, value)
+
+    @JvmStatic
+    fun isMinimalPillHideDockLabels(): Boolean =
+        if (isInitialized()) getBoolean(KEY_MINIMAL_PILL_HIDE_DOCK_LABELS, false) else false
+
+    @JvmStatic
+    fun setMinimalPillHideDockLabels(value: Boolean) = setBoolean(KEY_MINIMAL_PILL_HIDE_DOCK_LABELS, value)
+
+    @JvmStatic
+    fun isDockKeepVisibleOnScroll(): Boolean =
+        if (isInitialized()) getBoolean(KEY_DOCK_KEEP_VISIBLE_ON_SCROLL, false) else false
+
+    @JvmStatic
+    fun setDockKeepVisibleOnScroll(value: Boolean) = setBoolean(KEY_DOCK_KEEP_VISIBLE_ON_SCROLL, value)
+
+    @JvmStatic
+    fun getEmojiGridCols(): Int {
+        if (!isInitialized()) return 0
+        val raw = getInt(KEY_EMOJI_GRID_COLS, 0)
+        return if (raw == 0) 0 else raw.coerceIn(4, 9)
+    }
+
+    @JvmStatic
+    fun setEmojiGridCols(cols: Int) = setInt(KEY_EMOJI_GRID_COLS, if (cols <= 0) 0 else cols.coerceIn(4, 9))
+
+    @JvmStatic
+    fun getStickersGridCols(): Int {
+        if (!isInitialized()) return 0
+        val raw = getInt(KEY_STICKERS_GRID_COLS, 0)
+        return if (raw == 0) 0 else raw.coerceIn(4, 9)
+    }
+
+    @JvmStatic
+    fun setStickersGridCols(cols: Int) = setInt(KEY_STICKERS_GRID_COLS, if (cols <= 0) 0 else cols.coerceIn(4, 9))
+
+    @JvmStatic
+    fun getGifsGridCols(): Int {
+        if (!isInitialized()) return 0
+        val raw = getInt(KEY_GIFS_GRID_COLS, 0)
+        return if (raw == 0) 0 else raw.coerceIn(2, 5)
+    }
+
+    @JvmStatic
+    fun setGifsGridCols(cols: Int) = setInt(KEY_GIFS_GRID_COLS, if (cols <= 0) 0 else cols.coerceIn(2, 5))
 
     // --- Typed Interface Elements: Classic Side Drawer ---
     @JvmStatic
@@ -2514,6 +2804,93 @@ object BalgramConfig {
         setString(KEY_TRANSLATE_DO_NOT_TRANSLATE, langs.joinToString(","))
 
     @JvmStatic
+    fun isTranslateKeepFormatting(): Boolean =
+        if (isInitialized()) getBoolean(KEY_TRANSLATE_KEEP_FORMATTING, true) else true
+
+    @JvmStatic
+    fun setTranslateKeepFormatting(value: Boolean) =
+        setBoolean(KEY_TRANSLATE_KEEP_FORMATTING, value)
+
+    @JvmStatic
+    fun isSmartInputEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_SMART_INPUT_ENABLED, true) else true
+
+    @JvmStatic
+    fun setSmartInputEnabled(value: Boolean) =
+        setBoolean(KEY_SMART_INPUT_ENABLED, value)
+
+    @JvmStatic
+    fun isSmartHighlightEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_SMART_HIGHLIGHT_ENABLED, true) else true
+
+    @JvmStatic
+    fun setSmartHighlightEnabled(value: Boolean) =
+        setBoolean(KEY_SMART_HIGHLIGHT_ENABLED, value)
+
+    @JvmStatic
+    fun isCalcMathEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CALC_MATH_ENABLED, true) else true
+
+    @JvmStatic
+    fun setCalcMathEnabled(value: Boolean) = setBoolean(KEY_CALC_MATH_ENABLED, value)
+
+    @JvmStatic
+    fun isCalcCurrencyEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CALC_CURRENCY_ENABLED, true) else true
+
+    @JvmStatic
+    fun setCalcCurrencyEnabled(value: Boolean) = setBoolean(KEY_CALC_CURRENCY_ENABLED, value)
+
+    @JvmStatic
+    fun isCalcUnitsEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CALC_UNITS_ENABLED, true) else true
+
+    @JvmStatic
+    fun setCalcUnitsEnabled(value: Boolean) = setBoolean(KEY_CALC_UNITS_ENABLED, value)
+
+    @JvmStatic
+    fun isCalcTimezoneEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CALC_TIMEZONE_ENABLED, true) else true
+
+    @JvmStatic
+    fun setCalcTimezoneEnabled(value: Boolean) = setBoolean(KEY_CALC_TIMEZONE_ENABLED, value)
+
+    @JvmStatic
+    fun isCalcGroupThousands(): Boolean =
+        if (isInitialized()) getBoolean(KEY_CALC_GROUP_THOUSANDS, true) else true
+
+    @JvmStatic
+    fun setCalcGroupThousands(value: Boolean) = setBoolean(KEY_CALC_GROUP_THOUSANDS, value)
+
+    @JvmStatic
+    fun getCalcDecimalFormat(): Int =
+        if (isInitialized()) getInt(KEY_CALC_DECIMAL_FORMAT, CALC_DECIMAL_AUTO).coerceIn(0, 2) else CALC_DECIMAL_AUTO
+
+    @JvmStatic
+    fun setCalcDecimalFormat(mode: Int) = setInt(KEY_CALC_DECIMAL_FORMAT, mode.coerceIn(0, 2))
+
+    @JvmStatic
+    fun getCalcAngleUnit(): Int =
+        if (isInitialized()) getInt(KEY_CALC_ANGLE_UNIT, CALC_ANGLE_DEGREES).coerceIn(0, 1) else CALC_ANGLE_DEGREES
+
+    @JvmStatic
+    fun setCalcAngleUnit(mode: Int) = setInt(KEY_CALC_ANGLE_UNIT, mode.coerceIn(0, 1))
+
+    @JvmStatic
+    fun getCalcDefaultCurrency(): String =
+        if (isInitialized()) getString(KEY_CALC_DEFAULT_CURRENCY, "auto").ifBlank { "auto" } else "auto"
+
+    @JvmStatic
+    fun setCalcDefaultCurrency(code: String) = setString(KEY_CALC_DEFAULT_CURRENCY, code.ifBlank { "auto" })
+
+    @JvmStatic
+    fun getCalcUnitSystem(): Int =
+        if (isInitialized()) getInt(KEY_CALC_UNIT_SYSTEM, CALC_UNITS_AUTO).coerceIn(0, 2) else CALC_UNITS_AUTO
+
+    @JvmStatic
+    fun setCalcUnitSystem(mode: Int) = setInt(KEY_CALC_UNIT_SYSTEM, mode.coerceIn(0, 2))
+
+    @JvmStatic
     fun isDisableNumberRounding(): Boolean =
         if (isInitialized()) getBoolean(KEY_DISABLE_NUMBER_ROUNDING, false) else false
 
@@ -2815,7 +3192,7 @@ object BalgramConfig {
 
     @JvmStatic
     fun isMsgMenuGroupActions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_GROUP_ACTIONS, false) else false
+        if (isInitialized()) getBoolean(KEY_MSG_MENU_GROUP_ACTIONS, true) else true
 
     @JvmStatic
     fun setMsgMenuGroupActions(value: Boolean) = setBoolean(KEY_MSG_MENU_GROUP_ACTIONS, value)
@@ -2975,6 +3352,13 @@ object BalgramConfig {
     fun setHideKeyboardOnScroll(value: Boolean) = setBoolean(KEY_HIDE_KEYBOARD_ON_SCROLL, value)
 
     @JvmStatic
+    fun isInteractiveKeyboardScrollEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_INTERACTIVE_KEYBOARD_SCROLL, true) else true
+
+    @JvmStatic
+    fun setInteractiveKeyboardScrollEnabled(value: Boolean) = setBoolean(KEY_INTERACTIVE_KEYBOARD_SCROLL, value)
+
+    @JvmStatic
     fun isQuickAdminActions(): Boolean =
         if (isInitialized()) getBoolean(KEY_QUICK_ADMIN_ACTIONS, false) else false
 
@@ -3096,10 +3480,37 @@ object BalgramConfig {
 
     @JvmStatic
     fun isVideoAutoPause(): Boolean =
-        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE, true) else true
+        isVideoAutoPauseChat() || isVideoAutoPauseBackground() || isVideoAutoPausePip()
 
     @JvmStatic
-    fun setVideoAutoPause(value: Boolean) = setBoolean(KEY_VIDEO_AUTO_PAUSE, value)
+    fun setVideoAutoPause(value: Boolean) {
+        setBoolean(KEY_VIDEO_AUTO_PAUSE, value)
+        setBoolean(KEY_VIDEO_AUTO_PAUSE_CHAT, value)
+    }
+
+    @JvmStatic
+    fun isVideoAutoPauseChat(): Boolean =
+        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE_CHAT, getBoolean(KEY_VIDEO_AUTO_PAUSE, true)) else true
+
+    @JvmStatic
+    fun setVideoAutoPauseChat(value: Boolean) {
+        setBoolean(KEY_VIDEO_AUTO_PAUSE_CHAT, value)
+        setBoolean(KEY_VIDEO_AUTO_PAUSE, value)
+    }
+
+    @JvmStatic
+    fun isVideoAutoPauseBackground(): Boolean =
+        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE_BACKGROUND, false) else false
+
+    @JvmStatic
+    fun setVideoAutoPauseBackground(value: Boolean) = setBoolean(KEY_VIDEO_AUTO_PAUSE_BACKGROUND, value)
+
+    @JvmStatic
+    fun isVideoAutoPausePip(): Boolean =
+        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE_PIP, false) else false
+
+    @JvmStatic
+    fun setVideoAutoPausePip(value: Boolean) = setBoolean(KEY_VIDEO_AUTO_PAUSE_PIP, value)
 
     // --- Typed Stage 4: Extra Appearance / Interface Tweaks ---
     @JvmStatic
@@ -3164,13 +3575,6 @@ object BalgramConfig {
 
     @JvmStatic
     fun setPerChatThemes(value: Boolean) = setBoolean(KEY_PER_CHAT_THEMES, value)
-
-    @JvmStatic
-    fun isGlassStrokeHeaderBlur(): Boolean =
-        if (isInitialized()) getBoolean(KEY_GLASS_STROKE_HEADER_BLUR, false) else false
-
-    @JvmStatic
-    fun setGlassStrokeHeaderBlur(value: Boolean) = setBoolean(KEY_GLASS_STROKE_HEADER_BLUR, value)
 
     // --- Typed Stage 4: Privacy ---
     @JvmStatic
@@ -3240,13 +3644,90 @@ object BalgramConfig {
 
     @JvmStatic
     fun getAiTemperaturePercent(): Int =
-        if (isInitialized()) getInt(KEY_AI_TEMPERATURE_PERCENT, DEFAULT_AI_TEMPERATURE_PERCENT).coerceIn(0, 150) else DEFAULT_AI_TEMPERATURE_PERCENT
+        if (isInitialized()) getInt(KEY_AI_TEMPERATURE_PERCENT, DEFAULT_AI_TEMPERATURE_PERCENT).coerceIn(0, 200) else DEFAULT_AI_TEMPERATURE_PERCENT
 
     @JvmStatic
-    fun setAiTemperaturePercent(value: Int) = setInt(KEY_AI_TEMPERATURE_PERCENT, value.coerceIn(0, 150))
+    fun setAiTemperaturePercent(value: Int) = setInt(KEY_AI_TEMPERATURE_PERCENT, value.coerceIn(0, 200))
 
     @JvmStatic
     fun getAiTemperature(): Float = getAiTemperaturePercent() / 100f
+
+    @JvmStatic
+    fun getAiServicesJson(): String =
+        if (isInitialized()) getString(KEY_AI_SERVICES_JSON, "") else ""
+
+    @JvmStatic
+    fun setAiServicesJson(json: String) = setString(KEY_AI_SERVICES_JSON, json)
+
+    @JvmStatic
+    fun getAiActiveServiceId(): String =
+        if (isInitialized()) getString(KEY_AI_ACTIVE_SERVICE_ID, "") else ""
+
+    @JvmStatic
+    fun setAiActiveServiceId(id: String) = setString(KEY_AI_ACTIVE_SERVICE_ID, id.trim())
+
+    @JvmStatic
+    fun isAiAutoRetryParams(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AI_AUTO_RETRY_PARAMS, true) else true
+
+    @JvmStatic
+    fun setAiAutoRetryParams(value: Boolean) = setBoolean(KEY_AI_AUTO_RETRY_PARAMS, value)
+
+    @JvmStatic
+    fun getAiRolesJson(): String =
+        if (isInitialized()) getString(KEY_AI_ROLES_JSON, "") else ""
+
+    @JvmStatic
+    fun setAiRolesJson(json: String) = setString(KEY_AI_ROLES_JSON, json)
+
+    @JvmStatic
+    fun getAiActiveRoleId(): String =
+        if (isInitialized()) getString(KEY_AI_ACTIVE_ROLE_ID, "assistant").ifBlank { "assistant" } else "assistant"
+
+    @JvmStatic
+    fun setAiActiveRoleId(id: String) = setString(KEY_AI_ACTIVE_ROLE_ID, id.trim().ifBlank { "assistant" })
+
+    @JvmStatic
+    fun getAiHistoryLimit(): Int =
+        if (isInitialized()) getInt(KEY_AI_HISTORY_LIMIT, 10).coerceIn(0, 20) else 10
+
+    @JvmStatic
+    fun setAiHistoryLimit(limit: Int) = setInt(KEY_AI_HISTORY_LIMIT, limit.coerceIn(0, 20))
+
+    @JvmStatic
+    fun isAiTgEditorEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AI_TG_EDITOR_ENABLED, false) else false
+
+    @JvmStatic
+    fun setAiTgEditorEnabled(value: Boolean) = setBoolean(KEY_AI_TG_EDITOR_ENABLED, value)
+
+    @JvmStatic
+    fun isAiTgSummaryEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AI_TG_SUMMARY_ENABLED, false) else false
+
+    @JvmStatic
+    fun setAiTgSummaryEnabled(value: Boolean) = setBoolean(KEY_AI_TG_SUMMARY_ENABLED, value)
+
+    @JvmStatic
+    fun isAiStreaming(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AI_STREAMING, true) else true
+
+    @JvmStatic
+    fun setAiStreaming(value: Boolean) = setBoolean(KEY_AI_STREAMING, value)
+
+    @JvmStatic
+    fun isAiResponseOnly(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AI_RESPONSE_ONLY, false) else false
+
+    @JvmStatic
+    fun setAiResponseOnly(value: Boolean) = setBoolean(KEY_AI_RESPONSE_ONLY, value)
+
+    @JvmStatic
+    fun isAiReplyAsQuote(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AI_REPLY_AS_QUOTE, true) else true
+
+    @JvmStatic
+    fun setAiReplyAsQuote(value: Boolean) = setBoolean(KEY_AI_REPLY_AS_QUOTE, value)
 
     // --- Typed Stage 5.2: Speech (STT & TTS) ---
     @JvmStatic
@@ -3332,97 +3813,104 @@ object BalgramConfig {
     @JvmStatic
     fun getTtsPitch(): Float = getTtsPitchPercent() / 100f
 
-    // --- Typed Stage 6: Local Premium ---
+    // --- Independent Ad Hiding ---
     @JvmStatic
-    fun isLocalPremiumEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_ENABLED, false) else false
+    fun isHideAdsEnabled(): Boolean =
+        if (isInitialized()) {
+            when {
+                contains(KEY_HIDE_ADS) -> getBoolean(KEY_HIDE_ADS, false)
+                contains(KEY_LOCAL_PREMIUM_HIDE_ADS) -> getBoolean(KEY_LOCAL_PREMIUM_HIDE_ADS, false)
+                else -> false
+            }
+        } else {
+            false
+        }
 
     @JvmStatic
-    fun setLocalPremiumEnabled(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_ENABLED, value)
+    fun setHideAdsEnabled(value: Boolean) {
+        setBoolean(KEY_HIDE_ADS, value)
+    }
+
+    // --- Legacy Local Premium (removed — safe no-ops for backward compatibility) ---
+    @JvmStatic
+    fun isLocalPremiumEnabled(): Boolean = false
 
     @JvmStatic
-    fun isLocalPremiumHideAds(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_HIDE_ADS, true) else true
+    fun setLocalPremiumEnabled(value: Boolean) {
+        // Removed: no-op to preserve backward compatibility with legacy callers/backups.
+    }
 
     @JvmStatic
-    fun setLocalPremiumHideAds(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_HIDE_ADS, value)
+    fun isLocalPremiumHideAds(): Boolean = isHideAdsEnabled()
 
     @JvmStatic
-    fun isLocalPremiumUnlockIcons(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_UNLOCK_ICONS, true) else true
+    fun setLocalPremiumHideAds(value: Boolean) = setHideAdsEnabled(value)
 
     @JvmStatic
-    fun setLocalPremiumUnlockIcons(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_UNLOCK_ICONS, value)
+    fun isLocalPremiumUnlockIcons(): Boolean = true
 
     @JvmStatic
-    fun isLocalPremiumEmojiStatus(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_EMOJI_STATUS, true) else true
+    fun setLocalPremiumUnlockIcons(value: Boolean) { }
 
     @JvmStatic
-    fun setLocalPremiumEmojiStatus(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_EMOJI_STATUS, value)
+    fun isLocalPremiumEmojiStatus(): Boolean = false
 
     @JvmStatic
-    fun isLocalPremiumEmoji(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_EMOJI, true) else true
+    fun setLocalPremiumEmojiStatus(value: Boolean) { }
 
     @JvmStatic
-    fun setLocalPremiumEmoji(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_EMOJI, value)
+    fun isLocalPremiumEmoji(): Boolean = false
 
     @JvmStatic
-    fun isLocalPremiumHidePromo(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_HIDE_PROMO, true) else true
+    fun setLocalPremiumEmoji(value: Boolean) { }
 
     @JvmStatic
-    fun setLocalPremiumHidePromo(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_HIDE_PROMO, value)
+    fun isLocalPremiumHidePromo(): Boolean = false
 
     @JvmStatic
-    fun isLocalPremiumRemoveUiLimits(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS, true) else true
+    fun setLocalPremiumHidePromo(value: Boolean) { }
 
     @JvmStatic
-    fun setLocalPremiumRemoveUiLimits(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS, value)
+    fun isLocalPremiumRemoveUiLimits(): Boolean = false
 
     @JvmStatic
-    fun isLocalPremiumBadge(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PREMIUM_BADGE, false) else false
+    fun setLocalPremiumRemoveUiLimits(value: Boolean) { }
 
     @JvmStatic
-    fun setLocalPremiumBadge(value: Boolean) = setBoolean(KEY_LOCAL_PREMIUM_BADGE, value)
+    fun isLocalPremiumBadge(): Boolean = false
 
     @JvmStatic
-    fun getLocalPremiumStatusDocId(): Long =
-        if (isInitialized()) getLong(KEY_LOCAL_PREMIUM_STATUS_DOC_ID, 0L) else 0L
+    fun setLocalPremiumBadge(value: Boolean) { }
 
     @JvmStatic
-    fun setLocalPremiumStatusDocId(docId: Long) = setLong(KEY_LOCAL_PREMIUM_STATUS_DOC_ID, docId)
+    fun getLocalPremiumStatusDocId(): Long = 0L
 
     @JvmStatic
-    fun getLocalPremiumNameColorId(): Int =
-        if (isInitialized()) getInt(KEY_LOCAL_PREMIUM_NAME_COLOR_ID, -1) else -1
+    fun setLocalPremiumStatusDocId(docId: Long) { }
 
     @JvmStatic
-    fun setLocalPremiumNameColorId(colorId: Int) = setInt(KEY_LOCAL_PREMIUM_NAME_COLOR_ID, colorId)
+    fun getLocalPremiumNameColorId(): Int = -1
 
     @JvmStatic
-    fun getLocalPremiumNameEmojiId(): Long =
-        if (isInitialized()) getLong(KEY_LOCAL_PREMIUM_NAME_EMOJI_ID, 0L) else 0L
+    fun setLocalPremiumNameColorId(colorId: Int) { }
 
     @JvmStatic
-    fun setLocalPremiumNameEmojiId(emojiId: Long) = setLong(KEY_LOCAL_PREMIUM_NAME_EMOJI_ID, emojiId)
+    fun getLocalPremiumNameEmojiId(): Long = 0L
 
     @JvmStatic
-    fun getLocalPremiumProfileColorId(): Int =
-        if (isInitialized()) getInt(KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID, -1) else -1
+    fun setLocalPremiumNameEmojiId(emojiId: Long) { }
 
     @JvmStatic
-    fun setLocalPremiumProfileColorId(colorId: Int) = setInt(KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID, colorId)
+    fun getLocalPremiumProfileColorId(): Int = -1
 
     @JvmStatic
-    fun getLocalPremiumProfileEmojiId(): Long =
-        if (isInitialized()) getLong(KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID, 0L) else 0L
+    fun setLocalPremiumProfileColorId(colorId: Int) { }
 
     @JvmStatic
-    fun setLocalPremiumProfileEmojiId(emojiId: Long) = setLong(KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID, emojiId)
+    fun getLocalPremiumProfileEmojiId(): Long = 0L
+
+    @JvmStatic
+    fun setLocalPremiumProfileEmojiId(emojiId: Long) { }
 
     // --- Typed Stage 6: Analytics & Crashlogs ---
     @JvmStatic
@@ -3482,29 +3970,86 @@ object BalgramConfig {
     @JvmStatic
     fun setNoiseSuppressionEnabled(enabled: Boolean) = setBoolean(KEY_NOISE_SUPPRESSION_ENABLED, enabled)
 
-    // --- Round video glow ---
     @JvmStatic
-    fun isRoundVideoGlowEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ROUND_VIDEO_GLOW_ENABLED, false) else false
+    fun getNoiseSuppressionLevel(): NoiseSuppressionLevel =
+        if (isInitialized()) {
+            NoiseSuppressionLevel.fromKey(getString(KEY_NOISE_SUPPRESSION_LEVEL, NoiseSuppressionLevel.MEDIUM.key))
+        } else {
+            NoiseSuppressionLevel.MEDIUM
+        }
 
     @JvmStatic
-    fun setRoundVideoGlowEnabled(enabled: Boolean) = setBoolean(KEY_ROUND_VIDEO_GLOW_ENABLED, enabled)
+    fun setNoiseSuppressionLevel(level: NoiseSuppressionLevel) =
+        setString(KEY_NOISE_SUPPRESSION_LEVEL, level.key)
 
     @JvmStatic
-    fun getRoundVideoGlowColorMode(): RoundVideoGlowMode =
-        if (isInitialized()) RoundVideoGlowMode.fromKey(getString(KEY_ROUND_VIDEO_GLOW_COLOR_MODE, RoundVideoGlowMode.ACCENT.key))
-        else RoundVideoGlowMode.ACCENT
+    fun getNoiseSuppressionStrengthPercent(): Int = getNoiseSuppressionLevel().strengthPercent
+
+    // --- Round video front-camera screen flash ---
+    @JvmStatic
+    fun isRoundVideoFlashEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_ROUND_VIDEO_FLASH_ENABLED, false) else false
 
     @JvmStatic
-    fun setRoundVideoGlowColorMode(mode: RoundVideoGlowMode) = setString(KEY_ROUND_VIDEO_GLOW_COLOR_MODE, mode.key)
+    fun setRoundVideoFlashEnabled(enabled: Boolean) = setBoolean(KEY_ROUND_VIDEO_FLASH_ENABLED, enabled)
 
     @JvmStatic
-    fun getRoundVideoGlowCustomColor(): Int =
-        if (isInitialized()) getInt(KEY_ROUND_VIDEO_GLOW_CUSTOM_COLOR, DEFAULT_ROUND_VIDEO_GLOW_CUSTOM_COLOR)
-        else DEFAULT_ROUND_VIDEO_GLOW_CUSTOM_COLOR
+    fun getRoundVideoFlashColor(): RoundVideoFlashColor =
+        if (isInitialized()) {
+            RoundVideoFlashColor.fromKey(getString(KEY_ROUND_VIDEO_FLASH_COLOR, RoundVideoFlashColor.WHITE.key))
+        } else {
+            RoundVideoFlashColor.WHITE
+        }
 
     @JvmStatic
-    fun setRoundVideoGlowCustomColor(color: Int) = setInt(KEY_ROUND_VIDEO_GLOW_CUSTOM_COLOR, color)
+    fun setRoundVideoFlashColor(color: RoundVideoFlashColor) {
+        setString(KEY_ROUND_VIDEO_FLASH_COLOR, color.key)
+        setBoolean(KEY_ROUND_VIDEO_FLASH_USE_CUSTOM, false)
+    }
+
+    @JvmStatic
+    fun isRoundVideoFlashUseCustom(): Boolean =
+        if (isInitialized()) getBoolean(KEY_ROUND_VIDEO_FLASH_USE_CUSTOM, false) else false
+
+    @JvmStatic
+    fun getRoundVideoFlashCustomColor(): Int =
+        if (isInitialized()) getInt(KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR, 0xFFFF4D9E.toInt()) else 0xFFFF4D9E.toInt()
+
+    @JvmStatic
+    fun setRoundVideoFlashCustomColor(argb: Int) {
+        setInt(KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR, argb or 0xFF000000.toInt())
+        setBoolean(KEY_ROUND_VIDEO_FLASH_USE_CUSTOM, true)
+    }
+
+    @JvmStatic
+    fun getRoundVideoFlashEffectiveColor(): Int =
+        if (isRoundVideoFlashUseCustom()) {
+            getRoundVideoFlashCustomColor() or 0xFF000000.toInt()
+        } else {
+            getRoundVideoFlashColor().colorArgb or 0xFF000000.toInt()
+        }
+
+    @JvmStatic
+    fun isNoticeDismissed(noticeId: String): Boolean {
+        if (!isInitialized() || noticeId.isBlank()) return false
+        val raw = getString(KEY_DISMISSED_NOTICE_IDS, "")
+        if (raw.isBlank()) return false
+        return raw.split('\n').contains(noticeId.trim())
+    }
+
+    @JvmStatic
+    fun dismissNoticeId(noticeId: String) {
+        if (!isInitialized() || noticeId.isBlank()) return
+        val cur = getString(KEY_DISMISSED_NOTICE_IDS, "")
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toMutableSet()
+        cur.add(noticeId.trim())
+        // Keep last 50 dismissed IDs
+        val trimmed = if (cur.size > 50) cur.toList().takeLast(50) else cur.toList()
+        setString(KEY_DISMISSED_NOTICE_IDS, trimmed.joinToString("\n"))
+    }
 
     @JvmStatic
     fun getAnalyticsLastStatus(): String =
@@ -3564,6 +4109,13 @@ object BalgramConfig {
     @JvmStatic
     fun setPlayerRecapTracking(value: Boolean) = setBoolean(KEY_PLAYER_RECAP_TRACKING, value)
 
+    @JvmStatic
+    fun isDynamicMusicPlayerEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_DYNAMIC_MUSIC_PLAYER, true) else true
+
+    @JvmStatic
+    fun setDynamicMusicPlayerEnabled(value: Boolean) = setBoolean(KEY_DYNAMIC_MUSIC_PLAYER, value)
+
     // --- Typed Run B: Wallet Card Customization ---
     @JvmStatic
     fun getWalletCardCustomJson(): String =
@@ -3572,27 +4124,24 @@ object BalgramConfig {
     @JvmStatic
     fun setWalletCardCustomJson(json: String) = setString(KEY_WALLET_CARD_CUSTOM_JSON, json)
 
-    // --- Typed Local Telegram Business ---
+    // --- Legacy Local Telegram Business (removed — safe no-ops) ---
     @JvmStatic
-    fun isLocalBusinessEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_BUSINESS_ENABLED, false) else false
+    fun isLocalBusinessEnabled(): Boolean = false
 
     @JvmStatic
-    fun setLocalBusinessEnabled(value: Boolean) = setBoolean(KEY_LOCAL_BUSINESS_ENABLED, value)
+    fun setLocalBusinessEnabled(value: Boolean) { }
 
     @JvmStatic
-    fun getLocalBusinessDataJson(): String =
-        if (isInitialized()) getString(KEY_LOCAL_BUSINESS_DATA_JSON, "") else ""
+    fun getLocalBusinessDataJson(): String = ""
 
     @JvmStatic
-    fun setLocalBusinessDataJson(json: String) = setString(KEY_LOCAL_BUSINESS_DATA_JSON, json)
+    fun setLocalBusinessDataJson(json: String) { }
 
     @JvmStatic
-    fun getLocalBusinessStateJson(): String =
-        if (isInitialized()) getString(KEY_LOCAL_BUSINESS_STATE_JSON, "") else ""
+    fun getLocalBusinessStateJson(): String = ""
 
     @JvmStatic
-    fun setLocalBusinessStateJson(json: String) = setString(KEY_LOCAL_BUSINESS_STATE_JSON, json)
+    fun setLocalBusinessStateJson(json: String) { }
 
     // --- Typed Element Ordering (Dock, Drawer, Dialogs Menu / Header) ---
     private fun normalizeOrder(raw: String, defaults: List<String>): List<String> {
@@ -3710,4 +4259,62 @@ object BalgramConfig {
 
     @JvmStatic
     fun setNoRefChatIds(csv: String) = setString(KEY_NOREF_CHAT_IDS, csv.trim())
+
+    // --- Typed Seasonal & Holiday decorations ---
+    @JvmStatic
+    fun isSeasonalDecorationsEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_SEASONAL_DECORATIONS_ENABLED, true) else true
+
+    @JvmStatic
+    fun setSeasonalDecorationsEnabled(enabled: Boolean) =
+        setBooleanCommit(KEY_SEASONAL_DECORATIONS_ENABLED, enabled)
+
+    @JvmStatic
+    fun hasSeasonalCache(): Boolean =
+        isInitialized() && contains(KEY_SEASONAL_MODE) && getString(KEY_SEASONAL_MODE, "").isNotBlank()
+
+    @JvmStatic
+    fun getSeasonalMode(): String =
+        if (isInitialized()) getString(KEY_SEASONAL_MODE, "auto").ifBlank { "auto" } else "auto"
+
+    @JvmStatic
+    fun getSeasonalTheme(): String =
+        if (isInitialized()) getString(KEY_SEASONAL_THEME, "none").ifBlank { "none" } else "none"
+
+    @JvmStatic
+    fun getSeasonalResolvedTheme(): String =
+        if (isInitialized()) getString(KEY_SEASONAL_RESOLVED_THEME, "") else ""
+
+    @JvmStatic
+    fun getSeasonalLastSyncMs(): Long =
+        if (isInitialized()) getLong(KEY_SEASONAL_LAST_SYNC_MS, 0L) else 0L
+
+    @JvmStatic
+    fun setSeasonalCache(mode: String, theme: String, resolvedTheme: String, syncTimeMs: Long) {
+        if (!isInitialized()) return
+        requirePrefs().edit()
+            .putString(KEY_SEASONAL_MODE, mode.trim().lowercase())
+            .putString(KEY_SEASONAL_THEME, theme.trim().lowercase())
+            .putString(KEY_SEASONAL_RESOLVED_THEME, resolvedTheme.trim().lowercase())
+            .putLong(KEY_SEASONAL_LAST_SYNC_MS, syncTimeMs)
+            .commit()
+        notifyChanged(KEY_SEASONAL_RESOLVED_THEME)
+    }
+
+    // --- Typed Global Icon Packs ---
+    @JvmStatic
+    fun getIconPackId(): String =
+        if (isInitialized()) getString(KEY_ICON_PACK_ID, DEFAULT_ICON_PACK_ID).trim().ifEmpty { DEFAULT_ICON_PACK_ID } else DEFAULT_ICON_PACK_ID
+
+    @JvmStatic
+    fun setIconPackId(packId: String) =
+        setStringCommit(KEY_ICON_PACK_ID, packId.trim().lowercase().ifEmpty { DEFAULT_ICON_PACK_ID })
+
+    @JvmStatic
+    fun isSeasonalIconsSyncEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_SEASONAL_ICONS_SYNC, true) else true
+
+    @JvmStatic
+    fun setSeasonalIconsSyncEnabled(enabled: Boolean) =
+        setBooleanCommit(KEY_SEASONAL_ICONS_SYNC, enabled)
 }

@@ -1252,7 +1252,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     buttonState.subText = null;
                 }
             } else {
-                buttonState.text = !getUserConfig().isPremium() && !isChannel && !com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview() ? buttonLocked : (selectedEmojiCollectible != null ? buttonCollectible : buttonUnlocked);
+                buttonState.text = !getUserConfig().isPremium() && !isChannel ? buttonLocked : (selectedEmojiCollectible != null ? buttonCollectible : buttonUnlocked);
                 buttonState.subText = null;
             }
             if (getButtonPage() == this) {
@@ -1842,7 +1842,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (!isChannel && hasUnsavedChanged() && (getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview())) {
+        if (!isChannel && hasUnsavedChanged() && getUserConfig().isPremium()) {
             if (invoked) showUnsavedAlert();
             return false;
         }
@@ -1851,7 +1851,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
-        if (!isChannel && hasUnsavedChanged() && (getUserConfig().isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview())) {
+        if (!isChannel && hasUnsavedChanged() && getUserConfig().isPremium()) {
             return false;
         }
         return super.isSwipeBackEnabled(event);
@@ -1883,33 +1883,6 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             finishFragment();
         } else {
             if (!getUserConfig().isPremium()) {
-                if (com.balgram.pure.premium.BalgramLocalPremium.canUseLocalEmojiStatusAndPreview()) {
-                    long localNameEmoji = namePage != null && namePage.selectedPeerCollectible != null
-                            ? namePage.selectedPeerCollectible.background_emoji_id
-                            : (namePage != null ? namePage.selectedEmoji : 0L);
-                    long localProfileEmoji = profilePage != null && profilePage.selectedEmojiCollectible != null && profilePage.selectedEmojiCollectible.pattern_document_id != 0L
-                            ? profilePage.selectedEmojiCollectible.pattern_document_id
-                            : (profilePage != null ? profilePage.selectedEmoji : 0L);
-                    com.balgram.pure.premium.BalgramLocalPremium.saveLocalColors(
-                            namePage != null ? namePage.selectedColor : -1,
-                            localNameEmoji,
-                            profilePage != null ? profilePage.selectedColor : -1,
-                            localProfileEmoji
-                    );
-                    if (profilePage != null && profilePage.selectedEmojiCollectible != null) {
-                        com.balgram.pure.premium.BalgramLocalPremium.setLocalEmojiStatusDocId(profilePage.selectedEmojiCollectible.document_id);
-                    }
-                    android.widget.Toast.makeText(
-                            getContext(),
-                            com.balgram.pure.i18n.BalgramLocale.tr(
-                                    "Локальное оформление применено",
-                                    "Local appearance applied"
-                            ),
-                            android.widget.Toast.LENGTH_SHORT
-                    ).show();
-                    finishFragment();
-                    return;
-                }
                 showDialog(new PremiumFeatureBottomSheet(PeerColorActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_NAME_COLOR, true));
                 return;
             }

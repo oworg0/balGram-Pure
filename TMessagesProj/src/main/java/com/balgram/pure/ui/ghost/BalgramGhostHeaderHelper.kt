@@ -194,6 +194,7 @@ object BalgramGhostHeaderHelper {
             fgColor = BalgramSettingsUi.onAccentColor(accent)
         ) {
             BalgramConfig.setAyuGhostEnabled(false)
+            com.balgram.pure.data.ayu.AyuGhostManager.onGhostModeStateChanged(false)
             onGhostChanged.run()
             sheet.dismiss()
             Toast.makeText(

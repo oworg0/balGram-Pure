@@ -11,6 +11,7 @@ import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -23,6 +24,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.WeakHashMap
+import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.config.BalgramConfig.DesignStyle
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemeManager
@@ -47,12 +49,40 @@ import org.telegram.ui.Components.Switch
  */
 object BalgramSettingsUi {
 
-    const val ROW_TITLE_SP = 16f
+    const val ROW_TITLE_SP = 15.8f
     const val ROW_SUBTITLE_SP = 13f
-    const val ROW_VALUE_SP = 14.5f
-    const val SECTION_HEADER_SP = 14f
+    const val ROW_VALUE_SP = 13.8f
+    const val SECTION_HEADER_SP = 13.5f
     const val HORIZONTAL_PAD_DP = 16f
+    const val ICON_BADGE_DP = 34f
+    const val ICON_BADGE_RADIUS_DP = 10f
+    const val DIVIDER_WITH_ICON_DP = 62f
     const val DISABLED_SECTION_ALPHA = 0.42f
+    const val SEGMENT_GAP_DP = 2f
+    const val SEGMENT_OUTER_RADIUS_DP = 20f
+    const val SEGMENT_INNER_RADIUS_DP = 5f
+    private const val DIVIDER_TAG = "balgram_settings_divider"
+    private const val SEGMENT_ROW_TAG = "balgram_settings_segment_row"
+    private const val SEGMENT_EXPANDABLE_TAG = "balgram_settings_segment_expandable"
+    private const val SURFACE_CARD_TAG = "balgram_settings_surface_card"
+
+    /**
+     * Marks a custom interactive row view so [SegmentedCardLayout] applies segmented
+     * rounded corners (20dp outer / 5dp inner, 2dp gap) and ripple background to it.
+     */
+    @JvmStatic
+    fun markSegmentRow(view: View, expandable: Boolean = false, ensureHorizontalPadding: Boolean = false): View {
+        view.tag = if (expandable) SEGMENT_EXPANDABLE_TAG else SEGMENT_ROW_TAG
+        if (ensureHorizontalPadding) {
+            val minH = AndroidUtilities.dp(HORIZONTAL_PAD_DP)
+            val pl = maxOf(view.paddingLeft, minH)
+            val pr = maxOf(view.paddingRight, minH)
+            if (pl != view.paddingLeft || pr != view.paddingRight) {
+                view.setPadding(pl, view.paddingTop, pr, view.paddingBottom)
+            }
+        }
+        return view
+    }
 
     private data class SavedInteractiveState(
         val enabled: Boolean,
@@ -302,12 +332,13 @@ object BalgramSettingsUi {
     ): ExpandableSwitchRow {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            tag = SEGMENT_EXPANDABLE_TAG
         }
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 60f else 52f)
+            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 64f else 56f)
         }
 
         val leftTap = LinearLayout(context).apply {
@@ -318,11 +349,11 @@ object BalgramSettingsUi {
             isFocusable = true
             setPadding(
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f),
+                AndroidUtilities.dp(13f),
                 AndroidUtilities.dp(10f),
-                AndroidUtilities.dp(11f)
+                AndroidUtilities.dp(13f)
             )
-            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 60f else 52f)
+            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 64f else 56f)
         }
 
         val titleView = TextView(context).apply {
@@ -357,8 +388,9 @@ object BalgramSettingsUi {
                     text = subtitle
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_SUBTITLE_SP)
                     setTextColor(textSecondary())
-                    maxLines = 1
+                    maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
+                    setLineSpacing(AndroidUtilities.dpf2(1f), 1f)
                 },
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -431,9 +463,11 @@ object BalgramSettingsUi {
         handle.updateCounter(counterText)
 
         leftTap.setOnClickListener {
+            leftTap.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             handle.setExpanded(!handle.isExpanded(), animate = true, notify = true)
         }
         switchTap.setOnClickListener {
+            switchTap.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             handle.setChecked(!handle.isChecked(), animate = true, notify = true)
         }
 
@@ -469,14 +503,44 @@ object BalgramSettingsUi {
 
     fun cardRadiusDp(): Float = when (style()) {
         DesignStyle.OLD_CLASSIC -> 0f
-        DesignStyle.MINIMAL_PILL -> 16f
-        DesignStyle.CLASSIC -> 14f
+        else -> {
+            val configured = if (BalgramConfig.isInitialized()) BalgramConfig.getSectionCornerRadiusDp() else 20
+            configured.coerceIn(14, 24).toFloat()
+        }
+    }
+
+    fun segmentInnerRadiusDp(): Float = if (isOldClassic()) 0f else SEGMENT_INNER_RADIUS_DP
+
+    fun createSegmentBackground(
+        topRadiusDp: Float,
+        bottomRadiusDp: Float,
+        bgColor: Int = cardBackgroundColor(),
+        clickable: Boolean = false
+    ): android.graphics.drawable.Drawable {
+        return if (clickable) {
+            PureDrawableFactory.createRoundedRipple(
+                bgColor,
+                selectorColor(),
+                topRadiusDp,
+                topRadiusDp,
+                bottomRadiusDp,
+                bottomRadiusDp
+            )
+        } else {
+            PureDrawableFactory.createRoundedRect(
+                bgColor,
+                topRadiusDp,
+                topRadiusDp,
+                bottomRadiusDp,
+                bottomRadiusDp
+            )
+        }
     }
 
     fun buttonRadiusDp(): Float = when (style()) {
         DesignStyle.OLD_CLASSIC -> 6f
         DesignStyle.MINIMAL_PILL -> 22f
-        DesignStyle.CLASSIC -> 12f
+        DesignStyle.CLASSIC -> 14f
     }
 
     fun sideMarginDp(): Int = if (isOldClassic()) 0 else 12
@@ -498,10 +562,11 @@ object BalgramSettingsUi {
             it.setOccupyStatusBar(true)
             PureUiStyleHelper.applyActionBarStyle(it)
         }
-        val baseBottomPx = AndroidUtilities.dp(bottomExtraDp.toFloat())
+        val safeBottomExtra = bottomExtraDp.coerceAtLeast(24)
+        val baseBottomPx = AndroidUtilities.dp(safeBottomExtra.toFloat())
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, AndroidUtilities.dp(6f), 0, baseBottomPx)
+            setPadding(0, AndroidUtilities.dp(4f), 0, baseBottomPx)
         }
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -511,14 +576,19 @@ object BalgramSettingsUi {
         }
         ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
             val bottomInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()).bottom
-            content.setPadding(0, AndroidUtilities.dp(6f), 0, baseBottomPx + bottomInset)
+            content.setPadding(0, AndroidUtilities.dp(4f), 0, baseBottomPx + bottomInset)
             insets
         }
+        scroll.post { ViewCompat.requestApplyInsets(scroll) }
         // Automatically scroll to and gently flash a searched setting row if opened from global search.
         val pendingQuery = com.balgram.pure.ui.search.BalgramSettingsSearchIndex.consumePendingHighlight()
         if (!pendingQuery.isNullOrBlank()) {
             scroll.postDelayed({
-                highlightAndScrollToQuery(scroll, content, pendingQuery)
+                if (!highlightAndScrollToQuery(scroll, content, pendingQuery)) {
+                    scroll.postDelayed({
+                        highlightAndScrollToQuery(scroll, content, pendingQuery)
+                    }, 300L)
+                }
             }, 220L)
         }
         return scroll to content
@@ -545,19 +615,243 @@ object BalgramSettingsUi {
         }
     }
 
-    fun createCard(context: Context): LinearLayout {
+    /**
+     * Compact modern hero header card for top-level settings sections.
+     * Displays a soft tinted icon capsule (42dp), bold title, concise 2-line description,
+     * and an optional right-aligned status pill.
+     */
+    fun createHeroHeader(
+        context: Context,
+        iconRes: Int,
+        title: String,
+        subtitle: String,
+        badgeText: String? = null,
+        badgeColor: Int = accentColor(),
+        iconTint: Int = accentColor()
+    ): LinearLayout {
+        val card = createSurfaceCard(
+            context = context,
+            paddingHorizontalDp = HORIZONTAL_PAD_DP,
+            paddingVerticalDp = 14f
+        ).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val badge = createIconBadge(
+            context = context,
+            iconRes = iconRes,
+            tintColor = iconTint,
+            sizeDp = 42f,
+            radiusDp = 12.5f,
+            bgAlpha = if (isDark()) 0x26 else 0x16
+        )
+        (badge.layoutParams as LinearLayout.LayoutParams).rightMargin = AndroidUtilities.dp(13f)
+        card.addView(badge)
+
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        col.addView(TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.5f)
+            typeface = AndroidUtilities.bold()
+            setTextColor(textPrimary())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(TextView(context).apply {
+            text = subtitle
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+            setTextColor(textSecondary())
+            maxLines = 2
+            setLineSpacing(AndroidUtilities.dpf2(1.5f), 1f)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = AndroidUtilities.dp(2f) })
+        card.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (!badgeText.isNullOrBlank()) {
+            val pill = createTag(
+                context = context,
+                text = badgeText,
+                bgColor = PureThemePalette.withAlpha(badgeColor, if (isDark()) 0x2C else 0x16),
+                textColor = badgeColor
+            )
+            card.addView(pill, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = AndroidUtilities.dp(8f) })
+        }
+        return card
+    }
+
+    /**
+     * Segmented card container inspired by exteraGram / AyuGram:
+     * Outer corners of the first/last visible interactive rows are rounded 18-20dp while
+     * inner joints have a subtle 2dp gap with small 5dp corners.
+     *
+     * STRICT RULES:
+     * - ONLY direct children tagged with [SEGMENT_ROW_TAG] or [SEGMENT_EXPANDABLE_TAG]
+     *   are turned into segments (never arbitrary TextView / layout blocks inside a card).
+     * - If a container has ZERO tagged segment rows (e.g. a legacy composite card), it
+     *   renders as ONE single solid surface card without slicing children into strips.
+     * - Falls back to classic flat hairline cards on OLD_CLASSIC.
+     */
+    private class SegmentedCardLayout(context: Context) : LinearLayout(context) {
+        private var lastSignature: Int = 0
+        private var lastRenderedAsSurface: Boolean? = null
+
+        init {
+            orientation = VERTICAL
+            if (!isOldClassic()) {
+                setBackgroundColor(Color.TRANSPARENT)
+                clipToOutline = false
+            } else {
+                background = PureDrawableFactory.createRoundedRect(cardBackgroundColor(), 0f)
+            }
+        }
+
+        private fun isSegmentChild(v: View): Boolean {
+            val t = v.tag
+            return t == SEGMENT_ROW_TAG || t == SEGMENT_EXPANDABLE_TAG
+        }
+
+        private fun hideTrailingDividerInside(v: View) {
+            if (v is ViewGroup && v.childCount >= 2) {
+                val last = v.getChildAt(v.childCount - 1)
+                if (last != null && last.tag == DIVIDER_TAG && last.visibility != GONE) {
+                    last.visibility = GONE
+                }
+            }
+        }
+
+        fun applySegmentationIfNeeded() {
+            if (isOldClassic()) {
+                val bgColor = cardBackgroundColor()
+                val sig = bgColor * 31 + 1
+                if (lastSignature != sig) {
+                    background = PureDrawableFactory.createRoundedRect(bgColor, 0f)
+                    lastSignature = sig
+                    lastRenderedAsSurface = true
+                }
+                return
+            }
+
+            val outerR = cardRadiusDp()
+            val innerR = segmentInnerRadiusDp()
+            val gapPx = AndroidUtilities.dp(SEGMENT_GAP_DP)
+            val bgColor = cardBackgroundColor()
+
+            val visibleSegments = ArrayList<View>(childCount)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i) ?: continue
+                if (c.visibility == GONE) continue
+                if (c.tag == DIVIDER_TAG) continue
+                if (isSegmentChild(c)) {
+                    visibleSegments.add(c)
+                }
+            }
+
+            // Safety fallback: composite container with no tagged interactive rows renders as one whole surface card.
+            if (visibleSegments.isEmpty()) {
+                val sig = outerR.toInt() * 17 + bgColor * 31 + childCount
+                if (lastRenderedAsSurface != true || lastSignature != sig) {
+                    background = PureDrawableFactory.createRoundedRect(bgColor, outerR)
+                    lastRenderedAsSurface = true
+                    lastSignature = sig
+                }
+                return
+            }
+
+            // Compute signature so unchanged measure passes don't reallocate drawables.
+            var sig = visibleSegments.size * 31 + outerR.toInt() * 7 + innerR.toInt() * 13 + bgColor
+            for (seg in visibleSegments) {
+                sig = sig * 31 + seg.hashCode() + (if (seg.isClickable) 3 else 0) + (if (seg.tag == SEGMENT_EXPANDABLE_TAG) 5 else 0)
+            }
+            if (lastRenderedAsSurface == false && lastSignature == sig) {
+                return
+            }
+
+            setBackgroundColor(Color.TRANSPARENT)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i) ?: continue
+                if (c.tag == DIVIDER_TAG && c.visibility != GONE) {
+                    c.visibility = GONE
+                }
+                // Clear stale bottom gap if a segment was hidden or non-segment exists
+                if (!isSegmentChild(c) && c.tag != DIVIDER_TAG) {
+                    val lp = c.layoutParams as? LayoutParams
+                    if (lp != null && lp.bottomMargin != 0) {
+                        lp.bottomMargin = 0
+                        c.layoutParams = lp
+                    }
+                }
+            }
+
+            visibleSegments.forEachIndexed { idx, seg ->
+                val isFirst = idx == 0
+                val isLast = idx == visibleSegments.lastIndex
+                val topR = if (isFirst) outerR else innerR
+                val botR = if (isLast) outerR else innerR
+
+                val lp = seg.layoutParams as? LayoutParams
+                if (lp != null) {
+                    val desiredBottom = if (isLast) 0 else gapPx
+                    if (lp.bottomMargin != desiredBottom) {
+                        lp.bottomMargin = desiredBottom
+                        seg.layoutParams = lp
+                    }
+                }
+
+                hideTrailingDividerInside(seg)
+
+                val tag = seg.tag
+                val isClickable = seg.isClickable && tag != SEGMENT_EXPANDABLE_TAG
+                seg.background = createSegmentBackground(topR, botR, bgColor, clickable = isClickable)
+                if (tag == SEGMENT_EXPANDABLE_TAG) {
+                    seg.clipToOutline = (topR == botR)
+                }
+            }
+            lastRenderedAsSurface = false
+            lastSignature = sig
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            applySegmentationIfNeeded()
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    /**
+     * Segmented list container for interactive settings rows created by [BalgramSettingsUi]
+     * factories or marked with [markSegmentRow].
+     */
+    fun createCard(context: Context): LinearLayout = SegmentedCardLayout(context)
+
+    /**
+     * Semantic alias for [createCard] when grouping interactive settings rows.
+     */
+    fun createSegmentedGroup(context: Context): LinearLayout = SegmentedCardLayout(context)
+
+    /**
+     * Single solid composite card container (status blocks, KPI summaries, previews, banners, forms).
+     * Never slices child TextViews/LinearLayouts into separate strips.
+     */
+    fun createSurfaceCard(
+        context: Context,
+        paddingHorizontalDp: Float = HORIZONTAL_PAD_DP,
+        paddingVerticalDp: Float = 14f,
+        bgColor: Int = cardBackgroundColor()
+    ): LinearLayout {
         val radius = cardRadiusDp()
-        val bgColor = cardBackgroundColor()
+        val padH = AndroidUtilities.dp(paddingHorizontalDp)
+        val padV = AndroidUtilities.dp(paddingVerticalDp)
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = if (isOldClassic()) {
-                PureDrawableFactory.createRoundedRect(bgColor, 0f)
-            } else {
-                PureDrawableFactory.createCard(bgColor, radius)
-            }
-            if (!isOldClassic()) {
-                clipToOutline = true
-            }
+            tag = SURFACE_CARD_TAG
+            background = PureDrawableFactory.createRoundedRect(bgColor, radius)
+            setPadding(padH, padV, padH, padV)
         }
     }
 
@@ -592,6 +886,7 @@ object BalgramSettingsUi {
 
     fun createDivider(context: Context, startInsetDp: Float = HORIZONTAL_PAD_DP): View {
         return View(context).apply {
+            tag = DIVIDER_TAG
             setBackgroundColor(dividerColor())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
                 leftMargin = AndroidUtilities.dp(startInsetDp)
@@ -611,27 +906,48 @@ object BalgramSettingsUi {
         context: Context,
         iconRes: Int,
         tintColor: Int = accentColor(),
-        sizeDp: Float = 32f,
-        radiusDp: Float = 9f,
-        bgAlpha: Int = 0x20
+        sizeDp: Float = ICON_BADGE_DP,
+        radiusDp: Float = ICON_BADGE_RADIUS_DP,
+        bgAlpha: Int = if (isDark()) 0x24 else 0x16
     ): FrameLayout {
+        val effectiveTint = if (tintColor != 0) tintColor else accentColor()
         val badge = FrameLayout(context).apply {
             val effRadius = if (isOldClassic()) 6f else radiusDp
             background = PureDrawableFactory.createRoundedRect(
-                PureThemePalette.withAlpha(tintColor, bgAlpha),
+                PureThemePalette.withAlpha(effectiveTint, bgAlpha),
                 effRadius
             )
             isClickable = false
             isFocusable = false
         }
         val iv = ImageView(context).apply {
-            setImageResource(iconRes)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setColorFilter(tintColor)
+            val res = context.resources
+            val packDrawable = try {
+                if (com.balgram.pure.icons.BalgramIconPackManager.isAnyOverrideActive()) {
+                    val baseRes = if (res is com.balgram.pure.icons.BalgramIconPackResources) res.baseResources else res
+                    com.balgram.pure.icons.BalgramIconPackManager.resolveDrawable(
+                        baseRes,
+                        iconRes,
+                        baseRes.displayMetrics.densityDpi,
+                        context.theme
+                    )
+                } else {
+                    null
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            if (packDrawable != null) {
+                setImageDrawable(packDrawable.mutate())
+            } else {
+                setImageResource(iconRes)
+            }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setColorFilter(effectiveTint)
             isClickable = false
             isFocusable = false
         }
-        val iconPx = AndroidUtilities.dp((sizeDp * 0.60f).coerceAtLeast(18f))
+        val iconPx = AndroidUtilities.dp((sizeDp * 0.58f).coerceAtLeast(18f))
         badge.addView(iv, FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER))
         val sizePx = AndroidUtilities.dp(sizeDp)
         badge.layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
@@ -647,7 +963,7 @@ object BalgramSettingsUi {
     }
 
     /**
-     * Navigation / value row. Supply iconRes ONLY on navigator hub screens.
+     * Navigation / value row with uniform 34dp icon capsule, 2-line subtitle, and soft pill/text value.
      */
     fun createNavRow(
         context: Context,
@@ -655,6 +971,7 @@ object BalgramSettingsUi {
         subtitle: String? = null,
         value: String? = null,
         valueColor: Int? = null,
+        valueAsBadge: Boolean = false,
         iconRes: Int = 0,
         iconTint: Int = accentColor(),
         titleColor: Int = textPrimary(),
@@ -664,6 +981,7 @@ object BalgramSettingsUi {
     ): LinearLayout {
         val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            tag = SEGMENT_ROW_TAG
             if (onClick != null) {
                 background = createRowRipple()
                 isClickable = true
@@ -676,16 +994,16 @@ object BalgramSettingsUi {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f),
-                AndroidUtilities.dp(if (showChevron) 12f else HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f)
+                AndroidUtilities.dp(13f),
+                AndroidUtilities.dp(if (showChevron) 11f else HORIZONTAL_PAD_DP),
+                AndroidUtilities.dp(13f)
             )
-            minimumHeight = AndroidUtilities.dp(if (subtitle != null) 60f else 50f)
+            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 60f else 52f)
         }
 
         if (iconRes != 0) {
             val badge = createIconBadge(context, iconRes, iconTint)
-            (badge.layoutParams as LinearLayout.LayoutParams).rightMargin = AndroidUtilities.dp(14f)
+            (badge.layoutParams as LinearLayout.LayoutParams).rightMargin = AndroidUtilities.dp(12f)
             row.addView(badge)
         }
 
@@ -698,7 +1016,7 @@ object BalgramSettingsUi {
             setTextColor(titleColor)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(AndroidUtilities.dpf2(1f), 1.0f)
+            setLineSpacing(AndroidUtilities.dpf2(1f), 1f)
         })
         if (!subtitle.isNullOrBlank()) {
             textCol.addView(TextView(context).apply {
@@ -707,7 +1025,7 @@ object BalgramSettingsUi {
                 setTextColor(textSecondary())
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setLineSpacing(AndroidUtilities.dpf2(1.5f), 1.0f)
+                setLineSpacing(AndroidUtilities.dpf2(1.8f), 1f)
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -716,20 +1034,42 @@ object BalgramSettingsUi {
         row.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         if (!value.isNullOrBlank()) {
-            row.addView(TextView(context).apply {
-                text = value
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_VALUE_SP)
-                setTextColor(valueColor ?: accentColor())
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.END
-                maxWidth = AndroidUtilities.dp(144f)
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                leftMargin = AndroidUtilities.dp(10f)
-            })
+            val effValColor = valueColor ?: accentColor()
+            if (valueAsBadge) {
+                row.addView(
+                    createTag(
+                        context = context,
+                        text = value,
+                        bgColor = PureThemePalette.withAlpha(effValColor, if (isDark()) 0x28 else 0x15),
+                        textColor = effValColor
+                    ).apply {
+                        maxLines = 2
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        leftMargin = AndroidUtilities.dp(10f)
+                    }
+                )
+            } else {
+                row.addView(TextView(context).apply {
+                    text = value
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_VALUE_SP)
+                    setTextColor(effValColor)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.END
+                    maxWidth = AndroidUtilities.dp(180f)
+                    setLineSpacing(AndroidUtilities.dpf2(1f), 1f)
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    leftMargin = AndroidUtilities.dp(10f)
+                })
+            }
         }
 
         if (showChevron) {
@@ -737,23 +1077,23 @@ object BalgramSettingsUi {
                 setImageResource(R.drawable.msg_arrowright)
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setColorFilter(textHint())
-                alpha = 0.7f
+                alpha = 0.45f
             }
             row.addView(arrow, LinearLayout.LayoutParams(
-                AndroidUtilities.dp(18f),
-                AndroidUtilities.dp(18f)
+                AndroidUtilities.dp(15f),
+                AndroidUtilities.dp(15f)
             ).apply { leftMargin = AndroidUtilities.dp(4f) })
         }
 
         wrapper.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         if (showDivider) {
-            wrapper.addView(createDivider(context, if (iconRes != 0) 62f else HORIZONTAL_PAD_DP))
+            wrapper.addView(createDivider(context, if (iconRes != 0) DIVIDER_WITH_ICON_DP else HORIZONTAL_PAD_DP))
         }
         return wrapper
     }
 
     /**
-     * Plain left-aligned action row (no icon, no chevron) for actions like Clear Cache / Reset.
+     * Plain left-aligned action row (with optional monochrome accent icon).
      */
     fun createActionRow(
         context: Context,
@@ -761,11 +1101,14 @@ object BalgramSettingsUi {
         subtitle: String? = null,
         titleColor: Int = accentColor(),
         showDivider: Boolean = false,
+        iconRes: Int = 0,
         onClick: () -> Unit
     ): LinearLayout = createNavRow(
         context = context,
         title = title,
         subtitle = subtitle,
+        iconRes = iconRes,
+        iconTint = accentColor(),
         titleColor = titleColor,
         showChevron = false,
         showDivider = showDivider,
@@ -773,7 +1116,7 @@ object BalgramSettingsUi {
     )
 
     /**
-     * Native Telegram toggle switch row. Always iconless inside sub-screens for uniform 16dp alignment.
+     * Compact toggle switch row with optional monochrome accent icon badge.
      */
     fun createSwitchRow(
         context: Context,
@@ -781,11 +1124,13 @@ object BalgramSettingsUi {
         subtitle: String? = null,
         checked: Boolean,
         showDivider: Boolean = false,
+        iconRes: Int = 0,
         onToggle: (Boolean) -> Unit
     ): LinearLayout {
         var currentChecked = checked
         val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            tag = SEGMENT_ROW_TAG
             background = createRowRipple()
             isClickable = true
             isFocusable = true
@@ -795,11 +1140,17 @@ object BalgramSettingsUi {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f),
+                AndroidUtilities.dp(13f),
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f)
+                AndroidUtilities.dp(13f)
             )
-            minimumHeight = AndroidUtilities.dp(if (subtitle != null) 60f else 50f)
+            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 60f else 52f)
+        }
+
+        if (iconRes != 0) {
+            val badge = createIconBadge(context, iconRes, accentColor())
+            (badge.layoutParams as LinearLayout.LayoutParams).rightMargin = AndroidUtilities.dp(12f)
+            row.addView(badge)
         }
 
         val textCol = LinearLayout(context).apply {
@@ -811,7 +1162,7 @@ object BalgramSettingsUi {
             setTextColor(textPrimary())
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(AndroidUtilities.dpf2(1f), 1.0f)
+            setLineSpacing(AndroidUtilities.dpf2(1f), 1f)
         })
         if (!subtitle.isNullOrBlank()) {
             textCol.addView(TextView(context).apply {
@@ -820,7 +1171,7 @@ object BalgramSettingsUi {
                 setTextColor(textSecondary())
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setLineSpacing(AndroidUtilities.dpf2(1.5f), 1.0f)
+                setLineSpacing(AndroidUtilities.dpf2(1.8f), 1f)
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -842,9 +1193,10 @@ object BalgramSettingsUi {
         row.addView(switchView, LinearLayout.LayoutParams(
             AndroidUtilities.dp(40f),
             AndroidUtilities.dp(24f)
-        ).apply { leftMargin = AndroidUtilities.dp(14f) })
+        ).apply { leftMargin = AndroidUtilities.dp(12f) })
 
         wrapper.setOnClickListener {
+            wrapper.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             currentChecked = !currentChecked
             switchView.setChecked(currentChecked, true)
             onToggle(currentChecked)
@@ -852,7 +1204,7 @@ object BalgramSettingsUi {
 
         wrapper.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         if (showDivider) {
-            wrapper.addView(createDivider(context, HORIZONTAL_PAD_DP))
+            wrapper.addView(createDivider(context, if (iconRes != 0) DIVIDER_WITH_ICON_DP else HORIZONTAL_PAD_DP))
         }
         return wrapper
     }
@@ -866,95 +1218,21 @@ object BalgramSettingsUi {
         title: String,
         subtitle: String? = null,
         checked: Boolean,
-        iconTint: Int = textSecondary(),
+        iconTint: Int = accentColor(),
         showDivider: Boolean = false,
         onToggle: (Boolean) -> Unit
-    ): LinearLayout {
-        var currentChecked = checked
-        val wrapper = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = createRowRipple()
-            isClickable = true
-            isFocusable = true
-        }
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(
-                AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(10f),
-                AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(10f)
-            )
-            minimumHeight = AndroidUtilities.dp(if (subtitle != null) 58f else 50f)
-        }
-        val iconView = ImageView(context).apply {
-            setImageResource(iconRes)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setColorFilter(iconTint)
-            isClickable = false
-            isFocusable = false
-        }
-        row.addView(iconView, LinearLayout.LayoutParams(
-            AndroidUtilities.dp(24f),
-            AndroidUtilities.dp(24f)
-        ).apply { rightMargin = AndroidUtilities.dp(16f) })
-
-        val textCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        textCol.addView(TextView(context).apply {
-            text = title
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_TITLE_SP)
-            setTextColor(textPrimary())
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        })
-        if (!subtitle.isNullOrBlank()) {
-            textCol.addView(TextView(context).apply {
-                text = subtitle
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_SUBTITLE_SP)
-                setTextColor(textSecondary())
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = AndroidUtilities.dp(2f) })
-        }
-        row.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-        val switchView = Switch(context).apply {
-            setColors(
-                Theme.key_switchTrack,
-                Theme.key_switchTrackChecked,
-                Theme.key_windowBackgroundWhite,
-                Theme.key_windowBackgroundWhite
-            )
-            setChecked(currentChecked, false)
-            isClickable = false
-            isFocusable = false
-        }
-        row.addView(switchView, LinearLayout.LayoutParams(
-            AndroidUtilities.dp(40f),
-            AndroidUtilities.dp(24f)
-        ).apply { leftMargin = AndroidUtilities.dp(14f) })
-
-        wrapper.setOnClickListener {
-            currentChecked = !currentChecked
-            switchView.setChecked(currentChecked, true)
-            onToggle(currentChecked)
-        }
-
-        wrapper.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
-        if (showDivider) {
-            wrapper.addView(createDivider(context, 56f))
-        }
-        return wrapper
-    }
+    ): LinearLayout = createSwitchRow(
+        context = context,
+        title = title,
+        subtitle = subtitle,
+        checked = checked,
+        showDivider = showDivider,
+        iconRes = iconRes,
+        onToggle = onToggle
+    )
 
     /**
-     * Native Telegram radio row (left-aligned 16dp, no icon).
+     * Compact radio row.
      */
     fun createRadioRow(
         context: Context,
@@ -967,21 +1245,25 @@ object BalgramSettingsUi {
     ): LinearLayout {
         val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            tag = SEGMENT_ROW_TAG
             background = createRowRipple()
             isClickable = true
             isFocusable = true
-            setOnClickListener { onClick() }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            }
         }
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f),
+                AndroidUtilities.dp(13f),
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f)
+                AndroidUtilities.dp(13f)
             )
-            minimumHeight = AndroidUtilities.dp(if (subtitle != null) 58f else 50f)
+            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 60f else 52f)
         }
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         col.addView(TextView(context).apply {
@@ -990,6 +1272,7 @@ object BalgramSettingsUi {
             setTextColor(textPrimary())
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(AndroidUtilities.dpf2(1f), 1f)
         })
         if (!subtitle.isNullOrBlank()) {
             col.addView(TextView(context).apply {
@@ -998,7 +1281,7 @@ object BalgramSettingsUi {
                 setTextColor(textSecondary())
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setLineSpacing(AndroidUtilities.dpf2(1.5f), 1.0f)
+                setLineSpacing(AndroidUtilities.dpf2(1.8f), 1f)
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1007,16 +1290,16 @@ object BalgramSettingsUi {
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         val radio = RadioButton(context).apply {
-            setSize(AndroidUtilities.dp(20f))
+            setSize(AndroidUtilities.dp(19f))
             setColor(Theme.getColor(Theme.key_radioBackground), accent)
             setChecked(selected, false)
             isClickable = false
             isFocusable = false
         }
         row.addView(radio, LinearLayout.LayoutParams(
-            AndroidUtilities.dp(24f),
-            AndroidUtilities.dp(24f)
-        ).apply { leftMargin = AndroidUtilities.dp(14f) })
+            AndroidUtilities.dp(22f),
+            AndroidUtilities.dp(22f)
+        ).apply { leftMargin = AndroidUtilities.dp(12f) })
 
         wrapper.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
         if (showDivider) {
@@ -1026,7 +1309,7 @@ object BalgramSettingsUi {
     }
 
     /**
-     * Unified slider row aligned at 16dp with title + value readout + accent SeekBar.
+     * Compact slider row with title + value readout + accent SeekBar.
      */
     fun createSliderRow(
         context: Context,
@@ -1041,11 +1324,12 @@ object BalgramSettingsUi {
     ): Pair<LinearLayout, TextView> {
         val wrap = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            tag = SEGMENT_ROW_TAG
             setPadding(
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(12f),
+                AndroidUtilities.dp(11f),
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(10f)
+                AndroidUtilities.dp(9f)
             )
         }
         val header = LinearLayout(context).apply {
@@ -1060,8 +1344,20 @@ object BalgramSettingsUi {
 
         val valueView = TextView(context).apply {
             text = valueText
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_VALUE_SP)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f)
+            typeface = AndroidUtilities.bold()
             setTextColor(accent)
+            background = PureDrawableFactory.createPill(
+                PureThemePalette.withAlpha(accent, if (isDark()) 0x26 else 0x14),
+                9f
+            )
+            setPadding(
+                AndroidUtilities.dp(8f),
+                AndroidUtilities.dp(2.5f),
+                AndroidUtilities.dp(8f),
+                AndroidUtilities.dp(2.5f)
+            )
+            maxLines = 1
         }
         header.addView(valueView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1165,8 +1461,8 @@ object BalgramSettingsUi {
             background = PureDrawableFactory.createRoundedRipple(effectiveBg, pressed, radius)
             isClickable = enabled && !loading
             isFocusable = enabled && !loading
-            minimumHeight = AndroidUtilities.dp(46f)
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(10f), AndroidUtilities.dp(16f), AndroidUtilities.dp(10f))
+            minimumHeight = AndroidUtilities.dp(50f)
+            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(12f), AndroidUtilities.dp(16f), AndroidUtilities.dp(12f))
             if (enabled && !loading) {
                 setOnClickListener { onClick() }
             }
@@ -1184,7 +1480,7 @@ object BalgramSettingsUi {
             }
             row.addView(TextView(context).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
                 typeface = AndroidUtilities.bold()
                 setTextColor(fgColor)
                 gravity = Gravity.CENTER
@@ -1280,7 +1576,10 @@ object BalgramSettingsUi {
         buildBody: (LinearLayout) -> Unit
     ): Pair<LinearLayout, TextView> {
         var expanded = expandedInitial
-        val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = SEGMENT_EXPANDABLE_TAG
+        }
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1288,11 +1587,11 @@ object BalgramSettingsUi {
             background = createRowRipple()
             setPadding(
                 AndroidUtilities.dp(HORIZONTAL_PAD_DP),
-                AndroidUtilities.dp(11f),
+                AndroidUtilities.dp(13f),
                 AndroidUtilities.dp(14f),
-                AndroidUtilities.dp(11f)
+                AndroidUtilities.dp(13f)
             )
-            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 58f else 52f)
+            minimumHeight = AndroidUtilities.dp(if (!subtitle.isNullOrBlank()) 62f else 56f)
             isClickable = true
             isFocusable = true
         }
@@ -1334,8 +1633,9 @@ object BalgramSettingsUi {
                 text = subtitle
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_SUBTITLE_SP)
                 setTextColor(textSecondary())
-                maxLines = 1
+                maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
+                setLineSpacing(AndroidUtilities.dpf2(1f), 1f)
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1416,13 +1716,15 @@ object BalgramSettingsUi {
         }
     }
 
-    fun createHintText(context: Context, text: String, topDp: Float = 8f, bottomDp: Float = 6f): TextView {
+    fun createHintText(context: Context, text: String, topDp: Float = 6f, bottomDp: Float = 6f): TextView {
         val m = sideMarginPx()
         return TextView(context).apply {
             this.text = text
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ROW_SUBTITLE_SP)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
             setTextColor(textSecondary())
             setLineSpacing(AndroidUtilities.dpf2(2f), 1.0f)
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
             setPadding(
                 m + AndroidUtilities.dp(HORIZONTAL_PAD_DP),
                 AndroidUtilities.dp(topDp),
@@ -1503,14 +1805,17 @@ object BalgramSettingsUi {
         dialogRef.show()
     }
 
-    private fun highlightAndScrollToQuery(scroll: ScrollView, root: ViewGroup, query: String) {
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) return
-        val match = findFirstMatchingTextView(root, needle) ?: return
+    private fun normalizeSearchText(raw: String): String =
+        raw.trim().lowercase().replace('ё', 'е')
+
+    private fun highlightAndScrollToQuery(scroll: ScrollView, root: ViewGroup, query: String): Boolean {
+        val needle = normalizeSearchText(query)
+        if (needle.isEmpty()) return false
+        val match = findFirstMatchingTextView(root, needle) ?: return false
         val targetRow = (match.parent as? View)?.let { p ->
             if (p.parent is ViewGroup && p.height < AndroidUtilities.dp(120f)) p.parent as View else p
         } ?: match
-        try {
+        return try {
             val rect = android.graphics.Rect()
             targetRow.getDrawingRect(rect)
             root.offsetDescendantRectToMyCoords(targetRow, rect)
@@ -1528,18 +1833,23 @@ object BalgramSettingsUi {
                         targetRow.background = origBg
                     } else {
                         val a = ((Color.alpha(flashColor) * f).toInt()).coerceIn(0, 255)
-                        targetRow.setBackgroundColor(Color.argb(a, Color.red(flashColor), Color.green(flashColor), Color.blue(flashColor)))
+                        targetRow.background = PureDrawableFactory.createRoundedRect(
+                            Color.argb(a, Color.red(flashColor), Color.green(flashColor), Color.blue(flashColor)),
+                            10f
+                        )
                     }
                 }
             }
             anim.start()
+            true
         } catch (_: Throwable) {
+            false
         }
     }
 
     private fun findFirstMatchingTextView(view: View, needle: String): TextView? {
         if (view is TextView) {
-            val txt = view.text?.toString()?.lowercase().orEmpty()
+            val txt = view.text?.toString()?.let { normalizeSearchText(it) }.orEmpty()
             if (txt.isNotEmpty() && txt.contains(needle)) {
                 return view
             }

@@ -417,7 +417,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
-        if (com.balgram.pure.data.ayu.AyuGhostManager.shouldBlockRequest(object)) {
+        if (com.balgram.pure.data.ayu.AyuGhostManager.sanitizeAndShouldBlockRequest(currentAccount, object)) {
             return;
         }
         if (BuildVars.LOGS_ENABLED) {
@@ -515,8 +515,15 @@ public class ConnectionsManager extends BaseController {
                     downloadSize = ((TLRPC.TL_upload_getCdnFile) object).limit;
                 }
             }
+            if (com.balgram.pure.data.ayu.AyuGhostManager.shouldBlockSerializedRequest(currentAccount, object, buffer)) {
+                requestCallbacks.remove(requestToken);
+                buffer.reuse();
+                return;
+            }
+            com.balgram.pure.data.ayu.AyuGhostManager.onRequestSent(currentAccount, object, requestToken);
             native_sendRequest(currentAccount, buffer.address, flags, datacenterId, connectionType, immediate, requestToken, downloadSize);
         } catch (Exception e) {
+            com.balgram.pure.data.ayu.AyuGhostManager.releaseWhitelistedOfflineStatus(object);
             FileLog.e(e);
         }
     }
@@ -550,6 +557,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onRequestClear(int currentAccount, int requestToken, boolean cancelled) {
+        com.balgram.pure.data.ayu.AyuGhostManager.onRequestFinishedOrCleared(currentAccount, requestToken);
         ConnectionsManager connectionsManager = getInstance(currentAccount);
         if (connectionsManager == null) return;
         RequestCallbacks callbacks = connectionsManager.requestCallbacks.get(requestToken);
@@ -570,6 +578,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onRequestComplete(int currentAccount, int requestToken, long response, int errorCode, String errorText, int networkType, long timestamp, long requestMsgId, int dcId) {
+        com.balgram.pure.data.ayu.AyuGhostManager.onRequestFinishedOrCleared(currentAccount, requestToken);
         ConnectionsManager connectionsManager = getInstance(currentAccount);
         if (connectionsManager == null) return;
         RequestCallbacks callbacks = connectionsManager.requestCallbacks.get(requestToken);
@@ -771,6 +780,7 @@ public class ConnectionsManager extends BaseController {
 
     public void resumeNetworkMaybe() {
         native_resumeNetwork(currentAccount, true);
+        com.balgram.pure.data.ayu.AyuGhostManager.onNetworkWakeOrConnect(currentAccount);
     }
 
     public void updateDcSettings() {
@@ -836,6 +846,7 @@ public class ConnectionsManager extends BaseController {
             }
             lastPauseTime = 0;
             native_resumeNetwork(currentAccount, false);
+            com.balgram.pure.data.ayu.AyuGhostManager.onNetworkWakeOrConnect(currentAccount);
         }
     }
 
@@ -875,6 +886,9 @@ public class ConnectionsManager extends BaseController {
     public static void onConnectionStateChanged(final int state, final int currentAccount) {
         AndroidUtilities.runOnUIThread(() -> {
             getInstance(currentAccount).connectionState = state;
+            if (state == ConnectionStateConnected) {
+                com.balgram.pure.data.ayu.AyuGhostManager.onConnectionStateConnected(currentAccount);
+            }
             FeedReports.connectionChanged(currentAccount, state); // reads in flight at a drop (O7)
             AccountInstance.getInstance(currentAccount).getNotificationCenter().postNotificationName(NotificationCenter.didUpdateConnectionState);
         });

@@ -70,7 +70,7 @@ public class NoOpMapsProvider implements IMapsProvider {
 
     @Override
     public int getInstallMapsString() {
-        return 0;
+        return org.telegram.messenger.R.string.InstallGoogleMaps;
     }
 
     private static final class NoOpCameraUpdate implements ICameraUpdate {}

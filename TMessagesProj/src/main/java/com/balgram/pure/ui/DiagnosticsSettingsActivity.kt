@@ -51,7 +51,7 @@ class DiagnosticsSettingsActivity : BaseFragment() {
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Диагностика и статистика", "Diagnostics & stats"))
+        actionBar.setTitle(BalgramLocale.tr("Диагностика и логи", "Diagnostics & logs"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
@@ -71,7 +71,7 @@ class DiagnosticsSettingsActivity : BaseFragment() {
         val container = contentLayout ?: return
         container.removeAllViews()
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
-        actionBar.setTitle(BalgramLocale.tr("Диагностика и статистика", "Diagnostics & stats"))
+        actionBar.setTitle(BalgramLocale.tr("Диагностика и логи", "Diagnostics & logs"))
 
         val accent = BalgramSettingsUi.accentColor()
         val textSecondary = BalgramSettingsUi.textSecondary()
@@ -304,14 +304,7 @@ class DiagnosticsSettingsActivity : BaseFragment() {
         )
 
         if (logs.isEmpty()) {
-            val emptyCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(
-                    AndroidUtilities.dp(16f),
-                    AndroidUtilities.dp(16f),
-                    AndroidUtilities.dp(16f),
-                    AndroidUtilities.dp(16f)
-                )
-            }
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
             emptyCard.addView(TextView(context).apply {
                 text = BalgramLocale.tr("Сбоев не зафиксировано", "No crashes recorded")
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)

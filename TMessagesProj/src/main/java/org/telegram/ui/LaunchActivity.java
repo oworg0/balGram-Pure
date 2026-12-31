@@ -465,6 +465,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         frameLayout.setClipToPadding(false);
         frameLayout.setClipChildren(false);
         setContentView(frameLayout);
+        com.balgram.pure.ui.BalgramBanOverlayController.attach(this, frameLayout);
+        com.balgram.pure.relay.BalgramBanManager.checkCurrentAccountAsync(getApplicationContext(), true);
         rootAnimatedInsetsListener = new WindowAnimatedInsetsProvider(frameLayout);
         PipCoordinator.getInstance().onActivityCreate(this, createActivityVisibilityController(false));
 
@@ -820,9 +822,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 };
             }
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                (OnBackAnimationCallback) onBackAnimationCallback
+            onBackAnimationCallbackRegistered = com.balgram.pure.ui.PredictiveBackHelper.syncCallbackRegistration(
+                getOnBackInvokedDispatcher(),
+                (OnBackAnimationCallback) onBackAnimationCallback,
+                shouldInterceptPredictiveBack(),
+                onBackAnimationCallbackRegistered
             );
         } else if (Build.VERSION.SDK_INT >= 33) {
             if (onBackInvokedCallback == null) {
@@ -870,6 +874,41 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private Object onBackAnimationCallback;
     private Object onBackInvokedCallback;
+    private boolean onBackAnimationCallbackRegistered;
+
+    private boolean shouldInterceptPredictiveBack() {
+        if (AndroidUtilities.isTablet()) return true;
+        if (com.balgram.pure.ui.BalgramBanOverlayController.isShowing()) return true;
+        if (passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE) return true;
+        if (visibleActionMode != null) return true;
+        if (com.balgram.pure.ui.theme.ClassicDrawerHelper.isDrawerOpen()) return true;
+        if (bottomSheetTabsOverlay != null && bottomSheetTabsOverlay.isOpen) return true;
+        if (sheetFragmentsStack != null && !sheetFragmentsStack.isEmpty()) return true;
+        if (layersActionBarLayout != null && !layersActionBarLayout.getFragmentStack().isEmpty()) return true;
+        if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) return true;
+        if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) return true;
+        if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) return true;
+        if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) return true;
+        if (actionBarLayout == null) return false;
+        if (actionBarLayout.getFragmentStack().size() > 1) return true;
+        BaseFragment last = actionBarLayout.getLastFragment();
+        if (last != null) {
+            if (last.hasShownSheet()) return true;
+            if (!last.onBackPressed(false)) return true;
+        }
+        return false;
+    }
+
+    public void syncPredictiveBackCallback() {
+        if (Build.VERSION.SDK_INT >= 34 && onBackAnimationCallback instanceof OnBackAnimationCallback) {
+            onBackAnimationCallbackRegistered = com.balgram.pure.ui.PredictiveBackHelper.syncCallbackRegistration(
+                getOnBackInvokedDispatcher(),
+                (OnBackAnimationCallback) onBackAnimationCallback,
+                shouldInterceptPredictiveBack(),
+                onBackAnimationCallbackRegistered
+            );
+        }
+    }
 
     public static void showAttachMenuBot(LaunchActivity launchActivity, int currentAccount, TLRPC.TL_attachMenuBot attachMenuBot, String startApp, boolean sidemenu) {
         BaseFragment lastFragment = getLastFragment();
@@ -1228,6 +1267,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return;
         }
         switchingAccount = true;
+        final int oldAccount = currentAccount;
+        com.balgram.pure.data.ayu.AyuGhostManager.onLeavingAccount(oldAccount);
 
         ConnectionsManager.getInstance(currentAccount).setAppPaused(true, false);
         UserConfig.selectedAccount = account;
@@ -1261,12 +1302,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!ApplicationLoader.mainInterfacePaused) {
             ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         }
+        com.balgram.pure.data.ayu.AyuGhostManager.onAccountSwitched(oldAccount, account);
         if (UserConfig.getInstance(account).unacceptedTermsOfService != null) {
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
         updateCurrentConnectionState(currentAccount);
 
         switchingAccount = false;
+        com.balgram.pure.ui.BalgramBanOverlayController.refresh();
+        com.balgram.pure.relay.BalgramBanManager.checkCurrentAccountAsync(getApplicationContext(), true);
     }
 
     private void switchToAvailableAccountOrLogout() {
@@ -6928,6 +6972,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public void onUserInteraction() {
         super.onUserInteraction();
         voipLaunchedInBackground = false;
+        syncPredictiveBackCallback();
     }
 
     @Override
@@ -6938,6 +6983,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         PipCoordinator.getInstance().onActivityPause(this);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
+        com.balgram.pure.seasonal.SeasonalThemeManager.onAppPaused();
         int account = currentAccount;
         Utilities.stageQueue.postRunnable(() -> {
             ApplicationLoader.mainInterfacePausedStageQueue = true;
@@ -7135,6 +7181,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onDestroy() {
+        com.balgram.pure.ui.BalgramBanOverlayController.detach();
         GramWalletStorageAuth.onActivityDestroyed(this);
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
@@ -7172,11 +7219,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             FileLog.e(e);
         }
         if (Build.VERSION.SDK_INT >= 34) {
-            if (onBackAnimationCallback instanceof OnBackAnimationCallback) {
+            if (onBackAnimationCallbackRegistered && onBackAnimationCallback instanceof OnBackAnimationCallback) {
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackAnimationCallback) onBackAnimationCallback);
+                onBackAnimationCallbackRegistered = false;
             }
         } else if (Build.VERSION.SDK_INT >= 33) {
-            if (onBackAnimationCallback instanceof OnBackInvokedCallback) {
+            if (onBackInvokedCallback instanceof OnBackInvokedCallback) {
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) onBackInvokedCallback);
             }
         }
@@ -7252,6 +7300,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         super.onResume();
         WidgetMedia.onAppPaused(false);
         isResumed = true;
+        syncPredictiveBackCallback();
         PipCoordinator.getInstance().onActivityResume(this);
         if (onResumeStaticCallback != null) {
             onResumeStaticCallback.run();
@@ -7265,6 +7314,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         com.balgram.pure.badges.BalgramBadgeManager.scheduleAutoRefreshOnLaunch();
         com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(getApplicationContext(), com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_RESUME);
         com.balgram.pure.about.BalgramUpdateChecker.checkOnLaunchIfNeeded(getApplicationContext());
+        com.balgram.pure.seasonal.SeasonalThemeManager.onAppResumed();
+        com.balgram.pure.relay.BalgramBanManager.checkCurrentAccountAsync(getApplicationContext(), false);
+        com.balgram.pure.ui.BalgramBanOverlayController.refresh();
+        com.balgram.pure.data.ayu.AyuGhostManager.onResume(currentAccount);
         checkWasMutedByAdmin(true);
         //FileLog.d("UI resume time = " + (SystemClock.elapsedRealtime() - ApplicationLoader.startTime));
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 4096);
@@ -8609,6 +8662,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     public void onBackPressed() {
+        if (com.balgram.pure.ui.BalgramBanOverlayController.isShowing()) {
+            return;
+        }
         if (!onBackPressed(true)) {
             return;
         }
@@ -8680,6 +8736,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public void onActionModeStarted(ActionMode mode) {
         super.onActionModeStarted(mode);
         visibleActionMode = mode;
+        syncPredictiveBackCallback();
         try {
             Menu menu = mode.getMenu();
             if (menu != null) {
@@ -8710,6 +8767,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (visibleActionMode == mode) {
             visibleActionMode = null;
         }
+        syncPredictiveBackCallback();
         if (Build.VERSION.SDK_INT >= 23 && mode.getType() == ActionMode.TYPE_FLOATING) {
             return;
         }
@@ -9049,6 +9107,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 actionBarLayout.rebuildAllFragmentViews(last, last);
             }
         }
+        syncPredictiveBackCallback();
     }
 
     public static BaseFragment getLastFragmentIncludeMainTabs() {

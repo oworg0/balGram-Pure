@@ -272,15 +272,17 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
         isOpenned = false;
         if (!SharedConfig.animationsEnabled()) {
             openedProgress = 0;
-            updateOpenAnimationProgress();
-            if (currentFragment != null) {
-                currentFragment.onPause();
-                currentFragment.onFragmentDestroy();
+            final BaseFragment fragmentToDestroy = currentFragment;
+            currentFragment = null;
+            currentFragmentView = null;
+            currentFragmentFullscreenView = null;
+            if (fragmentToDestroy != null) {
+                fragmentToDestroy.onPause();
+                fragmentToDestroy.onFragmentDestroy();
                 removeAllViews();
-                currentFragment = null;
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors);
             }
-
+            updateOpenAnimationProgress();
             openAnimationFinished(false);
 
             return;
@@ -299,16 +301,18 @@ public abstract class RightSlidingDialogContainer extends FrameLayout {
                 }
                 openAnimator = null;
                 openedProgress = 0;
-                updateOpenAnimationProgress();
                 notificationsLocker.unlock();
-                if (currentFragment != null) {
-                    currentFragment.onPause();
-                    currentFragment.onFragmentDestroy();
+                final BaseFragment fragmentToDestroy = currentFragment;
+                currentFragment = null;
+                currentFragmentView = null;
+                currentFragmentFullscreenView = null;
+                if (fragmentToDestroy != null) {
+                    fragmentToDestroy.onPause();
+                    fragmentToDestroy.onFragmentDestroy();
                     removeAllViews();
-                    currentFragment = null;
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors);
                 }
-
+                updateOpenAnimationProgress();
                 openAnimationFinished(false);
 
             }

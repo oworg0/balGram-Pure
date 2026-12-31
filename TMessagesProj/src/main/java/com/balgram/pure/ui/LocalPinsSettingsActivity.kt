@@ -120,31 +120,28 @@ class LocalPinsSettingsActivity : BaseFragment() {
                 notifyDialogsChanged()
             }
         )
-        val subOptions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        subOptions.addView(
-            BalgramSettingsUi.createSwitchRow(
-                context = context,
-                title = BalgramLocale.tr("Показывать выше серверных", "Show above server pins"),
-                checked = BalgramConfig.isLocalPinsBeforeServer(),
-                showDivider = true
-            ) {
-                BalgramConfig.setLocalPinsBeforeServer(it)
-                notifyDialogsChanged()
-            }
-        )
-        subOptions.addView(
-            BalgramSettingsUi.createSwitchRow(
-                context = context,
-                title = BalgramLocale.tr("Иконка в списке чатов", "Show icon in chat list"),
-                checked = BalgramConfig.isLocalPinsShowIcon(),
-                showDivider = false
-            ) {
-                BalgramConfig.setLocalPinsShowIcon(it)
-                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload)
-            }
-        )
-        optionsCard.addView(subOptions)
-        dependentViews.add(subOptions)
+        val aboveRow = BalgramSettingsUi.createSwitchRow(
+            context = context,
+            title = BalgramLocale.tr("Показывать выше серверных", "Show above server pins"),
+            checked = BalgramConfig.isLocalPinsBeforeServer(),
+            showDivider = true
+        ) {
+            BalgramConfig.setLocalPinsBeforeServer(it)
+            notifyDialogsChanged()
+        }
+        val iconRow = BalgramSettingsUi.createSwitchRow(
+            context = context,
+            title = BalgramLocale.tr("Иконка в списке чатов", "Show icon in chat list"),
+            checked = BalgramConfig.isLocalPinsShowIcon(),
+            showDivider = false
+        ) {
+            BalgramConfig.setLocalPinsShowIcon(it)
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload)
+        }
+        optionsCard.addView(aboveRow)
+        optionsCard.addView(iconRow)
+        dependentViews.add(aboveRow)
+        dependentViews.add(iconRow)
         BalgramSettingsUi.addCardWithEdges(container, optionsCard)
 
         // 2. Закреплённые чаты
@@ -155,9 +152,7 @@ class LocalPinsSettingsActivity : BaseFragment() {
         container.addView(listHeader)
         dependentViews.add(listHeader)
         if (pinnedIds.isEmpty()) {
-            val emptyCard = BalgramSettingsUi.createCard(context).apply {
-                setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f), AndroidUtilities.dp(16f))
-            }
+            val emptyCard = BalgramSettingsUi.createSurfaceCard(context, 16f, 16f)
             emptyCard.addView(TextView(context).apply {
                 text = BalgramLocale.tr("Список пуст", "List is empty")
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f)
@@ -216,6 +211,7 @@ class LocalPinsSettingsActivity : BaseFragment() {
         val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
+        BalgramSettingsUi.markSegmentRow(wrapper)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

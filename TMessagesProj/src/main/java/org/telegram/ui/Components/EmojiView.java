@@ -224,6 +224,9 @@ public class EmojiView extends FrameLayout implements
     private View emojiTabsShadow;
     private EmojiGridView emojiGridView;
     private GridLayoutManager emojiLayoutManager;
+    private com.balgram.pure.ui.EmojiGridPinchHelper emojiPinchHelper;
+    private com.balgram.pure.ui.EmojiGridPinchHelper stickersPinchHelper;
+    private com.balgram.pure.ui.EmojiGridPinchHelper gifPinchHelper;
     private EmojiGridAdapter emojiAdapter;
     private EmojiSearchAdapter emojiSearchAdapter;
     private TrendingAdapter trendingEmojiAdapter;
@@ -663,7 +666,7 @@ public class EmojiView extends FrameLayout implements
         @Override
         public boolean needSend(int contentType) {
             if (contentType == ContentPreviewViewer.CONTENT_TYPE_EMOJI) {
-                return fragment instanceof ChatActivity && ((ChatActivity) fragment).canSendMessage() && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(UserConfig.selectedAccount) || ((ChatActivity) fragment).getCurrentUser() != null && UserObject.isUserSelf(((ChatActivity) fragment).getCurrentUser()));
+                return fragment instanceof ChatActivity && ((ChatActivity) fragment).canSendMessage() && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || ((ChatActivity) fragment).getCurrentUser() != null && UserObject.isUserSelf(((ChatActivity) fragment).getCurrentUser()));
             }
             return true;
         }
@@ -962,7 +965,7 @@ public class EmojiView extends FrameLayout implements
             });
             box.addView(clear, LayoutHelper.createFrame(36, 36, Gravity.RIGHT | Gravity.TOP));
 
-            if (type != 1 || allowAnimatedEmoji && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(UserConfig.selectedAccount))) {
+            if (type != 1 || allowAnimatedEmoji && UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
                 categoriesListView = new StickerCategoriesListView(context, null, type == 0 ? StickerCategoriesListView.CategoriesType.STICKERS : StickerCategoriesListView.CategoriesType.DEFAULT, resourcesProvider) {
                     @Override
                     public void selectCategory(int categoryIndex) {
@@ -1401,10 +1404,7 @@ public class EmojiView extends FrameLayout implements
                 if (emoticon == null && document != null) {
                     emoticon = MessageObject.findAnimatedEmojiEmoticon(document);
                 }
-                if (!MessageObject.isFreeEmoji(document) && !UserConfig.getInstance(currentAccount).isPremium() && !com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount) && !(delegate != null && delegate.isUserSelf()) && !allowEmojisForNonPremium && !isGroupEmojis) {
-                    if (com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners()) {
-                        return;
-                    }
+                if (!MessageObject.isFreeEmoji(document) && !UserConfig.getInstance(currentAccount).isPremium() && !(delegate != null && delegate.isUserSelf()) && !allowEmojisForNonPremium && !isGroupEmojis) {
                     showBottomTab(false, true);
                     BulletinFactory factory = fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.of(bulletinContainer, resourcesProvider);
                     if (premiumBulletin || fragment == null) {
@@ -1798,6 +1798,19 @@ public class EmojiView extends FrameLayout implements
             }
         });
         emojiGridView.setAdapter(emojiAdapter = new EmojiGridAdapter());
+        emojiPinchHelper = com.balgram.pure.ui.EmojiGridPinchHelper.createForEmoji(
+                emojiGridView,
+                () -> emojiLayoutManager != null ? emojiLayoutManager.getSpanCount() : 8,
+                cols -> {
+                    com.balgram.pure.config.BalgramConfig.setEmojiGridCols(cols);
+                    if (emojiLayoutManager != null) {
+                        emojiLayoutManager.setSpanCount(cols);
+                    }
+                    if (emojiGridView.getAdapter() != null) {
+                        emojiGridView.getAdapter().notifyDataSetChanged();
+                    }
+                }
+        );
         emojiGridView.addItemDecoration(new EmojiGridSpacing());
         emojiSearchAdapter = new EmojiSearchAdapter(context);
         emojiContainer.addView(emojiGridView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -2012,8 +2025,19 @@ public class EmojiView extends FrameLayout implements
 
                     @Override
                     public boolean onInterceptTouchEvent(MotionEvent event) {
+                        if (gifPinchHelper != null && gifPinchHelper.onInterceptTouchEvent(event)) {
+                            return true;
+                        }
                         boolean result = ContentPreviewViewer.getInstance().onInterceptTouchEvent(event, gifGridView, 0, contentPreviewViewerDelegate, resourcesProvider);
                         return super.onInterceptTouchEvent(event) || result;
+                    }
+
+                    @Override
+                    public boolean onTouchEvent(MotionEvent event) {
+                        if (gifPinchHelper != null && gifPinchHelper.onTouchEvent(event)) {
+                            return true;
+                        }
+                        return super.onTouchEvent(event);
                     }
 
                     @Override
@@ -2050,6 +2074,19 @@ public class EmojiView extends FrameLayout implements
                 glassEngine.addScrolledView(gifGridView);
                 gifGridView.setClipToPadding(false);
                 gifGridView.setLayoutManager(gifLayoutManager = new GifLayoutManager(context));
+                gifPinchHelper = com.balgram.pure.ui.EmojiGridPinchHelper.createForGifs(
+                        gifGridView,
+                        () -> com.balgram.pure.ui.EmojiGridPinchHelper.currentGifColsFallback(gifGridView.getMeasuredWidth() > 0 ? gifGridView.getMeasuredWidth() : AndroidUtilities.displaySize.x),
+                        cols -> {
+                            com.balgram.pure.config.BalgramConfig.setGifsGridCols(cols);
+                            if (gifLayoutManager != null) {
+                                gifLayoutManager.invalidateLayoutMetrics();
+                            }
+                            if (gifGridView.getAdapter() != null) {
+                                gifGridView.getAdapter().notifyDataSetChanged();
+                            }
+                        }
+                );
                 gifGridView.addItemDecoration(new RecyclerView.ItemDecoration() {
                     @Override
                     public void getItemOffsets(@NonNull android.graphics.Rect outRect, @NonNull View view, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
@@ -2218,9 +2255,20 @@ public class EmojiView extends FrameLayout implements
                     if (ignorePagerScroll) {
                         return false;
                     }
+                    if (stickersPinchHelper != null && stickersPinchHelper.onInterceptTouchEvent(event)) {
+                        return true;
+                    }
 
                     boolean result = ContentPreviewViewer.getInstance().onInterceptTouchEvent(event, stickersGridView, EmojiView.this.getMeasuredHeight(), contentPreviewViewerDelegate, resourcesProvider);
                     return super.onInterceptTouchEvent(event) || result;
+                }
+
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    if (stickersPinchHelper != null && stickersPinchHelper.onTouchEvent(event)) {
+                        return true;
+                    }
+                    return super.onTouchEvent(event);
                 }
 
                 @Override
@@ -2333,6 +2381,22 @@ public class EmojiView extends FrameLayout implements
             allTabs.add(stickersTabHolder);
             stickersSearchGridAdapter = new StickersSearchGridAdapter(context);
             stickersGridView.setAdapter(stickersGridAdapter = new StickersGridAdapter(context));
+            stickersPinchHelper = com.balgram.pure.ui.EmojiGridPinchHelper.createForStickers(
+                    stickersGridView,
+                    () -> stickersLayoutManager != null ? stickersLayoutManager.getSpanCount() : 5,
+                    cols -> {
+                        com.balgram.pure.config.BalgramConfig.setStickersGridCols(cols);
+                        if (stickersLayoutManager != null) {
+                            stickersLayoutManager.setSpanCount(cols);
+                        }
+                        if (stickersGridAdapter != null) {
+                            stickersGridAdapter.notifyDataSetChanged();
+                        }
+                        if (stickersSearchGridAdapter != null && stickersGridView.getAdapter() == stickersSearchGridAdapter) {
+                            stickersSearchGridAdapter.notifyDataSetChanged();
+                        }
+                    }
+            );
             stickersGridView.setOnTouchListener((v, event) -> ContentPreviewViewer.getInstance().onTouch(event, stickersGridView, EmojiView.this.getMeasuredHeight(), stickersOnItemClickListener, contentPreviewViewerDelegate, resourcesProvider));
             stickersOnItemClickListener = (view, position) -> {
                 String query = null;
@@ -3020,6 +3084,9 @@ public class EmojiView extends FrameLayout implements
             if (ignorePagerScroll) {
                 return false;
             }
+            if (emojiPinchHelper != null && emojiPinchHelper.onInterceptTouchEvent(event)) {
+                return true;
+            }
 
             boolean result = ContentPreviewViewer.getInstance().onInterceptTouchEvent(event, this, 0, contentPreviewViewerDelegate, resourcesProvider);
             return super.onInterceptTouchEvent(event) || result;
@@ -3049,7 +3116,7 @@ public class EmojiView extends FrameLayout implements
             ignoreLayout = true;
             int width = MeasureSpec.getSize(widthSpec);
             int wasSpanCount = emojiLayoutManager.getSpanCount();
-            emojiLayoutManager.setSpanCount(Math.max(1, width / AndroidUtilities.dp(AndroidUtilities.isTablet() ? 60 : 45)));
+            emojiLayoutManager.setSpanCount(com.balgram.pure.ui.EmojiGridPinchHelper.resolveEmojiSpanCount(width));
             ignoreLayout = false;
             super.onMeasure(widthSpec, heightSpec);
             if (wasSpanCount != emojiLayoutManager.getSpanCount()) {
@@ -3080,6 +3147,9 @@ public class EmojiView extends FrameLayout implements
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (emojiPinchHelper != null && emojiPinchHelper.onTouchEvent(event)) {
+                return true;
+            }
             if (emojiTouchedView != null && colorPickerView != null) {
                 if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
                     if (colorPickerView != null && colorPickerView.isShowing() && !colorPickerView.isCompound()) {
@@ -3725,7 +3795,7 @@ public class EmojiView extends FrameLayout implements
                 }
                 clipBottom += AndroidUtilities.dp(6);
 
-                float lockT = premiumT.set(UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount) ? 0f : 1f); // CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(now - appearTime, 550) / 550f);
+                float lockT = premiumT.set(UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium ? 0f : 1f); // CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(now - appearTime, 550) / 550f);
 
                 int positionInGroup = childPosition - start;
                 float top;
@@ -3923,7 +3993,7 @@ public class EmojiView extends FrameLayout implements
         private String lastTitle;
         public void set(String title, boolean unlock, boolean installed, OnClickListener onClickListener) {
             lastTitle = title;
-            if (unlock && !com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners()) {
+            if (unlock) {
                 addButtonView.setVisibility(View.GONE);
                 premiumButtonView.setVisibility(View.VISIBLE);
                 premiumButtonView.setButton(LocaleController.formatString("UnlockPremiumEmojiPack", R.string.UnlockPremiumEmojiPack, title), onClickListener);
@@ -4341,8 +4411,8 @@ public class EmojiView extends FrameLayout implements
             }
             int state = BUTTON_STATE_EMPTY;
             boolean installed = pack.installed || installedEmojiSets.contains(pack.set.id);
-            if (!pack.free && !UserConfig.getInstance(currentAccount).isPremium() && !allowEmojisForNonPremium && !com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount)) {
-                state = com.balgram.pure.premium.BalgramLocalPremium.shouldHidePromoBanners() ? BUTTON_STATE_EMPTY : BUTTON_STATE_LOCKED;
+            if (!pack.free && !UserConfig.getInstance(currentAccount).isPremium() && !allowEmojisForNonPremium) {
+                state = BUTTON_STATE_LOCKED;
             } else if (pack.featured) {
                 if (installed) {
                     state = BUTTON_STATE_REMOVE;
@@ -4495,7 +4565,7 @@ public class EmojiView extends FrameLayout implements
                 outRect.left = AndroidUtilities.dp(5);
                 outRect.right = AndroidUtilities.dp(5);
                 int position = parent.getChildAdapterPosition(view);
-                if (position + 1 > emojiAdapter.plainEmojisCount && !UserConfig.getInstance(currentAccount).isPremium() && !allowEmojisForNonPremium && !com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount)) {
+                if (position + 1 > emojiAdapter.plainEmojisCount && !UserConfig.getInstance(currentAccount).isPremium() && !allowEmojisForNonPremium) {
                     outRect.top = AndroidUtilities.dp(10);
                 }
             } else if (view instanceof RecyclerListView || view instanceof EmojiPackHeader) {
@@ -5627,7 +5697,7 @@ public class EmojiView extends FrameLayout implements
         }
         if (currentPage != newPage) {
             currentPage = newPage;
-            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", newPage).commit();
+            MessagesController.getGlobalEmojiSettings().edit().putInt("selected_page", newPage).apply();
         }
     }
 
@@ -6389,6 +6459,9 @@ public class EmojiView extends FrameLayout implements
             visibleObserversGroup = null;
             visibleObserversGroupHasRecents = false;
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollableViewNoiseSuppressor != null) {
+            scrollableViewNoiseSuppressor.discardDisplayLists();
+        }
     }
 
     @Override
@@ -6985,7 +7058,7 @@ public class EmojiView extends FrameLayout implements
                 if (width == 0) {
                     width = AndroidUtilities.displaySize.x;
                 }
-                stickersPerRow = width / AndroidUtilities.dp(72);
+                stickersPerRow = com.balgram.pure.ui.EmojiGridPinchHelper.resolveStickersSpanCount(width);
             }
             int row = positionToRow.get(position, Integer.MIN_VALUE);
             if (row == Integer.MIN_VALUE) {
@@ -7244,7 +7317,7 @@ public class EmojiView extends FrameLayout implements
                 width = AndroidUtilities.displaySize.x;
             }
 
-            stickersPerRow = width / AndroidUtilities.dp(72);
+            stickersPerRow = com.balgram.pure.ui.EmojiGridPinchHelper.resolveStickersSpanCount(width);
             stickersLayoutManager.setSpanCount(stickersPerRow);
             rowStartPack.clear();
             packStartPosition.clear();
@@ -7586,7 +7659,7 @@ public class EmojiView extends FrameLayout implements
                             count += size;
                         }
                         if (code == null) {
-                            final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount);
+                            final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
                             final int maxlen = emojiLayoutManager.getSpanCount() * 3;
                             for (int b = 0; b < packStartPosition.size(); ++b) {
                                 EmojiPack pack = emojipacksProcessed.get(b);
@@ -7744,7 +7817,7 @@ public class EmojiView extends FrameLayout implements
                 frozenEmojiPacks = new ArrayList<>(mediaDataController.getStickerSets(MediaDataController.TYPE_EMOJIPACKS));
             }
             ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = frozenEmojiPacks;
-            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount);
+            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium;
             int index = 0;
 
             if (info != null && info.emojiset != null) {
@@ -7885,7 +7958,7 @@ public class EmojiView extends FrameLayout implements
             int start = packStartPosition.get(index);
             expandedEmojiSets.add(pack.set.id);
 
-            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount);
+            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium;
             int maxlen = emojiLayoutManager.getSpanCount() * 3;
             int fromCount = ((pack.installed && !pack.featured) && (pack.free || isPremium) || pack.expanded ? pack.documents.size() : Math.min(maxlen, pack.documents.size()));
             Integer from = null, count = null;
@@ -7936,7 +8009,7 @@ public class EmojiView extends FrameLayout implements
             packStartPosition.clear();
             rowHashCodes.clear();
             itemCount = 0;
-            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount);
+            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium;
             if (needEmojiSearch) {
                 itemCount++;
                 rowHashCodes.add(-1);
@@ -8598,10 +8671,10 @@ public class EmojiView extends FrameLayout implements
                                             resultPre.addAll(param);
 
                                             next.run();
-                                        }, null, SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount), false, true, 25);
+                                        }, null, SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium(), false, true, 25);
                                 },
                                 next -> {
-                                    if (SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canUseLocalCustomEmoji(currentAccount)) {
+                                    if (SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium()) {
                                         final String q = translitSafe((query + "").toLowerCase());
                                         final ArrayList<TLRPC.TL_messages_stickerSet> sets = MediaDataController.getInstance(currentAccount).getStickerSets(MediaDataController.TYPE_EMOJIPACKS);
 
@@ -9284,6 +9357,14 @@ public class EmojiView extends FrameLayout implements
                     return getSpanSizeForItem(position - (gifAdapter.addSearch ? 1 : 0));
                 }
             });
+        }
+
+        @Override
+        protected int getPreferredRowSize(float viewPortAvailableSize) {
+            return com.balgram.pure.ui.EmojiGridPinchHelper.resolveGifPreferredRowSize(
+                    viewPortAvailableSize,
+                    super.getPreferredRowSize(viewPortAvailableSize)
+            );
         }
 
         @Override

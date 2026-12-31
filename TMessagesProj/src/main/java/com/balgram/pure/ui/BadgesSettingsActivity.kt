@@ -134,14 +134,14 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
     override fun createView(context: Context): View {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back)
         actionBar.setAllowOverlayTitle(true)
-        actionBar.setTitle(BalgramLocale.tr("Значки balGram Pure", "balGram Pure Badges"))
+        actionBar.setTitle(BalgramLocale.tr("Значки balGram", "balGram badges"))
         actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 if (id == -1) finishFragment()
             }
         })
 
-        val (scroll, content) = BalgramSettingsUi.createScrollRoot(context, actionBar, bottomExtraDp = 32)
+        val (scroll, content) = BalgramSettingsUi.createScrollRoot(context, actionBar, bottomExtraDp = 22)
         rootScroll = scroll
         contentLayout = content
         fragmentView = scroll
@@ -161,7 +161,7 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
     private fun rebuildUi(context: Context) {
         val container = contentLayout ?: return
         container.removeAllViews()
-        actionBar.setTitle(BalgramLocale.tr("Значки balGram Pure", "balGram Pure Badges"))
+        actionBar.setTitle(BalgramLocale.tr("Значки balGram", "balGram badges"))
         BalgramSettingsUi.refreshScaffold(rootScroll, actionBar)
 
         val accent = BalgramSettingsUi.accentColor()
@@ -176,23 +176,16 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
         val previewBadge = resolvePreviewBadge(selfBadge)
 
         // 1. Live preview next to own nickname
-        container.addView(
-            BalgramSettingsUi.createSectionHeader(
-                context,
-                BalgramLocale.tr("Предпросмотр возле ника", "Name preview"),
-                topDp = 10f
-            )
-        )
-        val previewCard = BalgramSettingsUi.createCard(context)
+        val previewCard = BalgramSettingsUi.createSurfaceCard(context, 0f, 0f)
 
         val previewRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(14f)
+                AndroidUtilities.dp(14f),
+                AndroidUtilities.dp(12f),
+                AndroidUtilities.dp(14f),
+                AndroidUtilities.dp(10f)
             )
         }
         val avatarView = BackupImageView(context).apply {
@@ -301,7 +294,7 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
                     BalgramLocale.tr("Стиль частиц значка", "Badge particle style")
                 )
             )
-            val particleCard = BalgramSettingsUi.createCard(context)
+            val particleCard = BalgramSettingsUi.createSurfaceCard(context, 0f, 0f)
             val particleScroll = HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 clipToPadding = false
@@ -360,19 +353,6 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
             particleScroll.addView(particleRow)
             particleCard.addView(particleScroll)
             BalgramSettingsUi.addCardWithEdges(container, particleCard)
-            if (!DonorAuthManager.isLinked(context)) {
-                container.addView(
-                    BalgramSettingsUi.createHintText(
-                        context,
-                        BalgramLocale.tr(
-                            "При первом сохранении устройство привяжется через @${BalgramRelayConfig.SERVICE_BOT_USERNAME}.",
-                            "On first save, your device will link via @${BalgramRelayConfig.SERVICE_BOT_USERNAME}."
-                        ),
-                        topDp = 4f,
-                        bottomDp = 2f
-                    )
-                )
-            }
         }
 
         // 3. Gallery of all 6 badges
@@ -409,16 +389,17 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
             isFocusable = true
             setOnClickListener { onClick() }
         }
+        BalgramSettingsUi.markSegmentRow(wrapper)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(11f),
-                AndroidUtilities.dp(16f),
-                AndroidUtilities.dp(11f)
+                AndroidUtilities.dp(14f),
+                AndroidUtilities.dp(8f),
+                AndroidUtilities.dp(14f),
+                AndroidUtilities.dp(8f)
             )
-            minimumHeight = AndroidUtilities.dp(58f)
+            minimumHeight = AndroidUtilities.dp(48f)
         }
         val iconCircle = FrameLayout(context).apply {
             clipChildren = false
@@ -447,12 +428,12 @@ class BadgesSettingsActivity : BaseFragment(), BalgramBadgeManager.Listener, Don
             text = cond
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, BalgramSettingsUi.ROW_SUBTITLE_SP)
             setTextColor(BalgramSettingsUi.textSecondary())
-            maxLines = 2
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = AndroidUtilities.dp(2f) })
+        ).apply { topMargin = AndroidUtilities.dp(1f) })
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         if (badge.isDonation) {

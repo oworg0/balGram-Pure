@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:name="balgram_splash"
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="288"
+            android:viewportHeight="288">
+            <group
+                android:name="logo_group"
+                android:pivotX="144"
+                android:pivotY="144"
+                android:scaleX="0.88"
+                android:scaleY="0.88">
+                <group
+                    android:name="upper_wing"
+                    android:translateX="-3"
+                    android:translateY="3">
+                    <path
+                        android:name="upper_path"
+                        android:fillColor="@color/balgram_splash_logo_upper"
+                        android:pathData="M 193.36,89.09 Q 196.37,88.02 194.00,90.17 L 128.60,149.05 Q 125.03,152.26 121.01,149.64 L 92.29,130.94 Q 86.00,126.85 93.08,124.36 Z" />
+                </group>
+                <group
+                    android:name="lower_wing"
+                    android:translateX="3"
+                    android:translateY="-3">
+                    <path
+                        android:name="lower_path"
+                        android:fillColor="@color/balgram_splash_logo_lower"
+                        android:pathData="M 199.62,96.41 Q 202.00,94.27 200.62,97.16 L 155.06,193.20 Q 151.85,199.98 148.43,193.30 L 132.84,162.78 Q 130.65,158.50 134.22,155.29 Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="logo_group">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="360"
+                    android:valueFrom="0.88"
+                    android:valueTo="1"
+                    android:valueType="floatType"
+                    android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="360"
+                    android:valueFrom="0.88"
+                    android:valueTo="1"
+                    android:valueType="floatType"
+                    android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="upper_wing">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="translateX"
+                    android:duration="300"
+                    android:valueFrom="-3"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="translateY"
+                    android:duration="300"
+                    android:valueFrom="3"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="lower_wing">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="translateX"
+                    android:duration="300"
+                    android:valueFrom="3"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="translateY"
+                    android:duration="300"
+                    android:valueFrom="-3"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

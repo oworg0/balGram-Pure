@@ -91,19 +91,11 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isFeatureAvailable() {
-        return isChatTranslateEnabled() && (UserConfig.getInstance(currentAccount).isPremium() || com.balgram.pure.premium.BalgramLocalPremium.canTranslateEntireChats());
+        return isChatTranslateEnabled();
     }
 
     public boolean isFeatureAvailable(long dialogId) {
-        if (!isChatTranslateEnabled()) {
-            return false;
-        }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
-        return (
-            UserConfig.getInstance(currentAccount).isPremium() ||
-            com.balgram.pure.premium.BalgramLocalPremium.canTranslateEntireChats() ||
-            chat != null && chat.autotranslation
-        );
+        return isChatTranslateEnabled();
     }
 
     private Boolean chatTranslateEnabled;
@@ -286,7 +278,7 @@ public class TranslateController extends BaseController {
             newsTranslations.put(dialogId + "_" + m.id, t);
         }
         android.util.Log.d("NEWSTR", "premium=" + getUserConfig().isPremium() + " chatTr=" + isChatTranslateEnabled() + " avail=" + isFeatureAvailable(dialogId) + " hasSetting=" + translatingDialogs.indexOfKey(dialogId) + " hidden=" + isTranslateDialogHidden(dialogId) + " restricted=" + isLanguageRestricted(from) + " chatTo=" + getDialogTranslateTo(dialogId));
-        if ((!getUserConfig().isPremium() && !com.balgram.pure.premium.BalgramLocalPremium.canTranslateEntireChats()) || !isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
+        if (!isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
         if (translatingDialogs.indexOfKey(dialogId) >= 0 || isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
         synchronized (this) {
             translatableDialogs.add(dialogId);
@@ -1202,20 +1194,18 @@ public class TranslateController extends BaseController {
                 }
 
                 final String method = getMessagesController().config.translationsAutoEnabled.get();
-                final boolean useLocalAlt = !UserConfig.getInstance(currentAccount).isPremium() && com.balgram.pure.premium.BalgramLocalPremium.canTranslateEntireChats();
+                final boolean useLocalAlt = !UserConfig.getInstance(currentAccount).isPremium();
                 if ("alternative".equals(method) || "system".equals(method) || useLocalAlt) {
                     final String toLanguage = pendingTranslation1.language;
                     for (int i = 0; i < pendingTranslation1.messageIds.size(); ++i) {
                         final int id = pendingTranslation1.messageIds.get(i);
                         final Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> _callback = pendingTranslation1.callbacks.get(i);
-                        final String _text = pendingTranslation1.messageTexts.get(i).text;
-                        TranslateAlert2.alternativeTranslate(_text, null, toLanguage, (result, rateLimit) -> {
+                        final TLRPC.TL_textWithEntities _source = pendingTranslation1.messageTexts.get(i);
+                        com.balgram.pure.utils.RichTranslateHelper.translateWithEntities(_source, null, toLanguage, (resultWithEntities, rateLimit) -> {
                             synchronized (TranslateController.this) {
                                 loadingTranslations.remove(id);
                             }
-                            if (result != null) {
-                                final TLRPC.TL_textWithEntities resultWithEntities = new TLRPC.TL_textWithEntities();
-                                resultWithEntities.text = result;
+                            if (resultWithEntities != null) {
                                 _callback.run(isTranscription, id, resultWithEntities, toLanguage);
                             } else {
                                 toggleTranslatingDialog(dialogId, false);
@@ -1275,15 +1265,13 @@ public class TranslateController extends BaseController {
                     } else if (err != null && ("TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)
                             || "PREMIUM_ACCOUNT_REQUIRED".equalsIgnoreCase(err.text)
                             || err.code == 403
-                            || com.balgram.pure.premium.BalgramLocalPremium.canTranslateEntireChats() && !"TO_LANG_INVALID".equals(err.text))) {
+                            || !"TO_LANG_INVALID".equals(err.text))) {
                         for (int i = 0; i < ids.size(); ++i) {
                             final int id = ids.get(i);
                             final Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String> _callback = callbacks.get(i);
-                            final String _text = texts.get(i).text;
-                            TranslateAlert2.alternativeTranslate(_text, null, toLanguage, (result, rateLimit) -> {
-                                if (result != null) {
-                                    final TLRPC.TL_textWithEntities resultWithEntities = new TLRPC.TL_textWithEntities();
-                                    resultWithEntities.text = result;
+                            final TLRPC.TL_textWithEntities _source = texts.get(i);
+                            com.balgram.pure.utils.RichTranslateHelper.translateWithEntities(_source, null, toLanguage, (resultWithEntities, rateLimit) -> {
+                                if (resultWithEntities != null) {
                                     _callback.run(isTranscription, id, resultWithEntities, toLanguage);
                                 } else {
                                     toggleTranslatingDialog(dialogId, false);

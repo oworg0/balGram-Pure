@@ -326,8 +326,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else if (id == NotificationCenter.stopSpoilers) {
             setSpoilersSuppressed(true);
         } else if (id == NotificationCenter.userInfoDidLoad) {
-            if (currentUser != null) {
-                Long uid = (Long) args[0];
+            if (currentUser != null && args != null && args.length > 0 && args[0] instanceof Long) {
+                long uid = (Long) args[0];
                 if (currentUser.id == uid) {
                     setAvatar(currentMessageObject);
                 }
@@ -1023,6 +1023,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public static final int INSTANT_BUTTON_TYPE_VOTE_MULTISELECT = 83;
     public static final int INSTANT_BUTTON_TYPE_ADD_OPTION = 84;
     public static final int INSTANT_BUTTON_TYPE_AI_STYLE = 85;
+    public static final int INSTANT_BUTTON_TYPE_BALGRAM_SETTING = 99;
 
     static class InstantViewButton {
         int type;
@@ -1269,6 +1270,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public MessageObject.TextLayoutBlocks explanationLayout;
     private int captionOffsetX;
     float captionX;
+    public float getBalgramCaptionX() { return captionX; }
     public float captionY;
     int captionHeight;
     private int captionWidth;
@@ -5702,7 +5704,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean isUserDataChanged() {
-        if (currentMessageObject != null && (!hasLinkPreview && !currentMessageObject.linksHidden && MessageObject.getMedia(currentMessageObject.messageOwner) != null && MessageObject.getMedia(currentMessageObject.messageOwner).webpage instanceof TLRPC.TL_webPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(MessageObject.getMedia(currentMessageObject.messageOwner)))) {
+        if (currentMessageObject != null && (!hasLinkPreview && !currentMessageObject.linksHidden && MessageObject.getMedia(currentMessageObject.messageOwner) != null && MessageObject.getMedia(currentMessageObject.messageOwner).webpage instanceof TLRPC.TL_webPage)) {
             return true;
         }
         if (currentMessageObject == null || currentUser == null && currentChat == null) {
@@ -6963,11 +6965,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         hasInvoicePrice = false;
                     }
                 }
-                hasLinkPreview = !messageObject.isRestrictedMessage && !messageObject.linksHidden && MessageObject.getMedia(messageObject.messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageObject.messageOwner).webpage instanceof TLRPC.TL_webPage && !com.balgram.pure.premium.LocalPremiumEmojiSender.isEncodedCustomEmojiMedia(MessageObject.getMedia(messageObject.messageOwner));
+                hasLinkPreview = !messageObject.isRestrictedMessage && !messageObject.linksHidden && MessageObject.getMedia(messageObject.messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(messageObject.messageOwner).webpage instanceof TLRPC.TL_webPage;
                 TLRPC.WebPage webpage = hasLinkPreview ? MessageObject.getMedia(messageObject.messageOwner).webpage : null;
                 if (messageObject.isStoryMention()) {
                     hasLinkPreview = true;
                     webpage = messageObject.getStoryMentionWebpage();
+                }
+                if (!hasLinkPreview && !messageObject.isRestrictedMessage && !messageObject.linksHidden) {
+                    TLRPC.TL_webPage balgramSettingPage = com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.createWebPageIfMatching(messageObject);
+                    if (balgramSettingPage != null) {
+                        hasLinkPreview = true;
+                        webpage = balgramSettingPage;
+                    }
                 }
 
                 drawInstantView = hasLinkPreview && webpage.cached_page != null;
@@ -7043,6 +7052,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         drawInstantViewType = INSTANT_BUTTON_TYPE_AI_STYLE;
                         final TLRPC.TL_webPageAttributeAiComposeTone attr = find(webpage.attributes, TLRPC.TL_webPageAttributeAiComposeTone.class);
                         emoji_id = attr != null ? attr.emoji_id : 0;
+                    } else if (com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.WEBPAGE_TYPE.equals(webpageType)) {
+                        drawInstantView = true;
+                        drawInstantViewType = INSTANT_BUTTON_TYPE_BALGRAM_SETTING;
+                        instantViewButtonText = com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.getOpenButtonLabel();
                     } else if ("telegram_nft".equals(webpageType)) {
                         for (int b = 0, N2 = webpage.attributes.size(); b < N2; b++) {
                             final TLRPC.WebPageAttribute attribute_ = webpage.attributes.get(b);
@@ -8467,6 +8480,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         currentNameString = "";
                     }
                 }
+                phone = com.balgram.pure.utils.PhoneCountryResolver.appendCountryIfFound(phone);
                 titleLayout = new StaticLayout(TextUtils.ellipsize(currentNameString, Theme.chat_contactNamePaint, maxWidth, TextUtils.TruncateAt.END), Theme.chat_contactNamePaint, maxWidth + dp(4), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                 docTitleLayout = new StaticLayout(phone, Theme.chat_contactPhonePaint, maxWidth + dp(2), Layout.Alignment.ALIGN_NORMAL, 1.0f, dp(1), false);
 
@@ -12105,6 +12119,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 str = getString(R.string.OpenProfile).toUpperCase();
             } else if (drawInstantViewType == INSTANT_BUTTON_TYPE_AI_STYLE) {
                 str = getString(R.string.OpenAIStyle);
+            } else if (drawInstantViewType == INSTANT_BUTTON_TYPE_BALGRAM_SETTING) {
+                str = com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.getOpenButtonLabel();
             } else if (drawInstantViewType == 10) {
                 str = getString(R.string.OpenBot);
             } else if (drawInstantViewType == 2) {
@@ -12929,9 +12945,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 drillHolePaint.setColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLoader : Theme.key_chat_inLoader));
                 drillHolePaint.setAlpha((int) (drillHolePaint.getAlpha() * getVideoTranscriptionProgress()));
                 canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, drillHolePaint);
-            }
-            if (isRoundVideo && currentMessageObject.type == MessageObject.TYPE_ROUND_VIDEO) {
-                com.balgram.pure.media.RoundVideoGlowHelper.drawGlow(canvas, photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, 1f - getVideoTranscriptionProgress(), this);
             }
             if (isRoundVideo && (
                 MediaController.getInstance().isPlayingMessage(currentMessageObject) &&
@@ -14307,6 +14320,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
 
                     if (needDrawTextDefault) {
+                        com.balgram.pure.smarttext.SmartTextHelper.drawUnderlines(canvas, block.textLayout, Theme.chat_msgTextPaint.getColor(), alpha);
                         SpoilerEffect.renderWithRipple(this, invalidateSpoilersParent, blockSpoilersColor, 0, block.spoilersPatchedTextLayout, 0, block.textLayout, block.spoilers, canvas, currentPosition != null);
                     }
                     Emoji.emojiDrawingYOffset = 0;
@@ -15784,7 +15798,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final boolean isInWelcomeMessages = delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
         if ((messageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 && !isInWelcomeMessages) {
             currentViewsString = String.format("%s", LocaleController.formatShortNumber(Math.max(1, messageObject.messageOwner.views), null));
-            currentViewsString = com.balgram.pure.utils.BalgramTweaksHelper.appendForwardCountIfEnabled(currentViewsString, messageObject);
+            currentViewsString = com.balgram.pure.utils.BalgramTweaksHelper.appendForwardCountIfEnabled(currentViewsString, messageObject, currentMessagesGroup);
             viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));
             float drawableWidth = Theme.chat_msgInViewsDrawable.getIntrinsicWidth() * (Theme.chat_timePaint.getTextSize() - dp(2)) / Theme.chat_msgInViewsDrawable.getIntrinsicHeight();
             timeWidth += viewsTextWidth + drawableWidth + dp(10);
@@ -21925,7 +21939,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 reactionsLayoutInBubble.draw(canvas, transitionParams.animateChangeProgress, null);
             }
 
-            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup || (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || repliesLayout != null || isPinned) {
+            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup || (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || viewsLayout != null || repliesLayout != null || isPinned) {
                 additionalX += this.timeWidth - timeLayout.getLineWidth(0);
                 if (reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
                     additionalX -= reactionsLayoutInBubble.width;

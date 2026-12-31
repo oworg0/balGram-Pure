@@ -3,13 +3,9 @@ package com.balgram.pure.ui
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.InputFilter
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -35,171 +31,17 @@ import java.util.Locale
  */
 object AyuDialogs {
 
-    private val PRESET_COLORS = intArrayOf(
-        0xFFFF5252.toInt(), // Red
-        0xFFFF7043.toInt(), // Deep Orange
-        0xFFFFA726.toInt(), // Orange
-        0xFFFFCA28.toInt(), // Amber
-        0xFF66BB6A.toInt(), // Green
-        0xFF10B981.toInt(), // Emerald
-        0xFF26A69A.toInt(), // Teal
-        0xFF29B6F6.toInt(), // Light Blue
-        0xFF5C6BC0.toInt(), // Indigo
-        0xFFAB47BC.toInt(), // Purple
-        0xFFEC407A.toInt(), // Pink
-        0xFF90A4AE.toInt()  // Blue Grey
-    )
-
     @JvmStatic
-    fun formatHexColor(color: Int): String = String.format(Locale.US, "#%06X", 0xFFFFFF and color)
+    fun formatHexColor(color: Int): String = PureColorPickerDialog.formatHex(color)
 
     @JvmStatic
     fun showColorPickerDialog(context: Context, initialColor: Int, onSelected: (Int) -> Unit) {
-        val selectedColor = intArrayOf(initialColor or (0xFF shl 24))
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = AndroidUtilities.dp(20f)
-            setPadding(pad, AndroidUtilities.dp(12f), pad, AndroidUtilities.dp(8f))
-        }
-
-        // Live preview card
-        val previewBox = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val p = AndroidUtilities.dp(12f)
-            setPadding(p, p, p, p)
-            background = GradientDrawable().apply {
-                cornerRadius = AndroidUtilities.dp(12f).toFloat()
-                setColor(Theme.getColor(Theme.key_windowBackgroundGray))
-            }
-        }
-        val swatchPreview = View(context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(selectedColor[0])
-            }
-        }
-        val previewText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
-            text = BalgramLocale.tr("удалено  12:34", "deleted  12:34")
-            setTextColor(selectedColor[0])
-        }
-        val trashIconPreview = View(context).apply {
-            background = AyuMessageManager.DeletedTrashDrawable(AndroidUtilities.dp(18f), selectedColor[0])
-        }
-        previewBox.addView(swatchPreview, LinearLayout.LayoutParams(AndroidUtilities.dp(28f), AndroidUtilities.dp(28f)).apply {
-            rightMargin = AndroidUtilities.dp(12f)
-        })
-        previewBox.addView(previewText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        previewBox.addView(trashIconPreview, LinearLayout.LayoutParams(AndroidUtilities.dp(18f), AndroidUtilities.dp(18f)))
-        container.addView(previewBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = AndroidUtilities.dp(14f)
-        })
-
-        // HEX input
-        val hexInput = EditText(context).apply {
-            hint = "#FF5252"
-            setSingleLine(true)
-            setText(formatHexColor(selectedColor[0]))
-            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-            setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
-            filters = arrayOf(InputFilter.LengthFilter(9))
-        }
-        val hexError = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
-            setTextColor(com.balgram.pure.ui.common.BalgramSettingsUi.dangerColor())
-            visibility = View.GONE
-            text = BalgramLocale.tr("Неверный HEX, напр. #FF5252", "Invalid HEX, e.g. #FF5252")
-        }
-
-        fun applyPreview(color: Int) {
-            selectedColor[0] = color or (0xFF shl 24)
-            (swatchPreview.background as? GradientDrawable)?.setColor(selectedColor[0])
-            previewText.setTextColor(selectedColor[0])
-            trashIconPreview.background = AyuMessageManager.DeletedTrashDrawable(AndroidUtilities.dp(18f), selectedColor[0])
-        }
-
-        // Preset rows (2 rows of 6)
-        val perRow = 6
-        var rowIndex = 0
-        while (rowIndex < PRESET_COLORS.size) {
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            for (c in 0 until perRow) {
-                val idx = rowIndex + c
-                if (idx >= PRESET_COLORS.size) break
-                val colorVal = PRESET_COLORS[idx]
-                val dot = View(context).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(colorVal)
-                        setStroke(
-                            AndroidUtilities.dp(1.5f),
-                            com.balgram.pure.ui.theme.PureThemePalette.withAlpha(
-                                com.balgram.pure.ui.common.BalgramSettingsUi.textPrimary(),
-                                0x26
-                            )
-                        )
-                    }
-                    setOnClickListener {
-                        applyPreview(colorVal)
-                        hexInput.setText(formatHexColor(colorVal))
-                        hexInput.setSelection(hexInput.text.length)
-                        hexError.visibility = View.GONE
-                    }
-                }
-                val lp = LinearLayout.LayoutParams(AndroidUtilities.dp(34f), AndroidUtilities.dp(34f)).apply {
-                    setMargins(AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f), AndroidUtilities.dp(5f))
-                }
-                row.addView(dot, lp)
-            }
-            container.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            rowIndex += perRow
-        }
-
-        val hexLabel = TextView(context).apply {
-            text = BalgramLocale.tr("HEX-код", "HEX code")
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
-            setTextColor(Theme.getColor(Theme.key_dialogTextGray2))
-        }
-        container.addView(hexLabel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = AndroidUtilities.dp(12f)
-        })
-        container.addView(hexInput, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        container.addView(hexError, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        hexInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                val raw = s?.toString()?.trim() ?: return
-                val normalized = if (raw.startsWith("#")) raw else "#$raw"
-                if (normalized.length == 7 || normalized.length == 9) {
-                    try {
-                        val parsed = Color.parseColor(normalized)
-                        applyPreview(parsed)
-                        hexError.visibility = View.GONE
-                    } catch (_: Throwable) {
-                        hexError.visibility = View.VISIBLE
-                    }
-                } else if (raw.isNotEmpty()) {
-                    hexError.visibility = View.VISIBLE
-                } else {
-                    hexError.visibility = View.GONE
-                }
-            }
-        })
-
-        AlertDialog.Builder(context)
-            .setTitle(BalgramLocale.tr("Цвет метки удалённых", "Deleted label color"))
-            .setView(container)
-            .setPositiveButton(BalgramLocale.tr("Сохранить", "Save")) { _, _ ->
-                onSelected(selectedColor[0])
-            }
-            .setNegativeButton(BalgramLocale.tr("Отмена", "Cancel"), null)
-            .show()
+        PureColorPickerDialog.show(
+            context = context,
+            initialColor = initialColor,
+            title = BalgramLocale.tr("Цвет метки удалённых", "Deleted label color"),
+            onSaved = onSelected
+        )
     }
 
     @JvmStatic

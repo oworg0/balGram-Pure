@@ -1881,6 +1881,20 @@ public class AndroidUtilities {
 
     public static boolean isMapsInstalled(BaseFragment fragment) {
         String pkg = ApplicationLoader.getMapsProvider().getMapsAppPackageName();
+        int installStrRes = ApplicationLoader.getMapsProvider().getInstallMapsString();
+        if (TextUtils.isEmpty(pkg)) {
+            if (fragment.getParentActivity() == null) {
+                return false;
+            }
+            AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
+            builder.setMessage(com.balgram.pure.i18n.BalgramLocale.tr(
+                    "Отправка геопозиции недоступна: в этой сборке без сервисов Google отсутствуют встроенные карты.",
+                    "Location sharing is unavailable: this build does not include Google Play Services or embedded maps."
+            ));
+            builder.setPositiveButton(getString(R.string.OK), null);
+            fragment.showDialog(builder.create());
+            return false;
+        }
         try {
             ApplicationLoader.applicationContext.getPackageManager().getApplicationInfo(pkg, 0);
             return true;
@@ -1889,7 +1903,12 @@ public class AndroidUtilities {
                 return false;
             }
             AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
-            builder.setMessage(getString(ApplicationLoader.getMapsProvider().getInstallMapsString()));
+            builder.setMessage(installStrRes != 0
+                    ? getString(installStrRes)
+                    : com.balgram.pure.i18n.BalgramLocale.tr(
+                            "Для просмотра и отправки геопозиции необходимо установить приложение карт.",
+                            "Please install a maps app to view and send locations."
+                    ));
             builder.setPositiveButton(getString(R.string.OK), (dialogInterface, i) -> {
                 try {
                     Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
@@ -4307,6 +4326,9 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(message.messageOwner);
         }
         if (f != null && f.exists()) {
+            if (com.balgram.pure.media.PureDocumentOpener.tryOpenDocument(message, document, f, fileName, activity, parentFragment)) {
+                return;
+            }
             if (parentFragment != null && f.getName().toLowerCase().endsWith("attheme")) {
                 Theme.ThemeInfo themeInfo = Theme.applyThemeFile(f, message.getDocumentName(), null, true);
                 if (themeInfo != null) {

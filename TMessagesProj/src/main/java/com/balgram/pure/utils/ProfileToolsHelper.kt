@@ -14,7 +14,6 @@ import android.widget.TextView
 import android.widget.Toast
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
-import com.balgram.pure.premium.BalgramLocalPremium
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import com.balgram.pure.ui.theme.PureThemePalette
@@ -298,8 +297,6 @@ object ProfileToolsHelper {
         val mc = MessagesController.getInstance(account)
         val accent = BalgramSettingsUi.accentColor()
         val swatch = resolvePeerColorSwatch(sourceUser, mc, accent)
-        val localPremiumActive = BalgramLocalPremium.canUseLocalEmojiStatusAndPreview() &&
-            !UserConfig.getInstance(account).isPremium
 
         val srcColor = sourceUser.color
         val srcProfileColor = sourceUser.profile_color
@@ -406,10 +403,6 @@ object ProfileToolsHelper {
                 "У выбранного пользователя установлено стандартное оформление профиля.",
                 "This user has the default profile appearance."
             )
-            localPremiumActive -> BalgramLocale.tr(
-                "Локальный Premium включён: стиль профиля сохранится и применится только на этом устройстве без запросов к серверу.",
-                "Local Premium is enabled: this profile style will be saved and applied locally on this device with no server requests."
-            )
             else -> BalgramLocale.tr(
                 "Сервер Telegram применяет эти параметры только при наличии соответствующего доступа у вашего аккаунта.",
                 "Telegram applies these options only if your account has the required access."
@@ -425,17 +418,8 @@ object ProfileToolsHelper {
             setTitle(BalgramLocale.tr("Предпросмотр оформления", "Appearance Preview"))
             setView(root)
             if (hasAnyAppearance) {
-                val applyLabel = if (localPremiumActive) {
-                    BalgramLocale.tr("Применить локально", "Apply locally")
-                } else {
-                    BalgramLocale.tr("Применить", "Apply")
-                }
-                setPositiveButton(applyLabel) { _, _ ->
-                    if (localPremiumActive) {
-                        applyAppearanceLocally(context, sourceUser)
-                    } else {
-                        applyAppearanceToSelf(context, account, sourceUser)
-                    }
+                setPositiveButton(BalgramLocale.tr("Применить", "Apply")) { _, _ ->
+                    applyAppearanceToSelf(context, account, sourceUser)
                 }
             }
             setNeutralButton(BalgramLocale.tr("Открыть профиль", "Open Profile")) { _, _ ->
@@ -443,40 +427,6 @@ object ProfileToolsHelper {
             }
             setNegativeButton(BalgramLocale.tr("Закрыть", "Close"), null)
         }.show()
-    }
-
-    private fun applyAppearanceLocally(context: Context, sourceUser: TLRPC.User) {
-        val srcColor = sourceUser.color
-        val srcProfileColor = sourceUser.profile_color
-        val srcStatusCollectible = sourceUser.emoji_status as? TLRPC.TL_emojiStatusCollectible
-        val srcStatusRegular = sourceUser.emoji_status as? TLRPC.TL_emojiStatus
-
-        val nameColorId = if (srcColor is TLRPC.TL_peerColor && (srcColor.flags and 1) != 0) srcColor.color else -1
-        val nameEmojiId = srcColor?.background_emoji_id ?: 0L
-        val profileColorId = if (srcProfileColor is TLRPC.TL_peerColor && (srcProfileColor.flags and 1) != 0) srcProfileColor.color else -1
-        val profileEmojiId = srcStatusCollectible?.pattern_document_id
-            ?.takeIf { it != 0L }
-            ?: srcProfileColor?.background_emoji_id
-            ?: 0L
-        val emojiStatusId = srcStatusCollectible?.document_id ?: srcStatusRegular?.document_id ?: 0L
-
-        BalgramLocalPremium.saveLocalColors(
-            nameColorId = nameColorId,
-            nameEmojiId = nameEmojiId,
-            profileColorId = profileColorId,
-            profileEmojiId = profileEmojiId
-        )
-        if (emojiStatusId != 0L) {
-            BalgramLocalPremium.setLocalEmojiStatusDocId(emojiStatusId)
-        }
-        Toast.makeText(
-            context,
-            BalgramLocale.tr(
-                "Оформление профиля применено локально",
-                "Profile appearance applied locally"
-            ),
-            Toast.LENGTH_SHORT
-        ).show()
     }
 
     private fun applyAppearanceToSelf(context: Context, account: Int, sourceUser: TLRPC.User) {

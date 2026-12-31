@@ -45,6 +45,9 @@ object AyuMessageManager {
     // Lock-free cache: key = "account:dialogId:msgId"
     private val deletedKeysCache = ConcurrentHashMap<String, Boolean>()
     private val preloadedDialogs = ConcurrentHashMap<String, Boolean>()
+    // Short-lived markers for explicit owner-initiated deletions so we never re-save/resurrect them
+    private val userDeletingKeys = ConcurrentHashMap<String, Long>()
+    private const val USER_DELETING_TTL_MS = 30_000L
 
     // Last-seen in-memory cache: key = "account:userId" -> unix seconds
     private val lastSeenCache = ConcurrentHashMap<String, Int>()
@@ -121,6 +124,54 @@ object AyuMessageManager {
         }
     }
 
+    @JvmStatic
+    fun isUserDeleting(account: Int, dialogId: Long, msgId: Int): Boolean {
+        if (msgId <= 0) return false
+        val k = msgKey(account, dialogId, msgId)
+        val ts = userDeletingKeys[k] ?: userDeletingKeys[msgKey(account, 0L, msgId)] ?: return false
+        if (System.currentTimeMillis() - ts > USER_DELETING_TTL_MS) {
+            userDeletingKeys.remove(k)
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Called when the device owner explicitly deletes messages (e.g. selects saved deleted
+     * messages and presses Delete). Permanently removes them from balgram_ayu.db, clears
+     * cached media copies, and prevents deletion hooks from re-saving or keeping them in chat.
+     */
+    @JvmStatic
+    fun onUserDeletedMessages(account: Int, dialogId: Long, msgIds: Collection<Int>?) {
+        if (msgIds.isNullOrEmpty()) return
+        val now = System.currentTimeMillis()
+        val cleanIds = ArrayList<Int>(msgIds.size)
+        for (mid in msgIds) {
+            if (mid <= 0) continue
+            cleanIds.add(mid)
+            val k = msgKey(account, dialogId, mid)
+            userDeletingKeys[k] = now
+            deletedKeysCache.remove(k)
+            if (dialogId != 0L) {
+                userDeletingKeys[msgKey(account, 0L, mid)] = now
+            } else {
+                val suffix = ":$mid"
+                val matchingKeys = deletedKeysCache.keys.filter { it.startsWith("$account:") && it.endsWith(suffix) }
+                for (mk in matchingKeys) deletedKeysCache.remove(mk)
+            }
+        }
+        if (cleanIds.isEmpty()) return
+        val database = db()
+        ioExecutor.execute {
+            try {
+                database?.deleteDeletedMessages(account, dialogId, cleanIds)
+                AyuMediaManager.deleteCachedMediaForMessages(account, dialogId, cleanIds)
+            } catch (t: Throwable) {
+                FileLog.e("AyuMessageManager onUserDeletedMessages error", t)
+            }
+        }
+    }
+
     // --- Exception & filter logic ---
 
     private fun matchesExceptionRule(dialogId: Long, mode: Int, exceptions: Set<Long>): Boolean {
@@ -145,6 +196,7 @@ object AyuMessageManager {
     fun shouldSaveDeleted(account: Int, dialogId: Long, message: TLRPC.Message?): Boolean {
         if (!isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) return false
         if (dialogId == 0L || message == null || message.id <= 0) return false
+        if (isUserDeleting(account, dialogId, message.id)) return false
         if (!BalgramConfig.isAyuSaveInArchived() && isArchivedDialog(account, dialogId)) return false
         if (!matchesExceptionRule(dialogId, BalgramConfig.getAyuDeletedExcludeMode(), BalgramConfig.getAyuDeletedExceptions())) {
             return false
@@ -258,72 +310,106 @@ object AyuMessageManager {
 
     // --- Interception hooks ---
 
+    /**
+     * Synchronous variant meant to run on MessagesStorage's background storageQueue right
+     * BEFORE Telegram invokes FileLoader.deleteFiles(...), eliminating the race where media
+     * files get deleted before AyuMediaManager can copy them into filesDir/ayu_media/.
+     */
+    @JvmStatic
+    fun onMessagesDeletingSync(account: Int, dialogId: Long, messages: List<TLRPC.Message>?) {
+        persistDeletingMessages(account, dialogId, messages)
+    }
+
     @JvmStatic
     fun onMessagesDeleting(account: Int, dialogId: Long, messages: List<TLRPC.Message>?) {
         if (messages.isNullOrEmpty() || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) {
             return
         }
-        val database = db() ?: return
         val copy = ArrayList<TLRPC.Message>(messages.size)
         for (m in messages) {
             if (m.id > 0) {
                 val effectiveDialogId = if (dialogId != 0L) dialogId else MessageObject.getDialogId(m)
                 if (shouldSaveDeleted(account, effectiveDialogId, m)) {
                     markDeletedInMemory(account, effectiveDialogId, m.id)
+                    // Copy local media synchronously if already on disk to avoid racing with deleteFiles
+                    if (m.media != null && shouldSaveMedia(account, effectiveDialogId)) {
+                        try {
+                            AyuMediaManager.cacheMessageMedia(account, effectiveDialogId, m)
+                        } catch (_: Throwable) {
+                        }
+                    }
                     copy.add(m)
                 }
             }
         }
         if (copy.isEmpty()) return
-
         ioExecutor.execute {
-            val nowSec = System.currentTimeMillis() / 1000L
-            for (m in copy) {
-                try {
-                    val effectiveDialogId = if (dialogId != 0L) dialogId else MessageObject.getDialogId(m)
-                    val fromId = DialogObject.getPeerDialogId(m.from_id)
-                    val text = m.message ?: ""
-                    var mediaPath = ""
-                    var mediaMime = ""
-                    var mediaSize = 0L
-                    if (m.media != null && shouldSaveMedia(account, effectiveDialogId)) {
-                        val cached = AyuMediaManager.cacheMessageMedia(account, effectiveDialogId, m)
-                        if (cached != null) {
-                            mediaPath = cached.path
-                            mediaMime = cached.mime
-                            mediaSize = cached.size
-                        }
-                    }
-                    var rawBytes: ByteArray? = null
-                    try {
-                        val size = m.getObjectSize()
-                        if (size in 1..(512 * 1024)) {
-                            val buf = NativeByteBuffer(size)
-                            m.serializeToStream(buf)
-                            buf.position(0)
-                            rawBytes = ByteArray(buf.limit())
-                            buf.readBytes(rawBytes, false)
-                            buf.reuse()
-                        }
-                    } catch (_: Throwable) {
-                    }
-                    database.saveDeletedMessage(
-                        account = account,
-                        dialogId = effectiveDialogId,
-                        msgId = m.id,
-                        fromId = fromId,
-                        text = text,
-                        caption = "",
-                        mediaPath = mediaPath,
-                        mediaMime = mediaMime,
-                        mediaSize = mediaSize,
-                        originalDate = m.date,
-                        deletedAt = nowSec,
-                        rawTl = rawBytes
-                    )
-                } catch (t: Throwable) {
-                    FileLog.e("AyuMessageManager saveDeleted error", t)
+            persistDeletingMessages(account, dialogId, copy, alreadyFiltered = true)
+        }
+    }
+
+    private fun persistDeletingMessages(
+        account: Int,
+        dialogId: Long,
+        messages: List<TLRPC.Message>?,
+        alreadyFiltered: Boolean = false
+    ) {
+        if (messages.isNullOrEmpty() || !isEngineEnabled() || !BalgramConfig.isAyuSaveDeleted()) {
+            return
+        }
+        val database = db() ?: return
+        val nowSec = System.currentTimeMillis() / 1000L
+        for (m in messages) {
+            try {
+                if (m.id <= 0) continue
+                val effectiveDialogId = if (dialogId != 0L) dialogId else MessageObject.getDialogId(m)
+                if (!alreadyFiltered && !shouldSaveDeleted(account, effectiveDialogId, m)) {
+                    continue
                 }
+                if (isUserDeleting(account, effectiveDialogId, m.id)) continue
+                markDeletedInMemory(account, effectiveDialogId, m.id)
+                val fromId = DialogObject.getPeerDialogId(m.from_id)
+                val text = m.message ?: ""
+                var mediaPath = ""
+                var mediaMime = ""
+                var mediaSize = 0L
+                if (m.media != null && shouldSaveMedia(account, effectiveDialogId)) {
+                    val cached = AyuMediaManager.cacheMessageMedia(account, effectiveDialogId, m)
+                    if (cached != null) {
+                        mediaPath = cached.path
+                        mediaMime = cached.mime
+                        mediaSize = cached.size
+                    }
+                }
+                var rawBytes: ByteArray? = null
+                try {
+                    val size = m.getObjectSize()
+                    if (size in 1..(512 * 1024)) {
+                        val buf = NativeByteBuffer(size)
+                        m.serializeToStream(buf)
+                        buf.position(0)
+                        rawBytes = ByteArray(buf.limit())
+                        buf.readBytes(rawBytes, false)
+                        buf.reuse()
+                    }
+                } catch (_: Throwable) {
+                }
+                database.saveDeletedMessage(
+                    account = account,
+                    dialogId = effectiveDialogId,
+                    msgId = m.id,
+                    fromId = fromId,
+                    text = text,
+                    caption = "",
+                    mediaPath = mediaPath,
+                    mediaMime = mediaMime,
+                    mediaSize = mediaSize,
+                    originalDate = m.date,
+                    deletedAt = nowSec,
+                    rawTl = rawBytes
+                )
+            } catch (t: Throwable) {
+                FileLog.e("AyuMessageManager saveDeleted error", t)
             }
         }
     }
@@ -377,8 +463,21 @@ object AyuMessageManager {
 
         for (rec in savedList) {
             if (rec.msgId <= 0) continue
+            if (isUserDeleting(account, dialogId, rec.msgId)) continue
             markDeletedInMemory(account, dialogId, rec.msgId)
-            if (existingIds.contains(rec.msgId)) continue
+            val resolvedPath = rec.mediaPath.takeIf { it.isNotEmpty() && File(it).exists() }
+                ?: AyuMediaManager.findCachedMediaFile(account, dialogId, rec.msgId)?.absolutePath.orEmpty()
+            if (resolvedPath.isNotEmpty()) {
+                AyuMediaManager.registerCachedPath(account, dialogId, rec.msgId, resolvedPath)
+            }
+            if (existingIds.contains(rec.msgId)) {
+                if (resolvedPath.isNotEmpty()) {
+                    messages.firstOrNull { it.id == rec.msgId }?.let { existing ->
+                        AyuMediaManager.applyCachedMediaPath(existing, resolvedPath)
+                    }
+                }
+                continue
+            }
 
             val inWindow = if (existingIds.isEmpty()) {
                 isInitialLoading
@@ -389,7 +488,7 @@ object AyuMessageManager {
             }
             if (!inWindow) continue
 
-            val restored = deserializeDeletedMessage(rec, dialogId, selfId) ?: continue
+            val restored = deserializeDeletedMessage(account, rec, dialogId, selfId, resolvedPath) ?: continue
             messages.add(restored)
             existingIds.add(rec.msgId)
             addedAny[0] = true
@@ -404,9 +503,11 @@ object AyuMessageManager {
     }
 
     private fun deserializeDeletedMessage(
+        account: Int,
         rec: AyuDatabaseHelper.DeletedMessageRecord,
         dialogId: Long,
-        selfId: Long
+        selfId: Long,
+        resolvedMediaPath: String = ""
     ): TLRPC.Message? {
         var msg: TLRPC.Message? = null
         val raw = rec.rawTl
@@ -452,13 +553,16 @@ object AyuMessageManager {
 
         msg.id = rec.msgId
         msg.dialog_id = dialogId
-        if (rec.mediaPath.isNotEmpty()) {
-            try {
-                if (File(rec.mediaPath).exists()) {
-                    msg.attachPath = rec.mediaPath
-                }
-            } catch (_: Throwable) {
+        val finalMediaPath = resolvedMediaPath.ifBlank {
+            if (rec.mediaPath.isNotEmpty() && try { File(rec.mediaPath).exists() } catch (_: Throwable) { false }) {
+                rec.mediaPath
+            } else {
+                AyuMediaManager.findCachedMediaFile(account, dialogId, rec.msgId)?.absolutePath.orEmpty()
             }
+        }
+        if (finalMediaPath.isNotEmpty()) {
+            AyuMediaManager.registerCachedPath(account, dialogId, rec.msgId, finalMediaPath)
+            AyuMediaManager.applyCachedMediaPath(msg, finalMediaPath)
         }
         return msg
     }
@@ -785,6 +889,7 @@ object AyuMessageManager {
     fun destroyAndPurgeAll(context: Context?) {
         val ctx = context?.applicationContext ?: appContext
         BalgramConfig.setPrivacySubsystemDisabled(true)
+        AyuGhostManager.onGhostModeStateChanged(false)
         deletedKeysCache.clear()
         lastSeenCache.clear()
         lastOutboxReadMax.clear()

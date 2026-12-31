@@ -215,7 +215,7 @@ object LocalPinsManager {
 
         return if (beforeServer) {
             when {
-                local1 && local2 -> localIdx1!!.compareTo(localIdx2!!)
+                localIdx1 != null && localIdx2 != null -> localIdx1.compareTo(localIdx2)
                 local1 -> -1
                 local2 -> 1
                 else -> null
@@ -234,7 +234,7 @@ object LocalPinsManager {
             }
             when {
                 rank1 != rank2 -> rank1.compareTo(rank2)
-                rank1 == 1 -> localIdx1!!.compareTo(localIdx2!!)
+                rank1 == 1 && localIdx1 != null && localIdx2 != null -> localIdx1.compareTo(localIdx2)
                 else -> null
             }
         }

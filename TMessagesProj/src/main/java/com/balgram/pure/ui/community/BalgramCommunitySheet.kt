@@ -92,6 +92,8 @@ object BalgramCommunitySheet {
                 title = BalgramLocale.tr("Официальный канал", "Official channel"),
                 value = "@${BalgramSupportConfig.OFFICIAL_CHANNEL_USERNAME}",
                 valueColor = accent,
+                iconRes = R.drawable.msg_channel,
+                iconTint = accent,
                 showDivider = true
             ) {
                 sheetRef[0]?.dismiss()
@@ -104,6 +106,8 @@ object BalgramCommunitySheet {
                 title = BalgramLocale.tr("Чат сообщества", "Community chat"),
                 value = "@${BalgramSupportConfig.OFFICIAL_COMMUNITY_CHAT_USERNAME}",
                 valueColor = accent,
+                iconRes = R.drawable.msg_discussion,
+                iconTint = accent,
                 showDivider = true
             ) {
                 sheetRef[0]?.dismiss()
@@ -116,6 +120,8 @@ object BalgramCommunitySheet {
                 title = BalgramLocale.tr("Бот поддержки и значков", "Support & badges bot"),
                 value = "@${BalgramSupportConfig.BADGE_BOT_USERNAME}",
                 valueColor = accent,
+                iconRes = R.drawable.msg_message,
+                iconTint = accent,
                 showDivider = true
             ) {
                 sheetRef[0]?.dismiss()
@@ -126,7 +132,10 @@ object BalgramCommunitySheet {
             BalgramSettingsUi.createNavRow(
                 context = context,
                 title = "GitHub",
-                subtitle = "oworg0/balgram-pure",
+                value = "oworg0/balgram-pure",
+                valueColor = textSecondary,
+                iconRes = R.drawable.msg_link,
+                iconTint = accent,
                 showDivider = false
             ) {
                 sheetRef[0]?.dismiss()

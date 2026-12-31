@@ -432,7 +432,9 @@ public class WalletCardComponent extends FrameLayout implements NotificationCent
         // Refresh the number's recorded ink color even when sticker coverage is unchanged.
         cardNumberView.invalidate();
         ((WalletCard2DView) cardView).setStickerStyle(style);
-        usdBalanceView.setTextColor(WalletGiftPalette.tint(0xFF87EFFF, style));
+        usdBalanceView.setTextColor(com.balgram.pure.wallet.BalgramWalletCardRenderer.getUsdTextColor(
+                WalletGiftPalette.tint(0xFF87EFFF, style)
+        ));
         cardHolderView.invalidate();
     }
 

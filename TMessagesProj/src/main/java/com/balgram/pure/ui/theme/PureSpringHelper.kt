@@ -117,6 +117,7 @@ object PureSpringHelper {
             }
             ScreenTransitionType.IOS -> {
                 val parallaxOffset = w * 0.28f
+                val closeT = if (open) interpolated else clamped
                 if (open) {
                     containerView.alpha = 1f
                     containerView.scaleX = 1f
@@ -124,7 +125,7 @@ object PureSpringHelper {
                     containerView.translationY = 0f
                     containerView.translationX = w * (1f - interpolated)
 
-                    containerViewBack.alpha = 1f - 0.14f * clamped
+                    containerViewBack.alpha = 1f
                     containerViewBack.scaleX = 1f
                     containerViewBack.scaleY = 1f
                     containerViewBack.translationY = 0f
@@ -134,9 +135,9 @@ object PureSpringHelper {
                     containerViewBack.scaleX = 1f
                     containerViewBack.scaleY = 1f
                     containerViewBack.translationY = 0f
-                    containerViewBack.translationX = w * interpolated
+                    containerViewBack.translationX = w * closeT
 
-                    containerView.alpha = 0.86f + 0.14f * clamped
+                    containerView.alpha = 1f
                     containerView.scaleX = 1f
                     containerView.scaleY = 1f
                     containerView.translationY = 0f
@@ -242,6 +243,7 @@ object PureSpringHelper {
             scaleY = 1f
             translationX = 0f
             translationY = 0f
+            clipBounds = null
         }
         containerViewBack?.apply {
             alpha = 1f
@@ -249,6 +251,7 @@ object PureSpringHelper {
             scaleY = 1f
             translationX = 0f
             translationY = 0f
+            clipBounds = null
         }
     }
 }

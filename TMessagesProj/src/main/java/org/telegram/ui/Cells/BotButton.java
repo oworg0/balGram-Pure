@@ -101,19 +101,25 @@ class BotButton {
             buttonImpl != null ? buttonImpl.getColor() :
             BotInlineKeyboard.BackgroundColor.NONE;
 
+        int onButtonColor = 0;
         if (bgColor != BotInlineKeyboard.BackgroundColor.NONE) {
+            final int rawColor;
             switch (bgColor) {
                 case DANGER:
-                    paint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_botKeyboard_button_danger, resourcesProvider), 0.7f));
+                    rawColor = Theme.getColor(Theme.key_botKeyboard_button_danger, resourcesProvider);
                     break;
                 case SUCCESS:
-                    paint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_botKeyboard_button_success, resourcesProvider), 0.7f));
+                    rawColor = Theme.getColor(Theme.key_botKeyboard_button_success, resourcesProvider);
                     break;
                 case PRIMARY:
-                    paint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_botKeyboard_button_primary, resourcesProvider), 0.7f));
+                default:
+                    rawColor = Theme.getColor(Theme.key_botKeyboard_button_primary, resourcesProvider);
                     break;
             }
+            final float fillAlpha = com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive() ? 0.90f : 0.7f;
+            paint.setColor(Theme.multAlpha(rawColor, fillAlpha));
             canvas.drawPath(path, paint);
+            onButtonColor = com.balgram.pure.ui.theme.PureThemeManager.getBotButtonOnColor(rawColor, fillAlpha);
         }
         final boolean hasGradientService = resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
         if (hasGradientService && (bgColor == BotInlineKeyboard.BackgroundColor.NONE || resourcesProvider != null && resourcesProvider.isDark())) {
@@ -175,9 +181,60 @@ class BotButton {
         }
         canvas.restore();
 
+        final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
+        final Drawable cornerDrawable;
+        final int cornerPadRight;
+        final int cornerPadTop;
+        if (buttonCustom != null) {
+            cornerDrawable = isLocked ? Theme.getThemeDrawable(Theme.key_drawable_botLock, resourcesProvider) : null;
+            cornerPadRight = dp(3);
+            cornerPadTop = dp(3);
+        } else if (TLKeyboardHelper.isButtonWebView(button)) {
+            cornerDrawable = Theme.getThemeDrawable(Theme.key_drawable_botWebView, resourcesProvider);
+            cornerPadRight = dp(3);
+            cornerPadTop = dp(3);
+        } else if (buttonTypeUrl != null) {
+            if (LinkManager.isWebAppLink(buttonTypeUrl.url)) {
+                cornerDrawable = Theme.getThemeDrawable(Theme.key_drawable_botWebView, resourcesProvider);
+            } else if (isInviteButton) {
+                cornerDrawable = Theme.getThemeDrawable(Theme.key_drawable_botInvite, resourcesProvider);
+            } else {
+                cornerDrawable = Theme.getThemeDrawable(Theme.key_drawable_botLink, resourcesProvider);
+            }
+            cornerPadRight = dp(3);
+            cornerPadTop = dp(3);
+        } else if (TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeSwitchInline.class) || TLKeyboardHelper.isType(button, TL_keyboard.TL_buttonTypeRequestPeer.class)) {
+            cornerDrawable = Theme.getThemeDrawable(Theme.key_drawable_botInline, resourcesProvider);
+            cornerPadRight = dp(3);
+            cornerPadTop = dp(3);
+        } else if (TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeBuy.class) && drawBuyCard) {
+            cornerDrawable = Theme.chat_botCardDrawable;
+            cornerPadRight = dp(5);
+            cornerPadTop = dp(4);
+        } else {
+            cornerDrawable = null;
+            cornerPadRight = 0;
+            cornerPadTop = 0;
+        }
+
         canvas.save();
-        int iconWithMarginPx = iconDrawable != null || animatedEmojiDrawable != null ? dp(24 + 2) : 0;
-        float titleX = rect.left + (rect.width() - (title.getWidth() + (iconDrawable != null ? dp(4): 0)) - iconWithMarginPx) / 2f;
+        final int iconWithMarginPx = iconDrawable != null || animatedEmojiDrawable != null ? dp(24 + 2) : 0;
+        final int iconExtraPx = iconDrawable != null ? dp(4) : 0;
+        final float leftPad = dp(8);
+        final float rightPad = cornerDrawable != null
+            ? Math.max(dp(8), cornerPadRight + cornerDrawable.getIntrinsicWidth() + dp(3))
+            : dp(8);
+        final float maxTitleWidth = Math.max(1f, rect.width() - leftPad - rightPad - iconWithMarginPx - iconExtraPx);
+        title.ellipsize(maxTitleWidth);
+        final float contentWidth = title.getWidth() + iconExtraPx + iconWithMarginPx;
+        float titleX = rect.left + (rect.width() - contentWidth) / 2f;
+        final float maxTitleRight = rect.right - rightPad;
+        if (titleX + contentWidth > maxTitleRight) {
+            titleX = Math.max(rect.left + leftPad, maxTitleRight - contentWidth);
+        }
+        final android.graphics.PorterDuffColorFilter onButtonFilter = onButtonColor != 0
+            ? new android.graphics.PorterDuffColorFilter(onButtonColor, android.graphics.PorterDuff.Mode.SRC_IN)
+            : null;
         if (animatedEmojiDrawable != null) {
             final int top = (int) (rect.centerY() - dp(20) / 2f);
             animatedEmojiDrawable.setBounds(
@@ -187,59 +244,48 @@ class BotButton {
                 top + dp(20)
             );
             animatedEmojiDrawable.setAlpha(isLocked ? 128 : 255);
+            if (onButtonFilter != null) {
+                animatedEmojiDrawable.setColorFilter(onButtonFilter);
+            }
             animatedEmojiDrawable.draw(canvas);
             titleX += iconWithMarginPx;
         } else if (iconDrawable != null) {
             final int top = (int) (rect.centerY() - dp(24) / 2f);
             iconDrawable.setBounds(
-                    (int) titleX,
-                    top,
-                    (int) (titleX) + dp(24),
-                    top + dp(24)
+                (int) titleX,
+                top,
+                (int) (titleX) + dp(24),
+                top + dp(24)
             );
             iconDrawable.setAlpha(isLocked ? 128 : 255);
+            if (onButtonFilter != null) {
+                iconDrawable.setColorFilter(onButtonFilter);
+            }
             iconDrawable.draw(canvas);
             titleX += iconWithMarginPx;
         }
-        title.ellipsize(Math.max(1, rect.width() - dp(15) - iconWithMarginPx));
-        title.draw(canvas, titleX, rect.centerY(), isLocked ? 0.5f: 1f);
+        if (onButtonColor != 0) {
+            final int prevColor = title.paint.getColor();
+            final int prevLinkColor = title.paint.linkColor;
+            title.draw(canvas, titleX, rect.centerY(), onButtonColor, isLocked ? 0.5f : 1f);
+            title.paint.setColor(prevColor);
+            title.paint.linkColor = prevLinkColor;
+        } else {
+            title.draw(canvas, titleX, rect.centerY(), isLocked ? 0.5f : 1f);
+        }
         canvas.restore();
 
-        final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
-        if (buttonCustom != null) {
-            if (isLocked) {
-                final Drawable drawable = Theme.getThemeDrawable(Theme.key_drawable_botLock, resourcesProvider);
-                final int x = (int) rect.right - dp(3) - drawable.getIntrinsicWidth();
-                BaseCell.setDrawableBounds(drawable, x, rect.top + dp(3));
-                drawable.draw(canvas);
-            }
-
-        } else if (TLKeyboardHelper.isButtonWebView(button)) {
-            final Drawable drawable = Theme.getThemeDrawable(Theme.key_drawable_botWebView, resourcesProvider);
-            final int x = (int) rect.right - dp(3) - drawable.getIntrinsicWidth();
-            BaseCell.setDrawableBounds(drawable, x, rect.top + dp(3));
-            drawable.draw(canvas);
-        } else if (buttonTypeUrl != null) {
-            final Drawable drawable;
-            if (LinkManager.isWebAppLink(buttonTypeUrl.url)) {
-                drawable = Theme.getThemeDrawable(Theme.key_drawable_botWebView, resourcesProvider);
-            } else if (isInviteButton) {
-                drawable = Theme.getThemeDrawable(Theme.key_drawable_botInvite, resourcesProvider);
+        if (cornerDrawable != null) {
+            final int x = (int) rect.right - cornerPadRight - cornerDrawable.getIntrinsicWidth();
+            BaseCell.setDrawableBounds(cornerDrawable, x, rect.top + cornerPadTop);
+            if (onButtonFilter != null && cornerDrawable != Theme.chat_botCardDrawable) {
+                final android.graphics.ColorFilter prevFilter = cornerDrawable.getColorFilter();
+                cornerDrawable.setColorFilter(onButtonFilter);
+                cornerDrawable.draw(canvas);
+                cornerDrawable.setColorFilter(prevFilter);
             } else {
-                drawable = Theme.getThemeDrawable(Theme.key_drawable_botLink, resourcesProvider);
+                cornerDrawable.draw(canvas);
             }
-            int x = (int) rect.right - dp(3) - drawable.getIntrinsicWidth();
-            BaseCell.setDrawableBounds(drawable, x, rect.top + dp(3));
-            drawable.draw(canvas);
-        } else if (TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeSwitchInline.class) || TLKeyboardHelper.isType(button, TL_keyboard.TL_buttonTypeRequestPeer.class)) {
-            final Drawable drawable = Theme.getThemeDrawable(Theme.key_drawable_botInline, resourcesProvider);
-            final int x = (int) rect.right - dp(3) - drawable.getIntrinsicWidth();
-            BaseCell.setDrawableBounds(drawable, x, rect.top + dp(3));
-            drawable.draw(canvas);
-        } else if (TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeBuy.class) && drawBuyCard) {
-            final int x = (int) rect.right - dp(5) - Theme.chat_botCardDrawable.getIntrinsicWidth();
-            BaseCell.setDrawableBounds(Theme.chat_botCardDrawable, x, rect.top + dp(4));
-            Theme.chat_botCardDrawable.draw(canvas);
         }
 
         canvas.restore();

@@ -270,6 +270,15 @@ object GoogleFontsCatalog {
             isVariable = true
         ),
         CatalogFont(
+            id = "commissioner",
+            displayName = "Commissioner",
+            category = Category.SANS,
+            subtitleRu = "Без засечек • Гуманистический вариативный",
+            subtitleEn = "Sans-serif • Humanist variable grotesque",
+            regularUrl = "${GH_OFL}commissioner/Commissioner%5BFLAR%2CVOLM%2Cslnt%2Cwght%5D.ttf",
+            isVariable = true
+        ),
+        CatalogFont(
             id = "noto_serif",
             displayName = "Noto Serif",
             category = Category.SERIF,

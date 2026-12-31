@@ -2142,26 +2142,29 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
 
     private void updateBalanceTransitionColors(float progress) {
         final int actionBarTextColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        final int cardBalanceColor = com.balgram.pure.wallet.BalgramWalletCardRenderer.getBalanceTextColor(Color.WHITE);
+        final int cardUsdColor = com.balgram.pure.wallet.BalgramWalletCardRenderer.getUsdTextColor(card.stickerColor(0xFF87EFFF));
+        final int cardUnitColor = com.balgram.pure.wallet.BalgramWalletCardRenderer.getUnitTextColor(card.stickerColor(0xFF6DDCFF));
         balanceView.setTextColor(AndroidUtilities.lerpColor(
-                Color.WHITE,
+                cardBalanceColor,
                 actionBarTextColor,
                 progress
         ));
         usdBalanceView.setTextColor(AndroidUtilities.lerpColor(
-                card.stickerColor(0xFF87EFFF),
+                cardUsdColor,
                 ColorUtils.setAlphaComponent(actionBarTextColor, Math.round(255 * 0.56f)),
                 progress
         ));
         if (balanceGramIconSpan != null) {
             balanceGramIconSpan.setOverrideColor(AndroidUtilities.lerpColor(
-                    Color.WHITE,
+                    cardBalanceColor,
                     getThemedColor(Theme.key_featuredStickers_addButton),
                     progress
             ));
         }
         if (balanceGramLabelSpan != null) {
             balanceGramLabelSpan.setColor(ColorUtils.setAlphaComponent(
-                    card.stickerColor(0xFF6DDCFF),
+                    cardUnitColor,
                     Math.round(255 * (1.0f - progress))
             ));
         }

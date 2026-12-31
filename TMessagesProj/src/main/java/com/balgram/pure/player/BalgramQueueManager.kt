@@ -99,7 +99,7 @@ object BalgramQueueManager {
 
         syncCurrentIndex(mc, playing)
         NotificationCenter.getInstance(playing.currentAccount)
-            .postNotificationName(NotificationCenter.musicDidLoad, playing.dialogId, playlist)
+            .postNotificationName(NotificationCenter.moreMusicDidLoad, 0)
         context?.let {
             Toast.makeText(
                 it,
@@ -150,7 +150,7 @@ object BalgramQueueManager {
         }
         syncCurrentIndex(mc, playing)
         NotificationCenter.getInstance(playing.currentAccount)
-            .postNotificationName(NotificationCenter.musicDidLoad, playing.dialogId, playlist)
+            .postNotificationName(NotificationCenter.moreMusicDidLoad, 0)
         context?.let {
             Toast.makeText(
                 it,
@@ -267,7 +267,7 @@ object BalgramQueueManager {
             if (playing != null) {
                 syncCurrentIndex(mc, playing)
                 NotificationCenter.getInstance(playing.currentAccount)
-                    .postNotificationName(NotificationCenter.musicDidLoad, playing.dialogId, mc.playlist)
+                    .postNotificationName(NotificationCenter.moreMusicDidLoad, 0)
             }
             updateCount()
             onQueueChanged?.invoke()

@@ -1690,9 +1690,44 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
     }
 
+    private com.balgram.pure.ui.PredictiveBackHelper.Registration predictiveBackRegistration;
+
+    protected boolean canAnimatePredictiveBack() {
+        return !dismissed && !isKeyboardVisible() && containerView != null
+                && (simpleMenuOverlay == null || !simpleMenuOverlay.isOpened());
+    }
+
+    private void registerPredictiveBackIfNeeded() {
+        if (attachedFragment != null || predictiveBackRegistration != null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getWindow() != null) {
+            predictiveBackRegistration = com.balgram.pure.ui.PredictiveBackHelper.registerSheetDismiss(
+                    getWindow().getOnBackInvokedDispatcher(),
+                    containerView,
+                    backDrawable,
+                    this::onContainerViewTranslation,
+                    this::canAnimatePredictiveBack,
+                    this::onBackPressed
+            );
+        }
+    }
+
+    private void unregisterPredictiveBack() {
+        if (predictiveBackRegistration != null) {
+            predictiveBackRegistration.unregister();
+            predictiveBackRegistration = null;
+        }
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
+        registerPredictiveBackIfNeeded();
+    }
+
+    @Override
+    protected void onStop() {
+        unregisterPredictiveBack();
+        super.onStop();
     }
 
     public void setUseLightStatusBar(boolean value) {
@@ -2367,6 +2402,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void dismissInternal() {
+        unregisterPredictiveBack();
         if (attachedFragment != null) {
             attachedFragment.removeSheet(this);
             AndroidUtilities.removeFromParent(container);

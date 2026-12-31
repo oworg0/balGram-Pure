@@ -51,6 +51,10 @@ public class ChatActivityBlurredRoundPageDownButton extends FrameLayout {
         if (counterView == null) {
             counterView = new CounterView(getContext(), resourcesProvider);
             counterView.setReverse(reversedCounter);
+            if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isClassic()
+                    || com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
+                counterView.setBackgroundAlpha(196);
+            }
             addView(counterView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28, Gravity.TOP));
         }
 

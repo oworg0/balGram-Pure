@@ -1064,6 +1064,30 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    private int purePillPadX() {
+        return getParent() instanceof ProfileChannelCell ? 0 : com.balgram.pure.ui.theme.PureGraphicsHelper.getDialogPillInsetXPx();
+    }
+
+    private int purePillInnerW() {
+        return getMeasuredWidth() - 2 * purePillPadX();
+    }
+
+    private int purePillExtraH() {
+        return getParent() instanceof ProfileChannelCell ? 0 : dp(com.balgram.pure.ui.theme.PureGraphicsHelper.getDialogPillExtraHeightDp(
+            useForceThreeLines || SharedConfig.useThreeLinesLayout,
+            isForumCell() && !isTransitionSupport && !collapsed,
+            isTopic
+        ));
+    }
+
+    private int purePillShiftY() {
+        return getParent() instanceof ProfileChannelCell ? 0 : com.balgram.pure.ui.theme.PureGraphicsHelper.getDialogPillContentShiftYPx(
+            useForceThreeLines || SharedConfig.useThreeLinesLayout,
+            isForumCell() && !isTransitionSupport && !collapsed,
+            isTopic
+        );
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (emojiStatusView != null) {
@@ -1079,7 +1103,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             );
         }
         if (isTopic) {
-            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault) + (hasTags() && (!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) ? (isForumCell() ? addForumHeightForTags : addHeightForTags) : 0)) + (useSeparator ? 1 : 0));
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault) + (hasTags() && (!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) ? (isForumCell() ? addForumHeightForTags : addHeightForTags) : 0)) + purePillExtraH() + (useSeparator ? 1 : 0));
             checkTwoLinesForName();
         }
 
@@ -1092,7 +1116,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int height;
         if (isForumCell() && !isTransitionSupport && !collapsed) {
             int baseDp = useForceThreeLines || SharedConfig.useThreeLinesLayout ? 86 : 91;
-            height = dp(com.balgram.pure.ui.theme.PureGraphicsHelper.adjustDialogHeightDp(baseDp, useForceThreeLines || SharedConfig.useThreeLinesLayout));
+            height = dp(com.balgram.pure.ui.theme.PureGraphicsHelper.adjustDialogHeightDp(baseDp, useForceThreeLines || SharedConfig.useThreeLinesLayout)) + purePillExtraH();
             if (useSeparator) {
                 height += 1;
             }
@@ -1108,7 +1132,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int getCollapsedHeight() {
         boolean three = useForceThreeLines || SharedConfig.useThreeLinesLayout;
         int baseDp = three ? heightThreeLines : heightDefault;
-        int height = dp(com.balgram.pure.ui.theme.PureGraphicsHelper.adjustDialogHeightDp(baseDp, three));
+        int height = dp(com.balgram.pure.ui.theme.PureGraphicsHelper.adjustDialogHeightDp(baseDp, three)) + purePillExtraH();
         if (useSeparator || true) {
             height += 1;
         }
@@ -1144,12 +1168,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (checkBox != null) {
             int paddingStart = dp(messagePaddingStart - (useForceThreeLines || SharedConfig.useThreeLinesLayout ? 29 : 27));
             int x, y;
+            int pX = purePillPadX();
+            int pY = purePillShiftY();
             if (inPreviewMode) {
-                x = dp(8);//LocaleController.isRTL ? (right - left) - paddingStart : paddingStart;
+                x = dp(8) + (LocaleController.isRTL ? -pX : pX);//LocaleController.isRTL ? (right - left) - paddingStart : paddingStart;
                 y = (getMeasuredHeight() - checkBox.getMeasuredHeight()) >> 1;
             } else {
-                x = LocaleController.isRTL ? (right - left) - paddingStart : paddingStart;
-                y = dp(chekBoxPaddingTop + (useForceThreeLines || SharedConfig.useThreeLinesLayout ? 6 : 0));
+                x = (LocaleController.isRTL ? (right - left) - paddingStart - pX : paddingStart + pX);
+                y = dp(chekBoxPaddingTop + (useForceThreeLines || SharedConfig.useThreeLinesLayout ? 6 : 0)) + pY;
             }
             checkBox.layout(x, y, x + checkBox.getMeasuredWidth(), y + checkBox.getMeasuredHeight());
         }
@@ -1333,6 +1359,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 return;
             }
         }
+        com.balgram.pure.ui.theme.PureGraphicsHelper.ensureDialogPaints();
 
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {
             Theme.dialogs_namePaint[0].setTextSize(dp(17));
@@ -1440,7 +1467,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         nameLockLeft = dp(messagePaddingStart + 6);
                         nameLeft = dp(messagePaddingStart + 10) + Theme.dialogs_lockDrawable.getIntrinsicWidth();
                     } else {
-                        nameLockLeft = getMeasuredWidth() - dp(messagePaddingStart + 6) - Theme.dialogs_lockDrawable.getIntrinsicWidth();
+                        nameLockLeft = purePillInnerW() - dp(messagePaddingStart + 6) - Theme.dialogs_lockDrawable.getIntrinsicWidth();
                         nameLeft = dp(22);
                     }
                 } else {
@@ -1449,7 +1476,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         nameLockLeft = dp(messagePaddingStart + 4);
                         nameLeft = dp(messagePaddingStart + 8) + Theme.dialogs_lockDrawable.getIntrinsicWidth();
                     } else {
-                        nameLockLeft = getMeasuredWidth() - dp(messagePaddingStart + 4) - Theme.dialogs_lockDrawable.getIntrinsicWidth();
+                        nameLockLeft = purePillInnerW() - dp(messagePaddingStart + 4) - Theme.dialogs_lockDrawable.getIntrinsicWidth();
                         nameLeft = dp(18);
                     }
                 }
@@ -1600,14 +1627,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             drawVerified = !forbidVerified && user.verified;
                             drawBotVerified = !forbidVerified && !UserObject.isUserSelf(user) && user.bot_verification_icon != 0;
                         }
-                        final boolean pureIsSavedRow = currentDialogId == UserConfig.getInstance(currentAccount).getClientUserId() || UserObject.isUserSelf(user);
-                        final boolean pureLocalBadge = !pureIsSavedRow && com.balgram.pure.premium.BalgramLocalPremium.shouldShowLocalStatusOrBadge(user);
-                        drawPremium = !com.balgram.pure.utils.BalgramTweaksHelper.shouldHideEmojiStatus() && drawScam != DRAW_SCAM_SPAM && ((MessagesController.getInstance(currentAccount).isPremiumUser(user) && UserConfig.getInstance(currentAccount).clientUserId != user.id) || pureLocalBadge) && user.id != 0;
+                        drawPremium = !com.balgram.pure.utils.BalgramTweaksHelper.shouldHideEmojiStatus() && drawScam != DRAW_SCAM_SPAM && MessagesController.getInstance(currentAccount).isPremiumUser(user) && UserConfig.getInstance(currentAccount).clientUserId != user.id && user.id != 0;
                         if (drawPremium) {
                             Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
-                            if (!pureIsSavedRow && emojiStatusId == null && com.balgram.pure.premium.BalgramLocalPremium.hasLocalEmojiStatusForUser(user)) {
-                                emojiStatusId = com.balgram.pure.premium.BalgramLocalPremium.getLocalEmojiStatusDocId();
-                            }
                             emojiStatus.center = LocaleController.isRTL;
                             if (emojiStatusId != null) {
                                 nameLayoutEllipsizeByGradient = true;
@@ -2008,7 +2030,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                     }
                                     if (message.hasHighlightedWords() && !TextUtils.isEmpty(message.messageOwner.message)) {
                                         CharSequence text = message.messageTrimmedToHighlight;
-                                        int w = getMeasuredWidth() - dp(messagePaddingStart + 23 + 24);
+                                        int w = purePillInnerW() - dp(messagePaddingStart + 23 + 24);
                                         if (hasNameInMessage) {
                                             if (!TextUtils.isEmpty(messageNameString)) {
                                                 w -= currentMessagePaint.measureText(messageNameString.toString());
@@ -2106,7 +2128,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                             if (message.messageTrimmedToHighlight != null) {
                                                 messageString = message.messageTrimmedToHighlight;
                                             }
-                                            int w = getMeasuredWidth() - dp(messagePaddingStart + 23 );
+                                            int w = purePillInnerW() - dp(messagePaddingStart + 23 );
                                             if (message.messageTrimmedToHighlightCut) {
                                                 messageString = AndroidUtilities.ellipsizeCenterEnd(messageString, message.highlightedWords.get(0), w, currentMessagePaint, 130);
                                             }
@@ -2139,7 +2161,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         if (message.messageTrimmedToHighlight != null) {
                                             messageString = message.messageTrimmedToHighlight;
                                         }
-                                        int w = getMeasuredWidth() - dp(messagePaddingStart + 23 + (thumbSize + 2) * thumbsCount - 2 + 5);
+                                        int w = purePillInnerW() - dp(messagePaddingStart + 23 + (thumbSize + 2) * thumbsCount - 2 + 5);
                                         if (message.messageTrimmedToHighlightCut) {
                                             messageString = AndroidUtilities.ellipsizeCenterEnd(messageString, message.highlightedWords.get(0), w, currentMessagePaint, 130);
                                         }
@@ -2387,7 +2409,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             timeLayout = new StaticLayout(timeString, tp, timeWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             timeWidth += dp((getIsPinned() || drawLocalPin) ? 24 : 0);
             if (!LocaleController.isRTL) {
-                timeLeft = getMeasuredWidth() - dp(15) - timeWidth;
+                timeLeft = purePillInnerW() - dp(15) - timeWidth;
             } else {
                 timeLeft = dp(15);
             }
@@ -2409,9 +2431,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (!LocaleController.isRTL) {
-            nameWidth = getMeasuredWidth() - nameLeft - dp(14 + 8) - timeWidth;
+            nameWidth = purePillInnerW() - nameLeft - dp(14 + 8) - timeWidth;
         } else {
-            nameWidth = getMeasuredWidth() - nameLeft - dp(messagePaddingStart + 5 + 8) - timeWidth;
+            nameWidth = purePillInnerW() - nameLeft - dp(messagePaddingStart + 5 + 8) - timeWidth;
             nameLeft += timeWidth;
         }
         if (drawNameLock) {
@@ -2566,11 +2588,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             pinTop = dp(compact3 ? 37 : 43);
             countTop = dp(compact3 ? 36f : 42.33f);
             checkDrawTop = dp(compact3 ? 9 : 13);
-            messageWidth = getMeasuredWidth() - dp(messagePaddingStart + 21);
+            messageWidth = purePillInnerW() - dp(messagePaddingStart + 21);
 
             if (LocaleController.isRTL) {
                 buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(16);
-                avatarLeft = getMeasuredWidth() - dp(56 + avatarStart);
+                avatarLeft = purePillInnerW() - dp(56 + avatarStart);
                 thumbLeft = avatarLeft - dp(13 + 18);
             } else {
                 buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(messagePaddingStart + 6);
@@ -2590,12 +2612,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             pinTop = dp(compact ? 32 : 39);
             countTop = isTopic ? dp(compact ? 29f : 35f) : dp(compact ? 31f : 38f);
             checkDrawTop = dp(compact ? 12 : 17);
-            messageWidth = getMeasuredWidth() - dp(messagePaddingStart + 20 - (LocaleController.isRTL ? 0 : 12));
+            messageWidth = purePillInnerW() - dp(messagePaddingStart + 20 - (LocaleController.isRTL ? 0 : 12));
 
             int avSize = dp(compact ? 46 : 52);
             if (LocaleController.isRTL) {
                 buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(22);
-                avatarLeft = getMeasuredWidth() - avSize - dp(avatarStart);
+                avatarLeft = purePillInnerW() - avSize - dp(avatarStart);
                 thumbLeft = avatarLeft - dp(11 + (thumbsCount * (thumbSize + 2) - 2));
             } else {
                 buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(messagePaddingStart + 4);
@@ -2608,11 +2630,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
         if (LocaleController.isRTL) {
-            tagsRight = getMeasuredWidth() - dp(messagePaddingStart);
+            tagsRight = purePillInnerW() - dp(messagePaddingStart);
             tagsLeft = dp(64);
         } else {
             tagsLeft = messageLeft;
-            tagsRight = getMeasuredWidth() - dp(64);
+            tagsRight = purePillInnerW() - dp(64);
         }
         if (twoLinesForName) {
             messageNameTop += dp(20);
@@ -2623,7 +2645,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         if (getIsPinned()) {
             if (!LocaleController.isRTL) {
-                pinLeft = getMeasuredWidth() - Theme.dialogs_pinnedDrawable.getIntrinsicWidth() - dp(14);
+                pinLeft = purePillInnerW() - Theme.dialogs_pinnedDrawable.getIntrinsicWidth() - dp(14);
             } else {
                 pinLeft = dp(14);
             }
@@ -2632,7 +2654,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             int w = dp(21 + 8);
             messageWidth -= w;
             if (!LocaleController.isRTL) {
-                errorLeft = getMeasuredWidth() - dp(36.3333f);
+                errorLeft = purePillInnerW() - dp(36.3333f);
             } else {
                 errorLeft = dp(15.666f);
                 messageLeft += w;
@@ -2647,7 +2669,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 int w = countWidth + dp(BADGE_GAP);
                 messageWidth -= w;
                 if (!LocaleController.isRTL) {
-                    countLeft = getMeasuredWidth() - dp(BADGE_MARGIN) - (countWidth + dp(BADGE_TEXT_PADDING * 2));
+                    countLeft = purePillInnerW() - dp(BADGE_MARGIN) - (countWidth + dp(BADGE_TEXT_PADDING * 2));
                 } else {
                     countLeft = dp(BADGE_MARGIN);
                     messageLeft += w;
@@ -2669,7 +2691,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 int w = mentionWidth + dp(BADGE_GAP);
                 messageWidth -= w;
                 if (!LocaleController.isRTL) {
-                    mentionLeft = getMeasuredWidth() - (mentionWidth + dp(BADGE_TEXT_PADDING * 2)) - dp(BADGE_MARGIN) - (countWidth != 0 ? countWidth + dp(BADGE_GAP) : 0);
+                    mentionLeft = purePillInnerW() - (mentionWidth + dp(BADGE_TEXT_PADDING * 2)) - dp(BADGE_MARGIN) - (countWidth != 0 ? countWidth + dp(BADGE_GAP) : 0);
                 } else {
                     mentionLeft = dp(BADGE_MARGIN) + (countWidth != 0 ? countWidth + dp(BADGE_GAP) : 0);
                     messageLeft += w;
@@ -2685,7 +2707,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 int w = dp(25);
                 messageWidth -= w;
                 if (!LocaleController.isRTL) {
-                    reactionMentionLeft = getMeasuredWidth() - dp(BADGE_SIZE + BADGE_MARGIN);
+                    reactionMentionLeft = purePillInnerW() - dp(BADGE_SIZE + BADGE_MARGIN);
                     if (drawMention) {
                         reactionMentionLeft -= (mentionWidth != 0 ? (mentionWidth + dp(BADGE_GAP)) : 0);
                     }
@@ -2710,7 +2732,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 int w = dp(25);
                 messageWidth -= w;
                 if (!LocaleController.isRTL) {
-                    pollVotesMentionLeft = getMeasuredWidth() - dp(BADGE_SIZE + BADGE_MARGIN);
+                    pollVotesMentionLeft = purePillInnerW() - dp(BADGE_SIZE + BADGE_MARGIN);
                     if (drawReactionMention) {
                         pollVotesMentionLeft -= dp(25);
                     }
@@ -2748,7 +2770,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 y = isTopic ? dp(33) : dp(36);
             }
             if (!LocaleController.isRTL) {
-                openButtonRect.set(getMeasuredWidth() - buttonWidth - dp(13), y, getMeasuredWidth() - dp(13), y + dp(28));
+                openButtonRect.set(purePillInnerW() - buttonWidth - dp(13), y, purePillInnerW() - dp(13), y + dp(28));
             } else {
                 openButtonRect.set(dp(13), y, dp(13) + buttonWidth, y + dp(28));
                 messageLeft += buttonWidth + p;
@@ -2785,7 +2807,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 badgesWidth += (int) openButtonRect.width() + dp(4);
             }
             gramTransferLeft = LocaleController.isRTL ? dp(BADGE_MARGIN) + badgesWidth
-                : getMeasuredWidth() - dp(BADGE_MARGIN + 28) - badgesWidth;
+                : purePillInnerW() - dp(BADGE_MARGIN + 28) - badgesWidth;
             messageWidth -= dp(32);
             if (LocaleController.isRTL) {
                 messageLeft += dp(32);
@@ -3309,10 +3331,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public boolean isPointInsideAvatar(float x, float y) {
+        int pX = purePillPadX();
         if (!LocaleController.isRTL) {
-            return x >= 0 && x < dp(60);
+            return x >= 0 && x < dp(60) + pX;
         } else {
-            return x >= getMeasuredWidth() - dp(60) && x < getMeasuredWidth();
+            return x >= getMeasuredWidth() - dp(60) - pX && x < getMeasuredWidth();
         }
     }
 
@@ -4221,6 +4244,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             canvas.translate(0, collapseOffset);
             gty += collapseOffset;
         }
+        final int purePadX = purePillPadX();
+        final int pureShiftY = purePillShiftY();
+        final boolean applyPurePillShift = purePadX != 0 || pureShiftY != 0;
+        if (applyPurePillShift) {
+            canvas.save();
+            canvas.translate(purePadX, pureShiftY);
+            gtx += purePadX;
+            gty += pureShiftY;
+        }
 
         if (rightFragmentOpenedProgress != 1) {
             int restoreToCount = -1;
@@ -4300,12 +4332,20 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), 255, Canvas.ALL_SAVE_FLAG);
                     canvas.clipRect(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight());
                 }
+                int pureNameColor;
                 if (currentDialogFolderId != 0) {
-                    Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider));
+                    pureNameColor = Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider);
                 } else if (encryptedChat != null || customDialog != null && customDialog.type == 2) {
-                    Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_secretName, resourcesProvider));
+                    pureNameColor = Theme.getColor(Theme.key_chats_secretName, resourcesProvider);
                 } else {
-                    Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_name, resourcesProvider));
+                    pureNameColor = Theme.getColor(Theme.key_chats_name, resourcesProvider);
+                }
+                pureNameColor = com.balgram.pure.ui.theme.PureGraphicsHelper.resolveDialogNameColor(pureNameColor);
+                Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = pureNameColor);
+                Theme.dialogs_namePaint[paintIndex].setAlpha(255);
+                if (nameLayout.getPaint() != Theme.dialogs_namePaint[paintIndex]) {
+                    nameLayout.getPaint().setColor(pureNameColor);
+                    nameLayout.getPaint().setAlpha(255);
                 }
                 canvas.save();
                 canvas.translate(nameLeft + nameLayoutTranslateX, nameTop);
@@ -4515,31 +4555,38 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 if (lastTopicMessageUnread && topMessageTopicEndIndex != topMessageTopicStartIndex && (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT || dialogsType == DialogsActivity.DIALOGS_TYPE_FOLDER1 || dialogsType == DialogsActivity.DIALOGS_TYPE_FOLDER2)) {
-                    canvasButton.setColor(ColorUtils.setAlphaComponent(currentMessagePaint.getColor(), Theme.isCurrentThemeDark() ? 36 : 26));
-                    if (!buttonCreated) {
-                        canvasButton.rewind();
-                        if (topMessageTopicEndIndex != topMessageTopicStartIndex && topMessageTopicEndIndex > 0) {
-                            float top = messageTop;
-                            if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
-                                top -= dp(isForumCell() ? 10 : 11);
+                    if (!com.balgram.pure.ui.theme.PureUiStyleHelper.isClassic()) {
+                        com.balgram.pure.ui.theme.PureGraphicsHelper.drawForumTopicChips(
+                            canvas, messageLayout, messageLeft, messageTop,
+                            hasTags(), topMessageTopicEndIndex, currentMessagePaint.getColor(), Theme.dialogs_forum_arrowDrawable
+                        );
+                    } else {
+                        canvasButton.setColor(ColorUtils.setAlphaComponent(currentMessagePaint.getColor(), Theme.isCurrentThemeDark() ? 36 : 26));
+                        if (!buttonCreated) {
+                            canvasButton.rewind();
+                            if (topMessageTopicEndIndex != topMessageTopicStartIndex && topMessageTopicEndIndex > 0) {
+                                float top = messageTop;
+                                if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
+                                    top -= dp(isForumCell() ? 10 : 11);
+                                }
+                                AndroidUtilities.rectTmp.set(messageLeft + dp(2) + messageLayout.getPrimaryHorizontal(0), top, messageLeft + messageLayout.getPrimaryHorizontal(Math.min(messageLayout.getText().length(), topMessageTopicEndIndex)) - dp(3), buttonTop - dp(4));
+                                AndroidUtilities.rectTmp.inset(-dp(8), -dp(4));
+                                if (AndroidUtilities.rectTmp.right > AndroidUtilities.rectTmp.left) {
+                                    canvasButton.addRect(AndroidUtilities.rectTmp);
+                                }
                             }
-                            AndroidUtilities.rectTmp.set(messageLeft + dp(2) + messageLayout.getPrimaryHorizontal(0), top, messageLeft + messageLayout.getPrimaryHorizontal(Math.min(messageLayout.getText().length(), topMessageTopicEndIndex)) - dp(3), buttonTop - dp(4));
-                            AndroidUtilities.rectTmp.inset(-dp(8), -dp(4));
-                            if (AndroidUtilities.rectTmp.right > AndroidUtilities.rectTmp.left) {
-                                canvasButton.addRect(AndroidUtilities.rectTmp);
-                            }
+
+                            float buttonLayoutLeft = buttonLayout.getLineLeft(0);
+                            AndroidUtilities.rectTmp.set(buttonLeft + buttonLayoutLeft + dp(2), buttonTop + dp(2), buttonLeft + buttonLayoutLeft + buttonLayout.getLineWidth(0) + dp(12), buttonTop + buttonLayout.getHeight());
+                            AndroidUtilities.rectTmp.inset(-dp(8), -dp(3));
+                            canvasButton.addRect(AndroidUtilities.rectTmp);
                         }
+                        canvasButton.draw(canvas);
 
-                        float buttonLayoutLeft = buttonLayout.getLineLeft(0);
-                        AndroidUtilities.rectTmp.set(buttonLeft + buttonLayoutLeft + dp(2), buttonTop + dp(2), buttonLeft + buttonLayoutLeft + buttonLayout.getLineWidth(0) + dp(12), buttonTop + buttonLayout.getHeight());
-                        AndroidUtilities.rectTmp.inset(-dp(8), -dp(3));
-                        canvasButton.addRect(AndroidUtilities.rectTmp);
+                        Theme.dialogs_forum_arrowDrawable.setAlpha(125);
+                        setDrawableBounds(Theme.dialogs_forum_arrowDrawable, AndroidUtilities.rectTmp.right - dp(18), AndroidUtilities.rectTmp.top + (AndroidUtilities.rectTmp.height() - Theme.dialogs_forum_arrowDrawable.getIntrinsicHeight()) / 2f);
+                        Theme.dialogs_forum_arrowDrawable.draw(canvas);
                     }
-                    canvasButton.draw(canvas);
-
-                    Theme.dialogs_forum_arrowDrawable.setAlpha(125);
-                    setDrawableBounds(Theme.dialogs_forum_arrowDrawable, AndroidUtilities.rectTmp.right - dp(18), AndroidUtilities.rectTmp.top + (AndroidUtilities.rectTmp.height() - Theme.dialogs_forum_arrowDrawable.getIntrinsicHeight()) / 2f);
-                    Theme.dialogs_forum_arrowDrawable.draw(canvas);
                 }
 
 
@@ -4908,7 +4955,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (tags != null && !tags.isEmpty()) {
                 canvas.save();
-                canvas.translate(tagsLeft, getMeasuredHeight() - dp(21.66f) - (useSeparator ? 1 : 0));
+                canvas.translate(tagsLeft, getMeasuredHeight() - pureShiftY - (pureShiftY > 0 ? dp(4) : 0) - dp(21.66f) - (useSeparator ? 1 : 0));
                 tags.draw(canvas, tagsRight - tagsLeft);
                 canvas.restore();
             }
@@ -4991,6 +5038,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             drawCounter(canvas, drawCounterMuted, countTop, countLeftLocal, countLeftOld, rightFragmentOpenedProgress, true);
         }
 
+        if (applyPurePillShift) {
+            canvas.restore();
+        }
         if (collapseOffset != 0) {
             canvas.restore();
         }

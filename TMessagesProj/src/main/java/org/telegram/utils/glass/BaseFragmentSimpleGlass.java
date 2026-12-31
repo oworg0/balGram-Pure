@@ -155,7 +155,11 @@ public class BaseFragmentSimpleGlass {
 
     @NonNull
     public Drawable createActionBarFadeDrawable(View view) {
-        return createActionBarFadeDrawable(glassEngine, glassSourceForFadeDrawable, glassBackgroundSourceColor, view);
+        final Drawable drawable = createActionBarFadeDrawable(glassEngine, glassSourceForFadeDrawable, glassBackgroundSourceColor, view);
+        if (drawable instanceof GlassFadeBlurredDrawable) {
+            ((GlassFadeBlurredDrawable) drawable).setUseActionBarColorWhenFlat(true);
+        }
+        return drawable;
     }
 
     /**
@@ -271,7 +275,12 @@ public class BaseFragmentSimpleGlass {
         contentView.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         if (header instanceof SimpleActionBar) {
             final SimpleActionBar simpleActionBar = (SimpleActionBar) header;
-            simpleActionBar.setExtraHeight(dp(6));
+            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
+                simpleActionBar.setExtraHeight(0);
+                com.balgram.pure.ui.theme.PureUiStyleHelper.applySimpleActionBarStyle(simpleActionBar, resourceProvider);
+            } else {
+                simpleActionBar.setExtraHeight(dp(6));
+            }
             simpleActionBar.setupGlass(factory, BlurredBackgroundProviderImpl.simpleActionBar(resourceProvider));
             simpleActionBar.setMenuGlass(menuFactory, menuGlassSource);
         } else if (header instanceof ActionBar) {

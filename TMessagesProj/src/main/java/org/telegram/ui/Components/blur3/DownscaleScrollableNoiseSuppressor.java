@@ -216,12 +216,6 @@ public class DownscaleScrollableNoiseSuppressor {
             canvas.drawRenderNode(renderNode);
             renderNodeOriginalWithOffset.endRecording();
 
-            renderNodeDownsampled[0].setPosition(0, 0, downsampledWidth, downsampledHeight);
-            canvas = renderNodeDownsampled[0].beginRecording(downsampledWidth, downsampledHeight);
-            canvas.scale(scaleX, scaleY);
-            canvas.drawRenderNode(renderNodeOriginalWithOffset);
-            renderNodeDownsampled[0].endRecording();
-
             for (int a = 0; a < renderNodeDownsampled.length; a++) {
                 renderNodeDownsampled[a].setPosition(0, 0, downsampledWidth, downsampledHeight);
                 canvas = renderNodeDownsampled[a].beginRecording(downsampledWidth, downsampledHeight);
@@ -251,6 +245,19 @@ public class DownscaleScrollableNoiseSuppressor {
         public void setScale(int scaleX, int scaleY) {
             this.scaleX = scaleX;
             this.scaleY = scaleY;
+        }
+
+        public void discardDisplayLists() {
+            renderNodeOriginalWithOffset.discardDisplayList();
+            for (RenderNode rn : renderNodeDownsampled) {
+                rn.discardDisplayList();
+            }
+            if (!simpleMode) {
+                for (RenderNode rn : renderNodeRestored) {
+                    rn.discardDisplayList();
+                }
+            }
+            lastHash = 0;
         }
 
         public void onScrolled(float dx, float dy) {
@@ -545,6 +552,22 @@ public class DownscaleScrollableNoiseSuppressor {
         sourcePart.invalidate();
 
         recordingPos = null;
+    }
+
+    public void discardDisplayLists() {
+        for (RenderNode rn : resultRenderNodes) {
+            rn.discardDisplayList();
+        }
+        for (int a = 0; a < rectRenderNodes.size(); a++) {
+            final SourcePart part = rectRenderNodes.get(a);
+            part.renderNode.discardDisplayList();
+            part.lastHash = 0;
+            part.renderNodesForBlur.discardDisplayLists();
+            if (part.renderNodesForGlass != null) {
+                part.renderNodesForGlass.discardDisplayLists();
+            }
+        }
+        lastHash = 0;
     }
 
     public void drawDebugPositions(Canvas canvas) {
