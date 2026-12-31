@@ -25,3 +25,6 @@ TMessagesProj/jni/ffmpeg/build_android
 *.bak
 .env
 .env.*
+
+AGENTS.md
+/*.py
