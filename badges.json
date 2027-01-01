@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798752998969,
+  "updated_at": 1798796663535,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -56,8 +56,8 @@
       "hash": "8c9f569c4d794d6b",
       "type": "official",
       "hof": false,
-      "hof_name": "balGram CI",
-      "display_name": "balGram CI",
+      "hof_name": "balGram Releases",
+      "display_name": "balGram Releases",
       "since": "2026-12"
     },
     {
