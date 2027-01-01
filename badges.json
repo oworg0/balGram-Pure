@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": 1798796705132,
+  "updated_at": 1798796754476,
   "badges": [
     {
       "hash": "3f35ef838a893823",
@@ -43,6 +43,15 @@
       "hof_name": "balGram Support Bot",
       "display_name": "balGram Support Bot",
       "since": "2026-12"
+    },
+    {
+      "hash": "5f4dfcba7035435a",
+      "type": "official",
+      "particle": 5,
+      "hof": false,
+      "hof_name": "balGram Forum",
+      "display_name": "balGram Forum",
+      "since": "2027-01"
     },
     {
       "hash": "8c9f569c4d794d6b",
