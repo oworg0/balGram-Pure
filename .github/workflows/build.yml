@@ -54,14 +54,23 @@ jobs:
       - name: Set up Gradle with cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Configure optional release keystore
+      - name: Configure release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.BALGRAM_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.BALGRAM_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.BALGRAM_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.BALGRAM_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            BUILD_TYPE="release"
+          else
+            BUILD_TYPE="${{ inputs.build_type }}"
+          fi
+          if [[ "$BUILD_TYPE" == "release" ]]; then
+            if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "Release builds require BALGRAM_KEYSTORE_BASE64 and BALGRAM signing secrets." >&2
+              exit 1
+            fi
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/balgram-release.keystore"
             {
               echo "BALGRAM_STORE_FILE=$RUNNER_TEMP/balgram-release.keystore"
