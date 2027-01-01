@@ -464,7 +464,7 @@ Resource modifications must account for density, theme, RTL (the app manifest di
 At the time this context was created:
 
 - Working tree was clean.
-- Branch: `congenial-lamp`.
+- Branch: `balgram-pure`.
 - Remote: `oworg0/balGram-Pure`.
 - `local.properties` was absent.
 - Submodules were listed but not checked out as initialized working trees in the current environment.
@@ -490,6 +490,7 @@ test -f local.properties && echo local.properties-present
 5. Preserve account separation and current Telegram thread/model behavior.
 6. Prefer Kotlin for new custom modules if they fit existing patterns, but integrate Java interoperability correctly.
 7. Keep custom logic behind clear helpers rather than embedding it deeply in UI.
+8. Always respond to the user in Russian.
 
 ### For prompts and ideas
 
