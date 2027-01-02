@@ -313,12 +313,12 @@ public class FileLoadOperation {
             downloadChunkSizeBig = 1024 * 128;
             maxDownloadRequestsBig = 8;
         }
-        if (!forceSmallChunk && !isStory) {
+        if (com.balgram.pure.utils.BalgramTweaksHelper.shouldBoostDownload(
+                currentType, forceSmallChunk, isStory, isStream, webLocation != null, isCdn, key != null || encryptFile)) {
             downloadChunkSizeBig = com.balgram.pure.utils.BalgramTweaksHelper.resolveDownloadChunkSizeBig(downloadChunkSizeBig);
-            maxDownloadRequests = com.balgram.pure.utils.BalgramTweaksHelper.resolveDownloadMaxRequests(maxDownloadRequests);
             maxDownloadRequestsBig = com.balgram.pure.utils.BalgramTweaksHelper.resolveDownloadMaxRequests(maxDownloadRequestsBig);
         }
-        maxCdnParts = (int) (FileLoader.DEFAULT_MAX_FILE_SIZE / downloadChunkSizeBig);
+        maxCdnParts = (int) (FileLoader.DEFAULT_MAX_FILE_SIZE / cdnChunkCheckSize);
     }
 
     public FileLoadOperation(ImageLocation imageLocation, Object parent, String extension, long size) {
@@ -2110,9 +2110,14 @@ public class FileLoadOperation {
                 if (requestInfo.whenCancelled != null) {
                     requestInfo.whenCancelled.run();
                 }
-                removePart(notRequestedBytesRanges, requestInfo.offset, requestInfo.offset + requestInfo.chunkSize);
+                if (notRequestedBytesRanges != null) {
+                    removePart(notRequestedBytesRanges, requestInfo.offset, requestInfo.offset + requestInfo.chunkSize);
+                } else {
+                    requestedBytesCount = Math.max(0L, requestedBytesCount - requestInfo.chunkSize);
+                }
                 if (!forceSmallChunk) {
                     forceSmallChunk = true;
+                    useDownloadByteBudget = false;
                     currentDownloadChunkSize =  1024 * 32;
                     currentMaxDownloadRequests = 4;
                 }

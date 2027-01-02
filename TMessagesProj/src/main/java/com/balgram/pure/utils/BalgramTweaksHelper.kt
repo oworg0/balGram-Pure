@@ -266,11 +266,35 @@ object BalgramTweaksHelper {
     // --- Speed boost & storage ---
 
     @JvmStatic
+    fun shouldBoostDownload(
+        currentType: Int,
+        forceSmallChunk: Boolean,
+        isStory: Boolean,
+        isStream: Boolean,
+        isWeb: Boolean,
+        isCdn: Boolean,
+        isEncrypted: Boolean
+    ): Boolean {
+        if (!BalgramConfig.isInitialized() || BalgramConfig.getDownloadSpeedBoost() == BalgramConfig.SPEED_BOOST_OFF) {
+            return false
+        }
+        return !forceSmallChunk &&
+            !isStory &&
+            !isStream &&
+            !isWeb &&
+            !isCdn &&
+            !isEncrypted &&
+            currentType != ConnectionsManager.FileTypePhoto
+    }
+
+    @JvmStatic
     fun resolveDownloadChunkSizeBig(stockSize: Int): Int {
         if (!BalgramConfig.isInitialized()) return stockSize
         return when (BalgramConfig.getDownloadSpeedBoost()) {
-            BalgramConfig.SPEED_BOOST_FAST -> 1024 * 512
-            BalgramConfig.SPEED_BOOST_ULTRA -> 1024 * 1024
+            // Keep chunks <= 512 KB so non-premium 2 MB byte budget keeps 4-8 parallel requests
+            // and a single cancelled chunk stays below getMaxCancelledBytesPerConnection() (1 MB).
+            BalgramConfig.SPEED_BOOST_FAST -> 1024 * 256
+            BalgramConfig.SPEED_BOOST_ULTRA -> 1024 * 512
             else -> stockSize
         }
     }
