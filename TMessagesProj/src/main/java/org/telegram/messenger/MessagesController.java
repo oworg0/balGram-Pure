@@ -10474,6 +10474,9 @@ public class MessagesController extends BaseController implements NotificationCe
             TLRPC.Dialog d = allDialogs.get(a);
             if (!d.pinned) {
                 if (d.id != promoDialogId) {
+                    if (com.balgram.pure.data.pins.LocalPinsManager.isPinnedActive(currentAccount, d.id)) {
+                        continue;
+                    }
                     break;
                 }
                 continue;
@@ -15445,6 +15448,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (!dialog.pinned) {
                     if (dialog.id != promoDialogId) {
+                        if (com.balgram.pure.data.pins.LocalPinsManager.isPinnedActive(currentAccount, dialog.id)) {
+                            continue;
+                        }
                         break;
                     }
                     continue;
@@ -15511,6 +15517,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (!d.pinned) {
                     if (d.id != promoDialogId) {
+                        if (com.balgram.pure.data.pins.LocalPinsManager.isPinnedActive(currentAccount, d.id)) {
+                            continue;
+                        }
                         break;
                     }
                     continue;

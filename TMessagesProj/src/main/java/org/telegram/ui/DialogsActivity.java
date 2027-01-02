@@ -9056,6 +9056,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         pinnedCount++;
                     }
                 } else if (!getMessagesController().isPromoDialog(dialog1.id, false)) {
+                    if (com.balgram.pure.data.pins.LocalPinsManager.isPinnedActive(currentAccount, dialog1.id)) {
+                        continue;
+                    }
                     break;
                 }
             }
@@ -9659,6 +9662,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (isDialogPinned(dialog)) {
                 pinnedCount++;
             } else if (!getMessagesController().isPromoDialog(dialog.id, false)) {
+                if (com.balgram.pure.data.pins.LocalPinsManager.isPinnedActive(currentAccount, dialog.id)) {
+                    continue;
+                }
                 break;
             }
         }
@@ -9746,6 +9752,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         pinnedCount++;
                     }
                 } else if (!getMessagesController().isPromoDialog(dialog.id, false)) {
+                    if (com.balgram.pure.data.pins.LocalPinsManager.isPinnedActive(currentAccount, dialog.id)) {
+                        continue;
+                    }
                     break;
                 }
             }
@@ -9775,7 +9784,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountDefault;
                 }
             } else {
-                maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersPinnedLimitPremium.get() : getMessagesController().config.dialogFiltersPinnedLimitDefault.get();
+                maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().config.maxPinnedDialogsCountPremium.get() : getMessagesController().config.maxPinnedDialogsCountDefault.get();
             }
             if (newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount) {
                 if (folderId != 0 || filter != null) {
