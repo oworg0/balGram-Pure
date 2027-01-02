@@ -1,0 +1,96 @@
+name: Bug Report
+description: Report a crash, regression, or UI issue in balGram Pure
+title: "[Bug]: "
+labels:
+  - bug
+  - needs-device-verify
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue in **balGram Pure**.
+        **Privacy reminder:** Remove phone numbers, usernames, tokens, API keys, and private chat content before pasting logs or screenshots.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App & base version
+      description: Include `BalgramBuildInfo` version, `APP_VERSION_NAME`, and `APP_VERSION_CODE` (or commit SHA).
+      placeholder: "e.g., 1.0.0-beta.1 (base 13.4.6 / 7423), commit abc1234"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build_variant
+    attributes:
+      label: Build variant
+      options:
+        - afatRelease (arm64-v8a, minifyEnabled + shrinkResources)
+        - afatDebug (arm64-v8a, debug)
+        - afatStandalone (.web)
+        - bundleAfatRelease (multi-ABI)
+        - Unknown / CI artifact
+    validations:
+      required: true
+
+  - type: dropdown
+    id: is_lite
+    attributes:
+      label: BuildConfig.IS_LITE
+      description: Planned build flag (not yet defined in current Gradle as of 13.4.6 baseline; select Unknown if absent in your build).
+      options:
+        - "Unknown / not defined in current build"
+        - "false (full)"
+        - "true (lite)"
+    validations:
+      required: true
+
+  - type: input
+    id: device_env
+    attributes:
+      label: Device, Android version & ABI
+      placeholder: "e.g., Pixel 7, Android 15 (API 35), arm64-v8a"
+    validations:
+      required: true
+
+  - type: input
+    id: active_features
+    attributes:
+      label: Active balGram Pure configuration (if relevant)
+      placeholder: "Design style, icon pack (bgip_* / custom zip), seasonal sync, Ghost mode, WS-proxy, AI/speech"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Crash stacktrace / redacted logs
+      description: Paste relevant excerpt from `filesDir/balgram_crashes/` or `adb logcat` (redacted).
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Verification & mapping.txt checklist
+      options:
+        - label: "Release/obfuscated stacktrace is retraced using the matching build's `mapping.txt` (or I attached/referenced which build produced `mapping.txt`)"
+        - label: "I removed secrets, tokens, phone numbers, and private message content from logs/screenshots"
+        - label: "Requires physical device / emulator reproduction (`needs-device-verify`)"
+        - label: "This issue also reproduces on debug build (`shrinkResources=false`)"
