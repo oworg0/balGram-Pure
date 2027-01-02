@@ -7309,7 +7309,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             onResumeStaticCallback.run();
             onResumeStaticCallback = null;
         }
-        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM) {
+        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM && com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() == null) {
             Theme.checkAutoNightThemeConditions();
         }
         LocationController.onAppResumed();
@@ -7492,7 +7492,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (editorView != null) {
             editorView.onConfigurationChanged();
         }
-        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM) {
+        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM && com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() == null) {
             Theme.checkAutoNightThemeConditions();
         }
     }

@@ -3,6 +3,7 @@ package com.balgram.pure.ui.theme
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.SparseArray
 import android.util.SparseIntArray
 import androidx.core.graphics.ColorUtils
@@ -282,11 +283,37 @@ object PureThemeManager {
         }
     }
 
+    private fun disableAutoNightMode() {
+        try {
+            Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE
+            Theme.saveAutoNightThemeConfig()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun restoreSystemAutoNightIfNone() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29 &&
+                Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_NONE &&
+                Theme.getCurrentNightTheme() != null
+            ) {
+                Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_SYSTEM
+                Theme.saveAutoNightThemeConfig()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     @JvmStatic
     fun syncNativeThemeForMode(context: Context?, mode: PureThemeMode) {
         val ctx = context ?: ApplicationLoader.applicationContext ?: return
         val prefs = ctx.getSharedPreferences("themeconfig", Context.MODE_PRIVATE)
         val currentlyDark = isDarkThemeOverride() ?: resolveActiveThemeDarkFlag()
+        if (mode != PureThemeMode.SYSTEM) {
+            disableAutoNightMode()
+        } else {
+            restoreSystemAutoNightIfNone()
+        }
         if (mode == PureThemeMode.EMERALD) {
             val targetName = if (currentlyDark) NATIVE_EMERALD_DARK_NAME else NATIVE_EMERALD_LIGHT_NAME
             val target = Theme.getTheme(targetName)
@@ -296,7 +323,7 @@ object PureThemeManager {
                 .apply()
             if (target != null) {
                 refreshCache()
-                Theme.applyTheme(target, currentlyDark)
+                Theme.applyTheme(target, false)
             }
         } else {
             val activeTheme = Theme.getActiveTheme()
@@ -314,7 +341,7 @@ object PureThemeManager {
                     .apply()
                 if (fallback != null) {
                     refreshCache()
-                    Theme.applyTheme(fallback, targetDark)
+                    Theme.applyTheme(fallback, mode == PureThemeMode.SYSTEM && targetDark)
                 }
             }
         }
@@ -1672,6 +1699,7 @@ object PureThemeManager {
     fun toggleDayNight(context: Context?) {
         val ctx = context ?: ApplicationLoader.applicationContext ?: return
         val curDark = isDarkThemeOverride() ?: Theme.isCurrentThemeDark()
+        disableAutoNightMode()
         if (BalgramConfig.getPureThemeMode() == PureThemeMode.EMERALD) {
             val toDark = !curDark
             val targetName = if (toDark) NATIVE_EMERALD_DARK_NAME else NATIVE_EMERALD_LIGHT_NAME
@@ -1682,7 +1710,7 @@ object PureThemeManager {
                 .apply()
             val target = Theme.getTheme(targetName)
             if (target != null) {
-                Theme.applyTheme(target, toDark)
+                Theme.applyTheme(target, false)
             }
             applyChanges(ctx, rebuildAll = true)
             return
