@@ -41,17 +41,24 @@ object BalgramBackupManager {
     private fun timestamp(): String =
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
+    internal val EXCLUDED_SECRET_KEYS: Set<String> = setOf(
+        BalgramConfig.KEY_AI_API_KEY,
+        BalgramConfig.KEY_STT_GROQ_API_KEY,
+        BalgramConfig.KEY_TGWS_CF_WORKER_SECRET
+    )
+
+    internal fun shouldExcludeFromExport(key: String): Boolean =
+        EXCLUDED_SECRET_KEYS.contains(key)
+
+    internal fun isIgnoredLegacyImportKey(key: String): Boolean =
+        key.startsWith("pure_local_premium_") || key.startsWith("pure_local_business_")
+
     @JvmStatic
     fun buildConfigJson(context: Context): JSONObject {
         val prefs = context.getSharedPreferences(BalgramConfig.PREFS_NAME, Context.MODE_PRIVATE)
-        val excludedSecretKeys = setOf(
-            BalgramConfig.KEY_AI_API_KEY,
-            BalgramConfig.KEY_STT_GROQ_API_KEY,
-            BalgramConfig.KEY_TGWS_CF_WORKER_SECRET
-        )
         val settingsObj = JSONObject()
         for ((k, v) in prefs.all.toSortedMap()) {
-            if (excludedSecretKeys.contains(k)) continue
+            if (shouldExcludeFromExport(k)) continue
             when (v) {
                 is Boolean, is Int, is Long, is Float, is Double, is String -> settingsObj.put(k, v)
                 is Set<*> -> {
@@ -152,7 +159,7 @@ object BalgramBackupManager {
                     }
                     continue
                 }
-                if (key.startsWith("pure_local_premium_") || key.startsWith("pure_local_business_")) {
+                if (isIgnoredLegacyImportKey(key)) {
                     continue
                 }
                 val value = settingsObj.get(key)
