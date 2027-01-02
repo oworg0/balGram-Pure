@@ -53,6 +53,7 @@ class PlayerSettingsActivity : BaseFragment() {
 
         val accent = BalgramSettingsUi.accentColor()
         val playlistsCount = BalgramPlaylistManager.getPlaylists().size
+        val artistCount = MusicArtistsRepository.getArtistCount()
         val recapAll = BalgramMusicRecapManager.computeRecap(BalgramMusicRecapManager.Period.ALL)
         val currentSpeed = MediaController.getInstance().getPlaybackSpeed(true)
 
@@ -79,6 +80,21 @@ class PlayerSettingsActivity : BaseFragment() {
                 iconTint = accent,
                 showDivider = true
             ) { presentFragment(PlaylistsActivity()) }
+        )
+        toolsCard.addView(
+            BalgramSettingsUi.createNavRow(
+                context = context,
+                title = BalgramLocale.tr("Артисты", "Artists"),
+                subtitle = BalgramLocale.tr(
+                    "Треки по исполнителям без сети",
+                    "Grouped by artist offline"
+                ),
+                value = if (artistCount > 0) artistCount.toString() else "—",
+                valueColor = accent,
+                iconRes = R.drawable.msg_contacts,
+                iconTint = accent,
+                showDivider = true
+            ) { presentFragment(MusicArtistsActivity()) }
         )
         toolsCard.addView(
             BalgramSettingsUi.createNavRow(
