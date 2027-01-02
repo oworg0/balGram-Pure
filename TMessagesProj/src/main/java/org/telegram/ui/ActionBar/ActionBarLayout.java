@@ -1426,6 +1426,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 lastFragment.onResume();
                 lastFragment.onBecomeFullyVisible();
                 lastFragment.prepareFragmentToSlide(false, false);
+                // TODO(13.5.0, needs-device-verify): verify root drawer unlock and hamburger state with 13.5.0 ActionBarLayout/header bar transitions.
                 if (fragmentsStack.size() == 1) {
                     com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(lastFragment.fragmentView);
                 } else {
@@ -1465,6 +1466,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         predictiveBackInProgress = false;
         predictiveBackHasProgress = false;
         predictiveInput = false;
+        // TODO(13.5.0, needs-device-verify): verify ActionBarLayout container reset covers 13.5.0 header bar overlays after slide cancel/finish.
         com.balgram.pure.ui.PredictiveBackHelper.resetActionBarLayoutViews(containerView, containerViewBack);
         setInnerTranslationX(0);
     }
@@ -1685,6 +1687,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     public void onBackProgress(float t) {
         if (!predictiveInput) return;
+        // TODO(13.5.0, needs-device-verify): verify predictive back horizontal translation against 13.5.0 floating/new header bar container.
         final float dx = com.balgram.pure.ui.PredictiveBackHelper.applyActionBarLayoutProgress(
                 containerView, containerViewBack, t, !predictiveBackLeft
         );
@@ -2000,6 +2003,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 } else {
                     interpolated = com.balgram.pure.ui.theme.PureGraphicsHelper.getTransitionInterpolator(decelerateInterpolator).getInterpolation(animationProgress);
                 }
+                // TODO(13.5.0, needs-device-verify): verify custom transition frame does not clip or misalign 13.5.0 header bars.
                 if (!preview && com.balgram.pure.ui.theme.PureGraphicsHelper.applyScreenTransitionFrame(open, containerView, containerViewBack, interpolated)) {
                     // handled by balGram Pure transition mode
                 } else if (open) {
@@ -2458,6 +2462,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         checkBlackScreen(action);
         if (!fragmentsStack.isEmpty()) {
             final View topView = fragmentsStack.get(fragmentsStack.size() - 1).fragmentView;
+            // TODO(13.5.0, needs-device-verify): verify drawer root/lock state sync after stack pop with 13.5.0 header/tab containers.
             if (fragmentsStack.size() == 1) {
                 com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(topView);
             } else {

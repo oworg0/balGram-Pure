@@ -6972,6 +6972,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     webpage = messageObject.getStoryMentionWebpage();
                 }
                 if (!hasLinkPreview && !messageObject.isRestrictedMessage && !messageObject.linksHidden) {
+                    // TODO(13.5.0, needs-device-verify): verify TLRPC.TL_webPage / TL_messageMediaWebPage migration to org.telegram.tlgen and preview rendering.
                     TLRPC.TL_webPage balgramSettingPage = com.balgram.pure.deeplink.SettingsDeeplinkPreviewHelper.createWebPageIfMatching(messageObject);
                     if (balgramSettingPage != null) {
                         hasLinkPreview = true;
@@ -15789,6 +15790,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentTimeString = TextUtils.concat(formatString(R.string.MessageScheduledRepeatSeconds, period), ", ", currentTimeString);
             }
         }
+        // TODO(13.5.0, needs-device-verify): verify deleted label icon width and views/forwards text measurement after 13.5.0 cell/header chrome updates.
         currentTimeString = com.balgram.pure.data.ayu.AyuMessageManager.applyDeletedLabel(currentTimeString, currentMessageObject);
         timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length())) + com.balgram.pure.data.ayu.AyuMessageManager.getDeletedIconExtraWidthPx(currentMessageObject);
         if (currentMessageObject.scheduled && currentMessageObject.messageOwner.date == 0x7FFFFFFE || currentMessageObject.notime) {
@@ -20200,6 +20202,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         int color = getThemedColor(Theme.key_chat_outReplyMessageText);
                         if (!currentMessageObject.forceAvatar && !(currentMessageObject.hasValidReplyMessageObject() && (currentMessageObject.replyMessageObject.contentType != 1 && currentMessageObject.replyMessageObject.type == MessageObject.TYPE_TEXT || !TextUtils.isEmpty(currentMessageObject.replyMessageObject.caption)) && !(MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaGame || MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaInvoice || MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaPoll) || hasReplyQuote)) {
                             color = getThemedColor(isDrawSelectionBackground() ? Theme.key_chat_outReplyMediaMessageSelectedText : Theme.key_chat_outReplyMediaMessageText);
+                            // TODO(13.5.0, needs-device-verify): verify outgoing reply tint contrast against 13.5.0 header/theme palette.
                             if (!com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
                                 blendPressed = .6f + (blendPressed * .4f);
                             }
@@ -20216,6 +20219,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         int color = getThemedColor(Theme.key_chat_inReplyMessageText);
                         if (!currentMessageObject.forceAvatar && !(currentMessageObject.hasValidReplyMessageObject() && (currentMessageObject.replyMessageObject.contentType != 1 && currentMessageObject.replyMessageObject.type == MessageObject.TYPE_TEXT || !TextUtils.isEmpty(currentMessageObject.replyMessageObject.caption)) && !(MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaGame || MessageObject.getMedia(currentMessageObject.replyMessageObject.messageOwner) instanceof TLRPC.TL_messageMediaInvoice) || hasReplyQuote)) {
                             color = getThemedColor(isDrawSelectionBackground() ? Theme.key_chat_inReplyMediaMessageSelectedText : Theme.key_chat_inReplyMediaMessageText);
+                            // TODO(13.5.0, needs-device-verify): verify incoming reply tint contrast against 13.5.0 header/theme palette.
                             if (!com.balgram.pure.ui.theme.PureThemeManager.isOverrideActive()) {
                                 blendPressed = .6f + (blendPressed * .4f);
                             }

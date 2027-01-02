@@ -4554,6 +4554,7 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
+            // TODO(13.5.0, needs-device-verify): verify custom header menu sub-items under 13.5.0 header bar and SimpleActionBarMenuOverlay.
             headerItem.lazilyAddSubItem(balgram_ai_summary, R.drawable.input_ai_star, com.balgram.pure.i18n.BalgramLocale.tr("ИИ-сводка", "AI summary"));
             headerItem.setSubItemShown(balgram_ai_summary, com.balgram.pure.config.BalgramConfig.isAiEnabled());
             headerItem.lazilyAddSubItem(balgram_scroll_to_first, R.drawable.msg_go_up, com.balgram.pure.i18n.BalgramLocale.tr("К первому сообщению", "To first message"));
@@ -4707,6 +4708,7 @@ public class ChatActivity extends BaseFragment implements
 
         contentView.setOccupyStatusBar(!inBubbleMode && !isInsideContainer && !inPreviewMode);
 
+        // TODO(13.5.0, needs-device-verify): verify glass header bar and ChatActivityTopPanelLayout setup under 13.5.0 header bar layout.
         if (!com.balgram.pure.ui.theme.PureUiStyleHelper.shouldDisableActionBarGlass()) {
             actionBar.setupGlass(
                 glassBackgroundDrawableFactory,
@@ -21129,6 +21131,7 @@ public class ChatActivity extends BaseFragment implements
             leftIcon = avatarContainer.getBotVerificationDrawable(DialogObject.getBotVerificationIcon(currentUser), false);
         }
         avatarContainer.setTitleIcons(leftIcon, rightIcon);
+        // TODO(13.5.0, needs-device-verify): verify header badge placement and bounds on 13.5.0 ChatActivity header/avatarContainer.
         if (!com.balgram.pure.data.gid.GidScamBaseManager.applyChatHeaderBadge(this, avatarContainer, currentUser)) {
             com.balgram.pure.badges.BalgramBadgeManager.applyChatHeaderBadge(this, avatarContainer, currentUser, currentChat);
         }
@@ -49550,6 +49553,7 @@ public class ChatActivity extends BaseFragment implements
 
     private void selectedBackgroundDelegateThemeColors() {
         if (actionBar != null) {
+            // TODO(13.5.0, needs-device-verify): verify flat/header color refresh against new 13.5.0 header bar background and overlays.
             com.balgram.pure.ui.theme.PureUiStyleHelper.applyActionBarStyle(actionBar);
         }
         if (themeDelegate != null) {

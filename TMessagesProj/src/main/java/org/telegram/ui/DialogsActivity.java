@@ -964,6 +964,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint) {
+            // TODO(13.5.0, needs-device-verify): verify flat header blur suppression and scrim paint with 13.5.0 dialogs header bar.
             if (com.balgram.pure.ui.theme.PureUiStyleHelper.shouldUseFlatHeader()
                     || !SharedConfig.chatBlurEnabled()
                     || iBlur3SourceGlassFrosted == null
@@ -3313,6 +3314,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             passcodeItem = menu.addItem(1, R.drawable.outline_header_lock_24);
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
 
+            // TODO(13.5.0, needs-device-verify): verify pureThemeToggleItem and balgramQuickItem icon sizing and spacing in 13.5.0 dialogs header bar.
             boolean pureIsDark = com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() != null ? com.balgram.pure.ui.theme.PureThemeManager.isDarkThemeOverride() : Theme.isCurrentThemeDark();
             pureThemeToggleItem = menu.addItem(9902, pureIsDark ? R.drawable.ic_balgram_sun : R.drawable.ic_balgram_moon);
             pureThemeToggleItem.setContentDescription(com.balgram.pure.i18n.BalgramLocale.tr("Переключить тему", "Toggle theme"));
@@ -3591,6 +3593,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
+                // TODO(13.5.0, needs-device-verify): verify custom logo/ghost header title rendering on 13.5.0 dialogs header bar.
                 if (com.balgram.pure.ui.theme.PureGraphicsHelper.resolveDialogsHeaderTitle(currentAccount) == null) {
                     logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
                     logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
@@ -5460,6 +5463,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         undoView[1] = null;
 
         if (hasMainTabs) {
+            // TODO(13.5.0, needs-device-verify): verify MenuDrawable/title translationX and search button visibility on 13.5.0 dialogs header bar.
             if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
                 actionBar.setBackButtonDrawable(new MenuDrawable());
                 actionBar.getTitlesContainer().setTranslationX(0);
@@ -7220,6 +7224,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (!searching && folderId == 0 && communityId == 0 && !onlySelect) {
                 updateBalgramHeaderTitle();
             }
+            // TODO(13.5.0, needs-device-verify): verify header title, ActionBar style, and Old Classic drawer hamburger restore on resume with 13.5.0 header bar.
             com.balgram.pure.ui.theme.PureUiStyleHelper.applyActionBarStyle(actionBar);
             applyPureDialogsStyle();
             if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
@@ -14510,6 +14515,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    // TODO(13.5.0, needs-device-verify): verify pillStackHeaderSlot attachment and fade math against 13.5.0 header bar changes.
     private void updatePillStackPlacement() {
         if (pillStackBadgeView == null) {
             return;
@@ -14563,6 +14569,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.applyDialogsTitle(ctx, actionBar, currentAccount, logoDrawable, statusDrawable);
     }
 
+    // TODO(13.5.0, needs-device-verify): verify custom header item visibility/fade and menu ordering against 13.5.0 dialogs header bar.
     private void checkUi_balgramHeaderItems() {
         final float searchInv = 1f - animatorSearchVisible.getFloatValue();
         final float rightInv = Math.max(0f, 1f - getRightSlidingProgress() * 3f);
@@ -14964,6 +14971,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         filterTabsView.updateStyle();
     }
 
+    // TODO(13.5.0, needs-device-verify): verify search field, filter tabs, and DialogsActivityTopPanelLayout styling against 13.5.0 header bars.
     private void applyPureDialogsStyle() {
         applyFilterTabsStyle();
         applyDialogsTopPanelStyle();
