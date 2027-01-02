@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
 object GidScamBaseManager {
     private const val CACHE_DIR_NAME = "gid_scambase"
     private const val CACHE_FILE_NAME = "scambase_cache.tsv"
-    private const val MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024 // 25 MB safety cap
+    private const val MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024 // 10 MB safety cap
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val AUTO_UPDATE_STARTUP_DELAY_MS = 3_500L
@@ -381,11 +381,11 @@ object GidScamBaseManager {
 
     private fun downloadFromUrlInternal(rawUrl: String, callback: OperationCallback?) {
         val urlStr = rawUrl.trim()
-        if (urlStr.isEmpty() || (!urlStr.startsWith("https://") && !urlStr.startsWith("http://"))) {
+        if (!com.balgram.pure.security.RemoteManifestVerifier.isHttpsUrl(urlStr)) {
             callback?.onError(
                 BalgramLocale.tr(
-                    "Укажите корректный URL (http:// или https://)",
-                    "Enter a valid URL (http:// or https://)"
+                    "Укажите корректный HTTPS URL (https://)",
+                    "Enter a valid HTTPS URL (https://)"
                 )
             )
             return
@@ -403,11 +403,11 @@ object GidScamBaseManager {
                 val storedEtag = if (hasLocalCache) BalgramConfig.getGidEtag() else ""
 
                 connection = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
+                    instanceFollowRedirects = false
                     connectTimeout = CONNECT_TIMEOUT_MS
                     readTimeout = READ_TIMEOUT_MS
                     requestMethod = "GET"
-                    setRequestProperty("Accept", "application/json, text/plain, */*")
+                    setRequestProperty("Accept", "application/json, text/plain")
                     setRequestProperty("User-Agent", "balGramPure/GiD-Client")
                     if (storedEtag.isNotEmpty()) {
                         setRequestProperty("If-None-Match", storedEtag)
@@ -430,9 +430,33 @@ object GidScamBaseManager {
                         BalgramLocale.trFmt("Сервер вернул HTTP %d", "Server returned HTTP %d", code)
                     )
                 }
+                val contentLength = connection.contentLength
+                if (contentLength > com.balgram.pure.security.RemoteManifestVerifier.SCAMBASE_MAX_BYTES) {
+                    throw IllegalArgumentException(
+                        BalgramLocale.trFmt(
+                            "Файл превышает допустимый размер (%d МБ)",
+                            "File exceeds the maximum size (%d MB)",
+                            com.balgram.pure.security.RemoteManifestVerifier.SCAMBASE_MAX_BYTES / (1024 * 1024)
+                        )
+                    )
+                }
                 val newEtag = connection.getHeaderField("ETag")?.trim()
+                val sigHeader = connection.getHeaderField(com.balgram.pure.security.RemoteManifestVerifier.HEADER_SIGNATURE)?.trim()
                 val content = connection.inputStream.use { stream ->
-                    readStreamWithLimit(stream, MAX_DOWNLOAD_BYTES)
+                    readStreamWithLimit(stream, com.balgram.pure.security.RemoteManifestVerifier.SCAMBASE_MAX_BYTES)
+                }
+                val validation = com.balgram.pure.security.RemoteManifestVerifier.validateScambasePayload(
+                    rawContent = content,
+                    signatureHeaderB64 = sigHeader
+                )
+                if (!validation.valid) {
+                    throw IllegalArgumentException(
+                        BalgramLocale.trFmt(
+                            "Проверка базы не пройдена (%s)",
+                            "Database validation failed (%s)",
+                            validation.error
+                        )
+                    )
                 }
                 val parsed = parseEntries(content)
                 if (parsed.isEmpty()) {
@@ -581,7 +605,9 @@ object GidScamBaseManager {
         val reasonKeys = arrayOf("reason", "description", "comment", "info", "tag", "note")
         for (key in reasonKeys) {
             val v = obj.optString(key, "").trim()
-            if (v.isNotEmpty() && v != "null") return v
+            if (v.isNotEmpty() && v != "null") {
+                return v.take(com.balgram.pure.security.RemoteManifestVerifier.SCAMBASE_MAX_REASON_CHARS)
+            }
         }
         return ""
     }
@@ -598,6 +624,7 @@ object GidScamBaseManager {
             if (sepIdx > 0) {
                 idPart = line.substring(0, sepIdx).trim()
                 reason = line.substring(sepIdx + 1).trim().trimStart(':', '|', '-', ' ')
+                    .take(com.balgram.pure.security.RemoteManifestVerifier.SCAMBASE_MAX_REASON_CHARS)
             }
             val id = idPart.toLongOrNull()
             if (id != null && id > 0L) {

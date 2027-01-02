@@ -592,6 +592,12 @@ object BalgramBadgeManager {
     ): Boolean {
         if (json == null || !json.has("badges")) return false
         val arr = json.optJSONArray("badges") ?: return false
+        val validation = com.balgram.pure.security.RemoteManifestVerifier.validateBadgesPayload(
+            rawContent = json.toString(),
+            pinnedPublicKeySpkiB64 = "",
+            maxBytes = MAX_REGISTRY_BYTES
+        )
+        if (!validation.valid) return false
         val numericOut = HashMap<Long, BadgeEntry>()
         val hashedOut = HashMap<String, BadgeEntry>()
         parseJsonArray(arr, numericOut, hashedOut)
@@ -885,7 +891,7 @@ object BalgramBadgeManager {
     fun checkAutoRefreshOnLaunch() {
         if (!BalgramConfig.isInitialized() || isRefreshingFlag) return
         val url = getEffectiveRegistryUrl()
-        if (url.isEmpty() || (!url.startsWith("https://") && !url.startsWith("http://"))) return
+        if (!com.balgram.pure.security.RemoteManifestVerifier.isHttpsUrl(url)) return
         val now = System.currentTimeMillis()
         val lastUpdated = getLastUpdatedMillis()
         val lastCheck = BalgramConfig.getBadgesLastCheck()
@@ -896,11 +902,20 @@ object BalgramBadgeManager {
         refreshRemoteRegistryAsync(url, null)
     }
 
+    private data class RegistryFetchResult(
+        val code: Int,
+        val body: String,
+        val signatureHeader: String = ""
+    )
+
     private fun fetchRegistryText(
         rawUrl: String,
         adminToken: String,
         deviceId: String
-    ): Pair<Int, String> {
+    ): RegistryFetchResult {
+        if (!com.balgram.pure.security.RemoteManifestVerifier.isHttpsUrl(rawUrl)) {
+            return RegistryFetchResult(-3, "")
+        }
         var conn: HttpURLConnection? = null
         return try {
             val isRawGithub = rawUrl.contains("raw.githubusercontent.com", ignoreCase = true)
@@ -920,6 +935,7 @@ object BalgramBadgeManager {
             conn = (URL(effectiveUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
+                instanceFollowRedirects = false
                 requestMethod = "GET"
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
@@ -935,9 +951,13 @@ object BalgramBadgeManager {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                return code to ""
+                return RegistryFetchResult(code, "")
             }
             val contentLength = conn.contentLength
+            if (contentLength > MAX_REGISTRY_BYTES) {
+                return RegistryFetchResult(-2, "")
+            }
+            val sigHeader = conn.getHeaderField(com.balgram.pure.security.RemoteManifestVerifier.HEADER_SIGNATURE)?.trim().orEmpty()
             syncPercent = 25
             notifyListeners()
             val bytesOut = java.io.ByteArrayOutputStream()
@@ -968,9 +988,9 @@ object BalgramBadgeManager {
                 }
             }
             if (tooLarge) {
-                return -2 to ""
+                return RegistryFetchResult(-2, "")
             }
-            code to String(bytesOut.toByteArray(), Charsets.UTF_8)
+            RegistryFetchResult(code, String(bytesOut.toByteArray(), Charsets.UTF_8), sigHeader)
         } finally {
             conn?.disconnect()
         }
@@ -980,7 +1000,7 @@ object BalgramBadgeManager {
     @JvmOverloads
     fun refreshRemoteRegistryAsync(urlOverride: String? = null, onComplete: ((Int) -> Unit)? = null) {
         val url = (urlOverride ?: getEffectiveRegistryUrl()).trim()
-        if (url.isEmpty() || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+        if (!com.balgram.pure.security.RemoteManifestVerifier.isHttpsUrl(url)) {
             if (BalgramConfig.isInitialized()) {
                 BalgramConfig.setBadgesLastStatus(STATUS_NO_URL)
             }
@@ -1004,46 +1024,58 @@ object BalgramBadgeManager {
         executor.execute {
             var statusMessage: String
             try {
-                var (code, json) = fetchRegistryText(url, adminToken, deviceId)
+                var fetch = fetchRegistryText(url, adminToken, deviceId)
                 // If primary relay URL fails and no custom override was given, fall back to cache-busted raw GitHub
-                if (code !in 200..299 && code != -2 && urlOverride == null && url.equals(DEFAULT_REGISTRY_URL, ignoreCase = true)) {
+                // (display-only; NEVER trusted for admin/developer authorization — see DevAdminAuth).
+                if (fetch.code !in 200..299 && fetch.code != -2 && urlOverride == null && url.equals(DEFAULT_REGISTRY_URL, ignoreCase = true)) {
                     try {
                         val fb = fetchRegistryText(LEGACY_RAW_REGISTRY_URL, "", "")
-                        if (fb.first in 200..299 || fb.first == -2) {
-                            code = fb.first
-                            json = fb.second
+                        if (fb.code in 200..299 || fb.code == -2) {
+                            fetch = fb
                         }
                     } catch (_: Throwable) {
                     }
                 }
+                val code = fetch.code
+                val json = fetch.body
                 if (code in 200..299) {
-                    val fetchedUpdatedAt = extractDocUpdatedAt(json)
-                    val isStaleCdnCopy = synchronized(registryWriteLock) {
-                        localDocUpdatedAtMs > 0L && fetchedUpdatedAt > 0L && fetchedUpdatedAt < localDocUpdatedAtMs
-                    }
-                    if (!isStaleCdnCopy) {
-                        val parsed = parseRegistryEntries(json)
-                        synchronized(registryWriteLock) {
-                            remoteBadges = parsed.numeric
-                            remoteHashedBadges = parsed.hashed
-                            if (fetchedUpdatedAt > 0L) {
-                                localDocUpdatedAtMs = maxOf(localDocUpdatedAtMs, fetchedUpdatedAt)
-                            }
-                            cacheFile?.writeText(json, Charsets.UTF_8)
-                        }
-                        if (BalgramConfig.isInitialized()) {
-                            BalgramConfig.setBadgesLastUpdated(System.currentTimeMillis())
-                        }
-                        if (parsed.isNotEmpty) {
-                            syncPercent = 100
-                            statusMessage = "${STATUS_UPDATED_PREFIX}ok"
-                        } else {
-                            syncPercent = 0
-                            statusMessage = STATUS_EMPTY
-                        }
-                    } else {
+                    val validation = com.balgram.pure.security.RemoteManifestVerifier.validateBadgesPayload(
+                        rawContent = json,
+                        signatureHeaderB64 = fetch.signatureHeader,
+                        maxBytes = MAX_REGISTRY_BYTES
+                    )
+                    if (!validation.valid) {
                         syncPercent = if (hasLoadedRegistry()) 100 else 0
-                        statusMessage = "${STATUS_UPDATED_PREFIX}ok"
+                        statusMessage = "${STATUS_HTTP_PREFIX}invalid_${validation.error}"
+                    } else {
+                        val fetchedUpdatedAt = extractDocUpdatedAt(json)
+                        val isStaleCdnCopy = synchronized(registryWriteLock) {
+                            localDocUpdatedAtMs > 0L && fetchedUpdatedAt > 0L && fetchedUpdatedAt < localDocUpdatedAtMs
+                        }
+                        if (!isStaleCdnCopy) {
+                            val parsed = parseRegistryEntries(json)
+                            synchronized(registryWriteLock) {
+                                remoteBadges = parsed.numeric
+                                remoteHashedBadges = parsed.hashed
+                                if (fetchedUpdatedAt > 0L) {
+                                    localDocUpdatedAtMs = maxOf(localDocUpdatedAtMs, fetchedUpdatedAt)
+                                }
+                                cacheFile?.writeText(json, Charsets.UTF_8)
+                            }
+                            if (BalgramConfig.isInitialized()) {
+                                BalgramConfig.setBadgesLastUpdated(System.currentTimeMillis())
+                            }
+                            if (parsed.isNotEmpty) {
+                                syncPercent = 100
+                                statusMessage = "${STATUS_UPDATED_PREFIX}ok"
+                            } else {
+                                syncPercent = 0
+                                statusMessage = STATUS_EMPTY
+                            }
+                        } else {
+                            syncPercent = if (hasLoadedRegistry()) 100 else 0
+                            statusMessage = "${STATUS_UPDATED_PREFIX}ok"
+                        }
                     }
                 } else if (code == -2) {
                     syncPercent = if (hasLoadedRegistry()) 100 else 0

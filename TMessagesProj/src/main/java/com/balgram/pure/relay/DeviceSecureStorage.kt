@@ -16,11 +16,14 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Hardware-backed encrypted key-value store for sensitive device-bound tokens
- * (`admin_device_token`, `donor_user_token`, `device_id`).
+ * (`admin_device_token`, `donor_user_token`, `device_id`) and migrated API secrets
+ * (`ai_api_key`, `stt_groq_api_key`, `tgws_cf_worker_secret`, per-profile AI keys).
  *
  * Stored under `context.noBackupFilesDir` so Android Auto Backup never uploads it,
  * and completely separate from `BalgramConfig` SharedPreferences so local/cloud backups
  * never touch it.
+ *
+ * TODO(needs-device-verify): Test AndroidKeyStore persistence and legacy migration on API 23-36.
  */
 object DeviceSecureStorage {
 
@@ -35,6 +38,14 @@ object DeviceSecureStorage {
     private const val FIELD_DONOR_USER_ID = "donor_user_id"
     private const val FIELD_ADMIN_TOKEN = "admin_device_token"
     private const val FIELD_ADMIN_USER_ID = "admin_user_id"
+    private const val FIELD_ADMIN_SERVER_VERIFIED = "admin_server_verified"
+    private const val FIELD_ADMIN_VERIFIED_AT_MS = "admin_verified_at_ms"
+    private const val FIELD_SECRETS = "secrets"
+
+    const val SECRET_AI_API_KEY = "ai_api_key"
+    const val SECRET_STT_GROQ_API_KEY = "stt_groq_api_key"
+    const val SECRET_TGWS_CF_WORKER_SECRET = "tgws_cf_worker_secret"
+    const val SECRET_AI_SERVICE_KEY_PREFIX = "ai_service_key:"
 
     private val lock = Any()
 
@@ -88,6 +99,7 @@ object DeviceSecureStorage {
                         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
                         JSONObject(String(cipher.doFinal(ct), Charsets.UTF_8))
                     } else if (raw.startsWith("{")) {
+                        // Legacy plaintext vault migration path: will re-encrypt on next persistLocked.
                         JSONObject(raw)
                     } else {
                         JSONObject()
@@ -101,24 +113,95 @@ object DeviceSecureStorage {
         return obj
     }
 
-    private fun persistLocked(context: Context, obj: JSONObject) {
+    /**
+     * Persists vault atomically encrypted with AndroidKeyStore AES-256-GCM.
+     * Refuses to write plaintext secrets to disk on API 23+ if KeyStore is unavailable.
+     */
+    private fun persistLocked(context: Context, obj: JSONObject): Boolean {
         cached = obj
-        try {
-            val file = storeFile(context)
+        return try {
+            val key = getOrCreateKey() ?: return false
             val plaintext = obj.toString().toByteArray(Charsets.UTF_8)
-            val key = getOrCreateKey()
-            val serialized = if (key != null) {
-                val cipher = Cipher.getInstance(CIPHER_TRANSFORM)
-                cipher.init(Cipher.ENCRYPT_MODE, key)
-                val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-                val ct = Base64.encodeToString(cipher.doFinal(plaintext), Base64.NO_WRAP)
-                "$iv:$ct"
-            } else {
-                String(plaintext, Charsets.UTF_8)
+            val cipher = Cipher.getInstance(CIPHER_TRANSFORM)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+            val ct = Base64.encodeToString(cipher.doFinal(plaintext), Base64.NO_WRAP)
+            val serialized = "$iv:$ct"
+
+            val file = storeFile(context)
+            val parent = file.parentFile
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs()
             }
-            file.writeText(serialized, Charsets.UTF_8)
+            val tmpFile = File(parent ?: file.absoluteFile.parentFile, "$STORE_FILE_NAME.tmp")
+            tmpFile.writeText(serialized, Charsets.UTF_8)
+            if (file.exists()) {
+                file.delete()
+            }
+            if (!tmpFile.renameTo(file)) {
+                tmpFile.copyTo(file, overwrite = true)
+                tmpFile.delete()
+            }
+            true
         } catch (_: Throwable) {
+            false
         }
+    }
+
+    private fun getOrCreateSecretsObject(root: JSONObject): JSONObject {
+        return root.optJSONObject(FIELD_SECRETS) ?: JSONObject().also { root.put(FIELD_SECRETS, it) }
+    }
+
+    @JvmStatic
+    fun getSecret(context: Context, key: String): String = synchronized(lock) {
+        if (key.isBlank()) return ""
+        val secrets = loadLocked(context).optJSONObject(FIELD_SECRETS) ?: return ""
+        secrets.optString(key, "").trim()
+    }
+
+    @JvmStatic
+    fun hasSecret(context: Context, key: String): Boolean = synchronized(lock) {
+        if (key.isBlank()) return false
+        val secrets = loadLocked(context).optJSONObject(FIELD_SECRETS) ?: return false
+        secrets.optString(key, "").trim().isNotEmpty()
+    }
+
+    @JvmStatic
+    fun putSecret(context: Context, key: String, value: String): Boolean = synchronized(lock) {
+        if (key.isBlank()) return false
+        val obj = loadLocked(context)
+        val secrets = getOrCreateSecretsObject(obj)
+        val clean = value.trim()
+        if (clean.isEmpty()) {
+            secrets.remove(key)
+        } else {
+            secrets.put(key, clean)
+        }
+        persistLocked(context, obj)
+    }
+
+    @JvmStatic
+    fun removeSecret(context: Context, key: String): Boolean = synchronized(lock) {
+        if (key.isBlank()) return false
+        val obj = loadLocked(context)
+        val secrets = obj.optJSONObject(FIELD_SECRETS) ?: return true
+        if (!secrets.has(key)) return true
+        secrets.remove(key)
+        persistLocked(context, obj)
+    }
+
+    @JvmStatic
+    fun getSecretKeysWithPrefix(context: Context, prefix: String): Set<String> = synchronized(lock) {
+        val secrets = loadLocked(context).optJSONObject(FIELD_SECRETS) ?: return emptySet()
+        val out = HashSet<String>()
+        val keys = secrets.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k.startsWith(prefix)) {
+                out.add(k)
+            }
+        }
+        out
     }
 
     @JvmStatic
@@ -169,10 +252,36 @@ object DeviceSecureStorage {
     }
 
     @JvmStatic
-    fun saveAdminAuth(context: Context, token: String, userId: Long) = synchronized(lock) {
+    fun isAdminServerVerified(context: Context): Boolean = synchronized(lock) {
+        loadLocked(context).optBoolean(FIELD_ADMIN_SERVER_VERIFIED, false)
+    }
+
+    @JvmStatic
+    fun getAdminVerifiedAtMs(context: Context): Long = synchronized(lock) {
+        loadLocked(context).optLong(FIELD_ADMIN_VERIFIED_AT_MS, 0L)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun saveAdminAuth(
+        context: Context,
+        token: String,
+        userId: Long,
+        serverVerified: Boolean = true
+    ) = synchronized(lock) {
         val obj = loadLocked(context)
         obj.put(FIELD_ADMIN_TOKEN, token.trim())
         obj.put(FIELD_ADMIN_USER_ID, userId)
+        obj.put(FIELD_ADMIN_SERVER_VERIFIED, serverVerified)
+        obj.put(FIELD_ADMIN_VERIFIED_AT_MS, if (serverVerified) System.currentTimeMillis() else 0L)
+        persistLocked(context, obj)
+    }
+
+    @JvmStatic
+    fun setAdminServerVerified(context: Context, verified: Boolean) = synchronized(lock) {
+        val obj = loadLocked(context)
+        obj.put(FIELD_ADMIN_SERVER_VERIFIED, verified)
+        obj.put(FIELD_ADMIN_VERIFIED_AT_MS, if (verified) System.currentTimeMillis() else 0L)
         persistLocked(context, obj)
     }
 
@@ -181,6 +290,8 @@ object DeviceSecureStorage {
         val obj = loadLocked(context)
         obj.remove(FIELD_ADMIN_TOKEN)
         obj.remove(FIELD_ADMIN_USER_ID)
+        obj.remove(FIELD_ADMIN_SERVER_VERIFIED)
+        obj.remove(FIELD_ADMIN_VERIFIED_AT_MS)
         persistLocked(context, obj)
     }
 }

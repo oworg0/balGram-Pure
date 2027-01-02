@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.BalgramRedactor
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
@@ -55,11 +56,12 @@ object TgWsProxyLogger {
         if (!BalgramConfig.isTgWsLoggingEnabled()) {
             return
         }
+        val safeMessage = BalgramRedactor.redact(message)
         val maxEntries = BalgramConfig.getTgWsMaxLogEntries()
         val line: String
         synchronized(lock) {
             val timestamp = timeFormat.format(Date())
-            line = "$timestamp [$level/$tag] $message"
+            line = "$timestamp [$level/$tag] $safeMessage"
             while (entries.size >= maxEntries) {
                 entries.removeFirst()
             }

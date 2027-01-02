@@ -1,8 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Stage 2 Security Hardening (needs-device-verify):
+  - Disallow cleartext HTTP globally for app-owned endpoints (balgram-relay.vercel.app,
+    GitHub badges/scambase/releases, AI/STT cloud APIs).
+  - Allow cleartext ONLY for loopback addresses used by:
+      * LocalWsProxyServer (127.0.0.1:<ephemeral_port> SOCKS5-to-WS bridge)
+      * Optional local Ollama / custom localhost AI servers (localhost, 127.0.0.1, 10.0.2.2)
+    (Note: IPv6 literal "::1" is omitted from XML <domain> for parser compatibility across API 23-36.)
+  - Embedded browser note: arbitrary external http:// links opened in Telegram's in-app WebView
+    will be blocked by default under cleartextTrafficPermitted="false" (matches upstream comment
+    previously in AndroidManifest.xml). Verify on-device whether users should be prompted to open
+    legacy http:// links in an external browser or upgrade to https://.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+
+    <!-- Explicit HTTPS-only policy for own relay and remote config/update/API hosts -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">balgram-relay.vercel.app</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">api.groq.com</domain>
+        <domain includeSubdomains="true">api.openai.com</domain>
+        <domain includeSubdomains="true">openrouter.ai</domain>
+        <domain includeSubdomains="true">generativelanguage.googleapis.com</domain>
+        <domain includeSubdomains="true">api.perplexity.ai</domain>
+    </domain-config>
+
+    <!-- Loopback-only cleartext exceptions for LocalWsProxyServer and local Ollama endpoints -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
 </network-security-config>

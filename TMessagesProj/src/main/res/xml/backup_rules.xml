@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android Auto Backup rules (API 23-30).
+  Excludes Telegram sessions, auth tokens, keys, balGram Pure config/vault/logs,
+  and balgram_ayu.db (+ WAL/SHM/journal and cached media) from cloud backup.
+  Note: Key-value BackupAgent.java still registers saved_tokens/saved_tokens_login upstream;
+  see audit note in AndroidManifest.xml and BackupAgent.java.
+-->
+<full-backup-content>
+    <!-- Local deleted/edited message history DB (balgram_ayu.db) -->
+    <exclude domain="database" path="balgram_ayu.db" />
+    <exclude domain="database" path="balgram_ayu.db-wal" />
+    <exclude domain="database" path="balgram_ayu.db-shm" />
+    <exclude domain="database" path="balgram_ayu.db-journal" />
+
+    <!-- Telegram auth/session/token SharedPreferences -->
+    <exclude domain="sharedpref" path="saved_tokens.xml" />
+    <exclude domain="sharedpref" path="saved_tokens_login.xml" />
+    <exclude domain="sharedpref" path="userconfing.xml" />
+    <exclude domain="sharedpref" path="userconfig1.xml" />
+    <exclude domain="sharedpref" path="userconfig2.xml" />
+    <exclude domain="sharedpref" path="userconfig3.xml" />
+    <exclude domain="sharedpref" path="userconfig4.xml" />
+    <exclude domain="sharedpref" path="userconfig5.xml" />
+    <exclude domain="sharedpref" path="userconfig6.xml" />
+    <exclude domain="sharedpref" path="userconfig7.xml" />
+    <exclude domain="sharedpref" path="userconfig8.xml" />
+    <exclude domain="sharedpref" path="userconfig9.xml" />
+    <exclude domain="sharedpref" path="userconfig10.xml" />
+    <exclude domain="sharedpref" path="userconfig11.xml" />
+    <exclude domain="sharedpref" path="userconfig12.xml" />
+    <exclude domain="sharedpref" path="userconfig13.xml" />
+    <exclude domain="sharedpref" path="userconfig14.xml" />
+    <exclude domain="sharedpref" path="userconfig15.xml" />
+    <exclude domain="sharedpref" path="logininfo2.xml" />
+    <exclude domain="sharedpref" path="logininfo2_0.xml" />
+    <exclude domain="sharedpref" path="logininfo2_1.xml" />
+    <exclude domain="sharedpref" path="logininfo2_2.xml" />
+    <exclude domain="sharedpref" path="logininfo2_3.xml" />
+    <exclude domain="sharedpref" path="logininfo2_4.xml" />
+    <exclude domain="sharedpref" path="logininfo2_5.xml" />
+    <exclude domain="sharedpref" path="logininfo2_6.xml" />
+    <exclude domain="sharedpref" path="logininfo2_7.xml" />
+    <exclude domain="sharedpref" path="logininfo2_8.xml" />
+    <exclude domain="sharedpref" path="logininfo2_9.xml" />
+    <exclude domain="sharedpref" path="logininfo2_10.xml" />
+    <exclude domain="sharedpref" path="logininfo2_11.xml" />
+    <exclude domain="sharedpref" path="logininfo2_12.xml" />
+    <exclude domain="sharedpref" path="logininfo2_13.xml" />
+    <exclude domain="sharedpref" path="logininfo2_14.xml" />
+    <exclude domain="sharedpref" path="logininfo2_15.xml" />
+    <exclude domain="sharedpref" path="mainconfig.xml" />
+
+    <!-- balGram Pure config & ban cache (use sanitized BalgramBackupManager / CloudBackupManager instead) -->
+    <exclude domain="sharedpref" path="balgram_pure_config.xml" />
+    <exclude domain="sharedpref" path="balgram_pure_bans.xml" />
+
+    <!-- Telegram message DBs, MTProto auth keys, and per-account dirs (MAX_ACCOUNT_COUNT=16) -->
+    <exclude domain="file" path="cache4.db" />
+    <exclude domain="file" path="cache4.db-wal" />
+    <exclude domain="file" path="cache4.db-shm" />
+    <exclude domain="file" path="cache4.db-journal" />
+    <exclude domain="file" path="tgnet.dat" />
+    <exclude domain="file" path="tgnet.dat.bak" />
+    <exclude domain="file" path="tgstats.dat" />
+    <exclude domain="file" path="account1" />
+    <exclude domain="file" path="account2" />
+    <exclude domain="file" path="account3" />
+    <exclude domain="file" path="account4" />
+    <exclude domain="file" path="account5" />
+    <exclude domain="file" path="account6" />
+    <exclude domain="file" path="account7" />
+    <exclude domain="file" path="account8" />
+    <exclude domain="file" path="account9" />
+    <exclude domain="file" path="account10" />
+    <exclude domain="file" path="account11" />
+    <exclude domain="file" path="account12" />
+    <exclude domain="file" path="account13" />
+    <exclude domain="file" path="account14" />
+    <exclude domain="file" path="account15" />
+
+    <!-- balGram Pure vault, Ayu media, logs, crash reports, exports, remote caches -->
+    <exclude domain="file" path="balgram_device_vault.bin" />
+    <exclude domain="file" path="ayu_media" />
+    <exclude domain="file" path="balgram_crashes" />
+    <exclude domain="file" path="logs" />
+    <exclude domain="file" path="balgram_exports" />
+    <exclude domain="file" path="balgram_badges" />
+    <exclude domain="file" path="gid_scambase" />
+    <exclude domain="file" path="speech_models" />
+    <exclude domain="root" path="no_backup" />
+</full-backup-content>

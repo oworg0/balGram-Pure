@@ -1262,8 +1262,7 @@ class AyuGramSettingsActivity : BaseFragment() {
                                 Toast.makeText(context, BalgramLocale.tr("Кэш вложений очищен", "Cache cleared"), Toast.LENGTH_SHORT).show()
                             }
                             2 -> {
-                                AyuMessageManager.clearDatabase()
-                                AyuMediaManager.clearCache()
+                                AyuMessageManager.purgeAllHistoryAndMedia(context)
                                 Toast.makeText(context, BalgramLocale.tr("Данные очищены", "All data cleared"), Toast.LENGTH_SHORT).show()
                             }
                         }

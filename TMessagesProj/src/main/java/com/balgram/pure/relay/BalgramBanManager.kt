@@ -111,7 +111,8 @@ object BalgramBanManager {
     fun isDeveloperUser(userId: Long): Boolean {
         if (userId <= 0L) return false
         return try {
-            BalgramBadgeManager.getBadgeForUser(userId) == BalgramBadgeManager.BadgeType.DEVELOPER
+            // Do not trust local badges.json alone for ban exemptions; require server-verified admin session.
+            DevAdminAuth.hasServerAdminSession(userId = userId)
         } catch (_: Throwable) {
             false
         }

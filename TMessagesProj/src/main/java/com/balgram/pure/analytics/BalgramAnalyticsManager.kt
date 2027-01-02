@@ -6,6 +6,8 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.BalgramRedactor
+import com.balgram.pure.security.RemoteManifestVerifier
 import com.balgram.pure.ui.theme.PureGraphicsHelper
 import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
@@ -23,7 +25,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Strictly anonymized telemetry manager for balGram Pure.
+ * Strictly anonymized, opt-in telemetry manager for balGram Pure.
+ * Disabled by default until the user explicitly enables it or accepts the first-launch opt-in.
  * Never collects phone numbers, usernames, userId, chats, messages, or API keys.
  */
 object BalgramAnalyticsManager {
@@ -32,13 +35,14 @@ object BalgramAnalyticsManager {
      * Configure analytics and crashlog endpoints here in one place.
      * Leave URL empty to disable outbound network transmission while keeping local JSON preview and logs active.
      *
-     * Optional API key header (convenient for Supabase / Vercel / Cloudflare Workers):
-     * - Sends `Authorization: Bearer <API_KEY>` on every outbound POST.
+     * Optional API key header (do NOT hardcode live server secrets in source — inject at build time if needed):
+     * - Sends `Authorization: Bearer <API_KEY>` on every outbound POST when non-empty.
      * - For Supabase endpoints (`*.supabase.co`), also sends `apikey: <API_KEY>`.
      */
     const val ANALYTICS_ENDPOINT_URL = "https://balgram-relay.vercel.app/api/stats"
     const val CRASH_ENDPOINT_URL = "https://balgram-relay.vercel.app/api/crash"
-    const val ANALYTICS_API_KEY = "bg_live_8x4k2m9p1q7v3w"
+    // Removed hardcoded key from source; TODO(needs-device-verify): confirm relay accepts unauthenticated rate-limited POST or inject BuildConfig key.
+    const val ANALYTICS_API_KEY = ""
     const val CRASH_API_KEY = ""
 
     const val SOURCE_AUTO_JOB = "auto_job"
@@ -50,6 +54,7 @@ object BalgramAnalyticsManager {
     private const val CONNECT_TIMEOUT_MS = 5000
     private const val READ_TIMEOUT_MS = 5000
     private const val MAX_RETRIES = 2
+    private const val MAX_PAYLOAD_BYTES = 256 * 1024
     private const val DAILY_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val ERROR_RETRY_COOLDOWN_MS = 15L * 60L * 1000L
 
@@ -186,7 +191,7 @@ object BalgramAnalyticsManager {
         return try {
             buildPayloadJson(context).toString(2)
         } catch (t: Throwable) {
-            "{ \"error\": \"${t.message ?: "failed"}\" }"
+            "{ \"error\": \"${BalgramRedactor.redactExceptionText(t.message).ifBlank { "failed" }}\" }"
         }
     }
 
@@ -359,9 +364,10 @@ object BalgramAnalyticsManager {
         val payloadStr = try {
             buildPayloadJson(appCtx, "app_start").toString()
         } catch (t: Throwable) {
-            BalgramConfig.setAnalyticsLastError(t.message?.take(160) ?: "JSON error")
+            val safeErr = BalgramRedactor.redactExceptionText(t.message).take(160).ifBlank { "JSON error" }
+            BalgramConfig.setAnalyticsLastError(safeErr)
             sendInFlight.set(false)
-            onComplete?.invoke(SendResult(false, errorMessage = t.message ?: "JSON error"))
+            onComplete?.invoke(SendResult(false, errorMessage = safeErr))
             return
         }
 
@@ -485,15 +491,35 @@ object BalgramAnalyticsManager {
         return postJsonWithRetry(endpointUrl, jsonBody, apiKey).success
     }
 
+    @JvmStatic
+    fun isTelemetryConsentPending(): Boolean =
+        BalgramConfig.isInitialized() && !BalgramConfig.isTelemetryConsentShown()
+
+    @JvmStatic
+    fun recordTelemetryConsent(context: Context, analyticsEnabled: Boolean, crashUploadEnabled: Boolean) {
+        if (!BalgramConfig.isInitialized()) return
+        BalgramConfig.setAnalyticsEnabled(analyticsEnabled)
+        BalgramConfig.setCrashUploadEnabled(crashUploadEnabled)
+        BalgramConfig.setTelemetryConsentShown(true)
+        syncScheduler(context.applicationContext)
+    }
+
     /**
-     * Shared HTTP POST helper with optional Bearer/apikey auth header, safe retries on transient errors,
-     * 5s connect/read timeouts, and strict HTTP 2xx validation.
+     * Shared HTTPS POST helper with optional Bearer/apikey auth header, safe retries on transient errors,
+     * 5s connect/read timeouts, payload size cap, and strict HTTP 2xx validation.
      */
     @JvmStatic
     fun postJsonWithRetry(endpointUrl: String, jsonBody: String, apiKey: String = ""): SendResult {
         val urlStr = endpointUrl.trim()
         if (urlStr.isEmpty()) {
             return SendResult(success = false, errorMessage = "Empty URL")
+        }
+        if (!RemoteManifestVerifier.isHttpsUrl(urlStr)) {
+            return SendResult(success = false, errorMessage = "HTTPS required")
+        }
+        val bodyBytes = jsonBody.toByteArray(Charsets.UTF_8)
+        if (bodyBytes.size > MAX_PAYLOAD_BYTES) {
+            return SendResult(success = false, errorMessage = "Payload exceeds max size")
         }
         val cleanKey = apiKey.trim()
         val isSupabase = urlStr.contains("supabase.co", ignoreCase = true)
@@ -506,8 +532,9 @@ object BalgramAnalyticsManager {
             try {
                 val url = URL(urlStr)
                 conn = (url.openConnection() as? HttpURLConnection)
-                    ?: return SendResult(false, 0, attempt, System.currentTimeMillis() - totalStart, "Not HTTP(S)")
+                    ?: return SendResult(false, 0, attempt, System.currentTimeMillis() - totalStart, "Not HTTPS")
                 conn.requestMethod = "POST"
+                conn.instanceFollowRedirects = false
                 conn.connectTimeout = CONNECT_TIMEOUT_MS
                 conn.readTimeout = READ_TIMEOUT_MS
                 conn.doOutput = true
@@ -537,12 +564,12 @@ object BalgramAnalyticsManager {
                 }
                 lastErr = "HTTP $code"
                 // Do not retry client errors except 429 rate-limit.
-                if (code in 400..499 && code != 429) {
+                if (code in 300..499 && code != 429) {
                     return SendResult(false, code, attempt, System.currentTimeMillis() - totalStart, lastErr)
                 }
             } catch (t: Throwable) {
                 lastCode = 0
-                lastErr = t.message?.take(120) ?: t.javaClass.simpleName
+                lastErr = BalgramRedactor.redactExceptionText(t.message).take(120).ifBlank { t.javaClass.simpleName }
             } finally {
                 try {
                     conn?.disconnect()
@@ -562,7 +589,7 @@ object BalgramAnalyticsManager {
             httpCode = lastCode,
             attempts = MAX_RETRIES + 1,
             latencyMs = (System.currentTimeMillis() - totalStart).coerceAtLeast(1L),
-            errorMessage = lastErr.ifBlank { "Network error" }
+            errorMessage = BalgramRedactor.redactExceptionText(lastErr).ifBlank { "Network error" }
         )
     }
 }

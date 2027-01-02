@@ -5,6 +5,7 @@ import android.os.Build
 import com.balgram.pure.analytics.BalgramAnalyticsManager
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.BalgramRedactor
 import com.balgram.pure.ui.theme.PureGraphicsHelper
 import org.json.JSONObject
 import org.telegram.messenger.SharedConfig
@@ -18,8 +19,8 @@ import java.util.concurrent.Executors
 
 /**
  * Uncaught exception interceptor for balGram Pure.
- * Stores detailed local crash logs in filesDir/balgram_crashes/crash_<timestamp>.log with rotation (max 20)
- * and optionally uploads the latest unsent log in background on next launch with safe retries.
+ * Stores redacted local crash logs in filesDir/balgram_crashes/crash_<timestamp>.log with rotation (max 20)
+ * and optionally uploads the latest unsent redacted log on next launch only after explicit opt-in.
  */
 object BalgramCrashHandler {
 
@@ -107,20 +108,21 @@ object BalgramCrashHandler {
             now.toString()
         }
         val (appVersion, versionCode) = BalgramAnalyticsManager.getAppVersionInfo(context)
-        val stackTrace = try {
+        val rawStackTrace = try {
             StringWriter().also { sw ->
                 PrintWriter(sw).use { pw -> throwable.printStackTrace(pw) }
             }.toString()
         } catch (_: Throwable) {
             throwable.toString()
         }
+        val stackTrace = BalgramRedactor.redactExceptionText(rawStackTrace)
 
         val exceptionLine = buildString {
             append(throwable.javaClass.name)
             val msg = throwable.message?.replace('\n', ' ')?.replace('\r', ' ')?.trim()
             if (!msg.isNullOrEmpty()) {
                 append(": ")
-                append(msg.take(240))
+                append(BalgramRedactor.redactExceptionText(msg).take(240))
             }
         }
 
@@ -140,7 +142,7 @@ object BalgramCrashHandler {
             appendLine("ABI: ${BalgramAnalyticsManager.getPrimaryAbi()}")
             @Suppress("DEPRECATION")
             val tid = thread.id
-            appendLine("Thread: ${thread.name} (id=$tid)")
+            appendLine("Thread: ${BalgramRedactor.redact(thread.name, redactStandaloneIds = true)} (id=$tid)")
             appendLine("Exception: $exceptionLine")
             appendLine("--- Flags ---")
             if (BalgramConfig.isInitialized()) {
@@ -231,16 +233,17 @@ object BalgramCrashHandler {
     fun readLog(entry: CrashLogEntry): String {
         return try {
             val bytes = entry.file.readBytes()
-            if (bytes.size > MAX_READ_BYTES) {
+            val raw = if (bytes.size > MAX_READ_BYTES) {
                 String(bytes, 0, MAX_READ_BYTES, Charsets.UTF_8) +
                     BalgramLocale.tr("\n\n[…обрезано, файл превышает 512 КБ]", "\n\n[…truncated, file exceeds 512 KB]")
             } else {
                 String(bytes, Charsets.UTF_8)
             }
+            BalgramRedactor.redactCrashReport(raw)
         } catch (t: Throwable) {
             BalgramLocale.tr(
-                "Не удалось прочитать файл: ${t.message ?: "ошибка"}",
-                "Failed to read file: ${t.message ?: "error"}"
+                "Не удалось прочитать файл: ${BalgramRedactor.redactExceptionText(t.message).ifBlank { "ошибка" }}",
+                "Failed to read file: ${BalgramRedactor.redactExceptionText(t.message).ifBlank { "error" }}"
             )
         }
     }

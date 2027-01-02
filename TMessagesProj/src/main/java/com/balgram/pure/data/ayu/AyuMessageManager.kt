@@ -74,6 +74,7 @@ object AyuMessageManager {
             try {
                 if (!BalgramConfig.isInitialized() || !BalgramConfig.isPrivacySubsystemDisabled()) {
                     AyuDatabaseHelper.getInstance(ctx).readableDatabase
+                    pruneExpiredHistoryIfDue(ctx, force = false)
                 }
             } catch (t: Throwable) {
                 FileLog.e("AyuMessageManager DB warmup failed", t)
@@ -252,6 +253,7 @@ object AyuMessageManager {
             if (!shouldSaveDeleted(account, did, m)) continue
             var cursor: org.telegram.SQLite.SQLiteCursor? = null
             try {
+                // TODO(13.5.0, needs-device-verify): Confirm `messages_v2` table and `uid` column unchanged in upstream 13.5.0 DB schema.
                 cursor = sqliteDb.queryFinalized("SELECT COUNT(*) FROM messages_v2 WHERE uid = $did")
                 val remaining = if (cursor.next()) cursor.intValue(0) else 0
                 if (remaining == 0) {
@@ -786,13 +788,14 @@ object AyuMessageManager {
     ): TLRPC.Message? {
         var msg: TLRPC.Message? = null
         val raw = rec.rawTl
-        if (raw != null && raw.isNotEmpty()) {
+        if (raw != null && raw.isNotEmpty() && raw.size <= 512 * 1024) {
             var buf: NativeByteBuffer? = null
             try {
                 buf = NativeByteBuffer(raw.size)
                 buf.writeBytes(raw)
                 buf.position(0)
                 val constructor = buf.readInt32(false)
+                // TODO(13.5.0, needs-device-verify): Confirm raw_tl constructor IDs and TLdeserialize signature after 13.5.0 tlgen migration.
                 msg = TLRPC.Message.TLdeserialize(buf, constructor, false)
             } catch (t: Throwable) {
                 FileLog.e("AyuMessageManager deserialize raw_tl failed mid=${rec.msgId}", t)
@@ -1154,10 +1157,85 @@ object AyuMessageManager {
     @JvmStatic
     fun clearDatabase() {
         db()?.clearAll()
+        clearMemoryCaches()
+    }
+
+    private fun clearMemoryCaches() {
         deletedKeysCache.clear()
         lastSeenCache.clear()
         lastOutboxReadMax.clear()
         preloadedDialogs.clear()
+        preservedDeletedDialogs.clear()
+        preservedDialogsLoaded.clear()
+    }
+
+    private const val PRUNE_COOLDOWN_MS = 6L * 60L * 60L * 1000L
+
+    /**
+     * Deletes saved deleted/edited/activity/read-date records older than
+     * [BalgramConfig.getAyuRetentionDays] and removes orphaned files inside `ayu_media/`.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun pruneExpiredHistoryIfDue(context: Context?, force: Boolean = false) {
+        if (!BalgramConfig.isInitialized() || BalgramConfig.isPrivacySubsystemDisabled()) return
+        val retentionDays = BalgramConfig.getAyuRetentionDays()
+        if (retentionDays <= 0) return
+        val nowMs = System.currentTimeMillis()
+        val lastPruneMs = BalgramConfig.getAyuLastPruneMs()
+        if (!force && lastPruneMs > 0L && nowMs - lastPruneMs < PRUNE_COOLDOWN_MS) return
+
+        val ctx = context?.applicationContext ?: appContext ?: return
+        val database = AyuDatabaseHelper.getInstance(ctx)
+        val result = database.pruneOlderThan(retentionDays, nowMs / 1000L)
+        val mediaRoot = try {
+            File(ctx.filesDir, "ayu_media").canonicalFile
+        } catch (_: Throwable) {
+            null
+        }
+        if (mediaRoot != null) {
+            for (path in result.removedMediaPaths) {
+                try {
+                    val f = File(path).canonicalFile
+                    if (f.path.startsWith(mediaRoot.path + File.separator) && f.exists()) {
+                        f.delete()
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (result.totalRows > 0) {
+            clearMemoryCaches()
+        }
+        BalgramConfig.setAyuLastPruneMs(nowMs)
+    }
+
+    /**
+     * Full purge action that removes `balgram_ayu.db` (+ WAL/SHM/journal), clears all
+     * cached media and in-memory maps, and shreds the AndroidKeyStore encryption key
+     * without permanently hiding/disabling the privacy settings section.
+     */
+    @JvmStatic
+    fun purgeAllHistoryAndMedia(context: Context?) {
+        val ctx = context?.applicationContext ?: appContext
+        clearMemoryCaches()
+        if (BalgramConfig.isInitialized()) {
+            BalgramConfig.setAyuLastPruneMs(0L)
+        }
+        ioExecutor.execute {
+            if (ctx != null) {
+                AyuDatabaseHelper.deleteDatabaseFiles(ctx)
+                AyuMediaManager.deleteAllStorage(ctx)
+                if (!BalgramConfig.isInitialized() || !BalgramConfig.isPrivacySubsystemDisabled()) {
+                    try {
+                        AyuMediaManager.init(ctx)
+                        AyuDatabaseHelper.getInstance(ctx).readableDatabase
+                    } catch (t: Throwable) {
+                        FileLog.e("AyuMessageManager DB re-init after purge failed", t)
+                    }
+                }
+            }
+        }
     }
 
     @JvmStatic
@@ -1165,10 +1243,10 @@ object AyuMessageManager {
         val ctx = context?.applicationContext ?: appContext
         BalgramConfig.setPrivacySubsystemDisabled(true)
         AyuGhostManager.onGhostModeStateChanged(false)
-        deletedKeysCache.clear()
-        lastSeenCache.clear()
-        lastOutboxReadMax.clear()
-        preloadedDialogs.clear()
+        clearMemoryCaches()
+        if (BalgramConfig.isInitialized()) {
+            BalgramConfig.setAyuLastPruneMs(0L)
+        }
         ioExecutor.execute {
             if (ctx != null) {
                 AyuDatabaseHelper.deleteDatabaseFiles(ctx)

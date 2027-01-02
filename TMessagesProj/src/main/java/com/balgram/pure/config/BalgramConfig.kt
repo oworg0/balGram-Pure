@@ -2,6 +2,8 @@ package com.balgram.pure.config
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.balgram.pure.relay.DeviceSecureStorage
+import org.json.JSONArray
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -125,6 +127,9 @@ object BalgramConfig {
     // Security
     const val KEY_AYU_HIDE_PHONE_NUMBER = "ayu_hide_phone_number"
     const val KEY_AYU_BOT_ACCOUNT = "ayu_bot_account"
+    const val KEY_AYU_DB_ENCRYPTION_ENABLED = "ayu_db_encryption_enabled"
+    const val KEY_AYU_RETENTION_DAYS = "ayu_retention_days"
+    const val KEY_AYU_LAST_PRUNE_MS = "ayu_last_prune_ms"
 
     // Exception modes
     const val AYU_MODE_EXCLUDE = 0 // All except selected
@@ -133,6 +138,7 @@ object BalgramConfig {
     const val DEFAULT_AYU_DELETED_ALPHA = 70 // percent (30..100)
     const val DEFAULT_AYU_DELETED_MARK_COLOR = 0xFFFF5252.toInt()
     const val DEFAULT_AYU_BOT_ACCOUNT = -1 // current active account
+    const val DEFAULT_AYU_RETENTION_DAYS = 90 // 0 = unlimited
 
     // --- Local Pins keys ---
     const val KEY_LOCAL_PINS_ENABLED = "local_pins_enabled"
@@ -533,6 +539,7 @@ object BalgramConfig {
     const val KEY_ANALYTICS_LAST_STATUS = "pure_analytics_last_status"
     const val KEY_CRASH_UPLOAD_ENABLED = "pure_crash_upload_enabled"
     const val KEY_CRASH_LAST_SENT_FILE = "pure_crash_last_sent_file"
+    const val KEY_TELEMETRY_CONSENT_SHOWN = "pure_telemetry_consent_shown"
 
     // --- Microphone Noise Suppression & Round Video Screen Flash ---
     const val KEY_NOISE_SUPPRESSION_ENABLED = "pure_noise_suppression_enabled"
@@ -1031,19 +1038,160 @@ object BalgramConfig {
     @Volatile
     private var prefs: SharedPreferences? = null
 
+    @Volatile
+    private var appContext: Context? = null
+
     private val listeners = CopyOnWriteArraySet<Listener>()
 
     @JvmStatic
     fun init(context: Context) {
+        val ctx = context.applicationContext
         if (prefs == null) {
             synchronized(this) {
                 if (prefs == null) {
-                    prefs = context.applicationContext.getSharedPreferences(
+                    appContext = ctx
+                    prefs = ctx.getSharedPreferences(
                         PREFS_NAME,
                         Context.MODE_PRIVATE
                     )
+                    migrateSecretsToSecureStorage(ctx)
                 }
             }
+        } else if (appContext == null) {
+            appContext = ctx
+            migrateSecretsToSecureStorage(ctx)
+        }
+    }
+
+    /**
+     * Migrates legacy plaintext AI/Groq API keys and Cloudflare Worker secret from
+     * SharedPreferences (`balgram_pure_config`) into hardware-backed [DeviceSecureStorage].
+     * Preserves all `BalgramConfig.KEY_*` names and removes plaintext entries only after
+     * confirming secure persistence succeeded.
+     *
+     * TODO(needs-device-verify): Verify migration on real devices upgraded from 13.4.6.
+     */
+    private fun migrateSecretsToSecureStorage(ctx: Context) {
+        try {
+            val p = prefs ?: return
+            val simpleSecretKeys = arrayOf(
+                KEY_AI_API_KEY,
+                KEY_STT_GROQ_API_KEY,
+                KEY_TGWS_CF_WORKER_SECRET
+            )
+            val editor = p.edit()
+            var dirty = false
+            for (key in simpleSecretKeys) {
+                if (!p.contains(key)) continue
+                val legacy = p.getString(key, "")?.trim().orEmpty()
+                if (legacy.isEmpty()) {
+                    editor.remove(key)
+                    dirty = true
+                } else if (DeviceSecureStorage.putSecret(ctx, key, legacy)) {
+                    editor.remove(key)
+                    dirty = true
+                }
+            }
+            val rawServices = p.getString(KEY_AI_SERVICES_JSON, "").orEmpty()
+            if (rawServices.contains("\"api_key\"")) {
+                val stripped = stripAndStoreAiServiceKeys(ctx, rawServices)
+                if (stripped != null && stripped != rawServices) {
+                    editor.putString(KEY_AI_SERVICES_JSON, stripped)
+                    dirty = true
+                }
+            }
+            if (dirty) {
+                editor.apply()
+            }
+        } catch (_: Throwable) {
+            // Never crash app startup if OEM KeyStore temporarily errors.
+        }
+    }
+
+    private fun getSecretValue(key: String): String {
+        if (!isInitialized()) return ""
+        val ctx = appContext
+        if (ctx != null) {
+            val secure = DeviceSecureStorage.getSecret(ctx, key)
+            if (secure.isNotEmpty()) return secure
+        }
+        // Fallback only if a legacy value could not yet be migrated (e.g. broken OEM KeyStore).
+        return getString(key, "").trim()
+    }
+
+    private fun setSecretValue(key: String, value: String) {
+        val clean = value.trim()
+        val ctx = appContext
+        if (ctx != null) {
+            val savedSecure = if (clean.isEmpty()) {
+                DeviceSecureStorage.removeSecret(ctx, key)
+            } else {
+                DeviceSecureStorage.putSecret(ctx, key, clean)
+            }
+            if (savedSecure) {
+                if (isInitialized() && requirePrefs().contains(key)) {
+                    requirePrefs().edit().remove(key).apply()
+                }
+                notifyChanged(key)
+                return
+            }
+        }
+        if (clean.isEmpty()) {
+            remove(key)
+        } else {
+            setString(key, clean)
+        }
+    }
+
+    private fun stripAndStoreAiServiceKeys(ctx: Context, rawJson: String): String? {
+        if (rawJson.isBlank()) return rawJson
+        return try {
+            val arr = JSONArray(rawJson)
+            val liveSecretKeys = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                if (id.isEmpty()) continue
+                val secretKey = DeviceSecureStorage.SECRET_AI_SERVICE_KEY_PREFIX + id
+                liveSecretKeys.add(secretKey)
+                val apiKey = obj.optString("api_key", "").trim()
+                if (apiKey.isNotEmpty()) {
+                    if (DeviceSecureStorage.putSecret(ctx, secretKey, apiKey)) {
+                        obj.put("api_key", "")
+                    }
+                }
+            }
+            // Remove vaulted keys belonging to deleted AI service profiles.
+            for (existingKey in DeviceSecureStorage.getSecretKeysWithPrefix(ctx, DeviceSecureStorage.SECRET_AI_SERVICE_KEY_PREFIX)) {
+                if (!liveSecretKeys.contains(existingKey)) {
+                    DeviceSecureStorage.removeSecret(ctx, existingKey)
+                }
+            }
+            arr.toString()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun hydrateAiServiceKeys(ctx: Context, rawJson: String): String {
+        if (rawJson.isBlank()) return rawJson
+        return try {
+            val arr = JSONArray(rawJson)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                if (id.isEmpty()) continue
+                val existing = obj.optString("api_key", "").trim()
+                if (existing.isEmpty()) {
+                    val vaulted = DeviceSecureStorage.getSecret(ctx, DeviceSecureStorage.SECRET_AI_SERVICE_KEY_PREFIX + id)
+                    if (vaulted.isNotEmpty()) {
+                        obj.put("api_key", vaulted)
+                    }
+                }
+            }
+            arr.toString()
+        } catch (_: Throwable) {
+            rawJson
         }
     }
 
@@ -1250,11 +1398,10 @@ object BalgramConfig {
     fun setTgWsCfWorkerPath(value: String) = setString(KEY_TGWS_CF_WORKER_PATH, value.trim())
 
     @JvmStatic
-    fun getTgWsCfWorkerSecret(): String =
-        if (isInitialized()) getString(KEY_TGWS_CF_WORKER_SECRET, "").trim() else ""
+    fun getTgWsCfWorkerSecret(): String = getSecretValue(KEY_TGWS_CF_WORKER_SECRET)
 
     @JvmStatic
-    fun setTgWsCfWorkerSecret(value: String) = setString(KEY_TGWS_CF_WORKER_SECRET, value.trim())
+    fun setTgWsCfWorkerSecret(value: String) = setSecretValue(KEY_TGWS_CF_WORKER_SECRET, value)
 
     @JvmStatic
     fun isTgWsDisableOnVpn(): Boolean =
@@ -3616,11 +3763,10 @@ object BalgramConfig {
     fun setAiBaseUrl(value: String) = setString(KEY_AI_BASE_URL, value.trim())
 
     @JvmStatic
-    fun getAiApiKey(): String =
-        if (isInitialized()) getString(KEY_AI_API_KEY, "").trim() else ""
+    fun getAiApiKey(): String = getSecretValue(KEY_AI_API_KEY)
 
     @JvmStatic
-    fun setAiApiKey(value: String) = setString(KEY_AI_API_KEY, value.trim())
+    fun setAiApiKey(value: String) = setSecretValue(KEY_AI_API_KEY, value)
 
     @JvmStatic
     fun getAiModel(): String {
@@ -3653,11 +3799,19 @@ object BalgramConfig {
     fun getAiTemperature(): Float = getAiTemperaturePercent() / 100f
 
     @JvmStatic
-    fun getAiServicesJson(): String =
-        if (isInitialized()) getString(KEY_AI_SERVICES_JSON, "") else ""
+    fun getAiServicesJson(): String {
+        if (!isInitialized()) return ""
+        val raw = getString(KEY_AI_SERVICES_JSON, "")
+        val ctx = appContext
+        return if (ctx != null) hydrateAiServiceKeys(ctx, raw) else raw
+    }
 
     @JvmStatic
-    fun setAiServicesJson(json: String) = setString(KEY_AI_SERVICES_JSON, json)
+    fun setAiServicesJson(json: String) {
+        val ctx = appContext
+        val sanitized = if (ctx != null) (stripAndStoreAiServiceKeys(ctx, json) ?: json) else json
+        setString(KEY_AI_SERVICES_JSON, sanitized)
+    }
 
     @JvmStatic
     fun getAiActiveServiceId(): String =
@@ -3745,11 +3899,10 @@ object BalgramConfig {
     fun setSttEngine(engine: SttEngine) = setString(KEY_STT_ENGINE, engine.key)
 
     @JvmStatic
-    fun getSttGroqApiKey(): String =
-        if (isInitialized()) getString(KEY_STT_GROQ_API_KEY, "").trim() else ""
+    fun getSttGroqApiKey(): String = getSecretValue(KEY_STT_GROQ_API_KEY)
 
     @JvmStatic
-    fun setSttGroqApiKey(key: String) = setString(KEY_STT_GROQ_API_KEY, key.trim())
+    fun setSttGroqApiKey(key: String) = setSecretValue(KEY_STT_GROQ_API_KEY, key)
 
     @JvmStatic
     fun getSttGroqModel(): SttGroqModel =
@@ -3915,10 +4068,39 @@ object BalgramConfig {
     // --- Typed Stage 6: Analytics & Crashlogs ---
     @JvmStatic
     fun isAnalyticsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANALYTICS_ENABLED, true) else true
+        if (isInitialized()) getBoolean(KEY_ANALYTICS_ENABLED, false) else false
 
     @JvmStatic
     fun setAnalyticsEnabled(value: Boolean) = setBoolean(KEY_ANALYTICS_ENABLED, value)
+
+    @JvmStatic
+    fun isTelemetryConsentShown(): Boolean =
+        if (isInitialized()) getBoolean(KEY_TELEMETRY_CONSENT_SHOWN, false) else false
+
+    @JvmStatic
+    fun setTelemetryConsentShown(value: Boolean) = setBoolean(KEY_TELEMETRY_CONSENT_SHOWN, value)
+
+    // --- Typed Stage 2: Ayu DB encryption & retention TTL ---
+    @JvmStatic
+    fun isAyuDbEncryptionEnabled(): Boolean =
+        if (isInitialized()) getBoolean(KEY_AYU_DB_ENCRYPTION_ENABLED, false) else false
+
+    @JvmStatic
+    fun setAyuDbEncryptionEnabled(value: Boolean) = setBoolean(KEY_AYU_DB_ENCRYPTION_ENABLED, value)
+
+    @JvmStatic
+    fun getAyuRetentionDays(): Int =
+        if (isInitialized()) getInt(KEY_AYU_RETENTION_DAYS, DEFAULT_AYU_RETENTION_DAYS).coerceIn(0, 3650) else DEFAULT_AYU_RETENTION_DAYS
+
+    @JvmStatic
+    fun setAyuRetentionDays(days: Int) = setInt(KEY_AYU_RETENTION_DAYS, days.coerceIn(0, 3650))
+
+    @JvmStatic
+    fun getAyuLastPruneMs(): Long =
+        if (isInitialized()) getLong(KEY_AYU_LAST_PRUNE_MS, 0L) else 0L
+
+    @JvmStatic
+    fun setAyuLastPruneMs(timestampMs: Long) = setLong(KEY_AYU_LAST_PRUNE_MS, timestampMs.coerceAtLeast(0L))
 
     @JvmStatic
     fun getAnalyticsInstallId(): String =
@@ -4060,7 +4242,7 @@ object BalgramConfig {
 
     @JvmStatic
     fun isCrashUploadEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CRASH_UPLOAD_ENABLED, true) else true
+        if (isInitialized()) getBoolean(KEY_CRASH_UPLOAD_ENABLED, false) else false
 
     @JvmStatic
     fun setCrashUploadEnabled(value: Boolean) = setBoolean(KEY_CRASH_UPLOAD_ENABLED, value)

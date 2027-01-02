@@ -10,6 +10,10 @@ public class BackupAgent extends BackupAgentHelper {
 
     @Override
     public void onCreate() {
+        // Stage 2 audit (needs-device-verify): upstream key-value backup explicitly includes
+        // "saved_tokens" (TL_auth_loggedOut) and "saved_tokens_login" (future_auth_token).
+        // Auto Backup exclusions are declared in res/xml/backup_rules.xml and data_extraction_rules.xml,
+        // but BackupAgentHelper bypasses those rules for key-value backup when android:allowBackup="true".
         SharedPreferencesBackupHelper helper = new SharedPreferencesBackupHelper(this, "saved_tokens", "saved_tokens_login");
         addHelper("prefs", helper);
     }

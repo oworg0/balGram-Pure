@@ -3,8 +3,11 @@ package com.balgram.pure.about
 import android.content.Context
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.UpdateIntegrityVerifier
 import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -16,6 +19,11 @@ import java.util.concurrent.Executors
 /**
  * Checks GitHub releases for newer balGram Pure builds (every 12h when enabled).
  * Update URL is centralized in [BalgramSupportConfig.GITHUB_LATEST_RELEASE_API].
+ *
+ * Security (Stage 2):
+ * - Enforces trusted GitHub HTTPS hosts on release API, HTML, and APK URLs.
+ * - Extracts optional SHA-256 digest (GitHub asset `digest` or release notes checksum).
+ * - Exposes [verifyUpdateApk] hook delegating to [UpdateIntegrityVerifier] (no signing keys in repo).
  */
 object BalgramUpdateChecker {
 
@@ -24,15 +32,18 @@ object BalgramUpdateChecker {
     const val KEY_LATEST_TAG = "update_latest_tag"
     const val KEY_LATEST_URL = "update_latest_url"
     const val KEY_LATEST_APK_URL = "update_latest_apk_url"
+    const val KEY_LATEST_SHA256 = "update_latest_sha256"
     const val KEY_LATEST_NOTES = "update_latest_notes"
     const val KEY_DISMISSED_TAG = "update_dismissed_tag"
     const val KEY_LAST_STATUS = "update_last_status"
     const val KEY_LATEST_BETA_TAG = "update_latest_beta_tag"
     const val KEY_LATEST_BETA_URL = "update_latest_beta_url"
     const val KEY_LATEST_BETA_APK_URL = "update_latest_beta_apk_url"
+    const val KEY_LATEST_BETA_SHA256 = "update_latest_beta_sha256"
     const val KEY_LATEST_BETA_NOTES = "update_latest_beta_notes"
 
     private const val CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+    private const val MAX_API_RESPONSE_BYTES = 1 * 1024 * 1024
     private const val STATUS_UP_TO_DATE = "code:up_to_date"
     private const val STATUS_AVAILABLE_PREFIX = "code:available:"
     private const val STATUS_NO_RELEASES = "code:no_releases"
@@ -44,7 +55,8 @@ object BalgramUpdateChecker {
         val htmlUrl: String,
         val apkDownloadUrl: String,
         val releaseNotes: String,
-        val isNewer: Boolean
+        val isNewer: Boolean,
+        val apkSha256: String = ""
     )
 
     fun interface Listener {
@@ -161,11 +173,14 @@ object BalgramUpdateChecker {
         if (!includeDismissed && BalgramConfig.getString(KEY_DISMISSED_TAG, "") == tag) {
             return null
         }
-        val htmlUrl = BalgramConfig.getString(KEY_LATEST_URL, BalgramSupportConfig.GITHUB_RELEASES_URL)
+        val rawHtml = BalgramConfig.getString(KEY_LATEST_URL, BalgramSupportConfig.GITHUB_RELEASES_URL)
             .ifBlank { BalgramSupportConfig.GITHUB_RELEASES_URL }
-        val apkUrl = BalgramConfig.getString(KEY_LATEST_APK_URL, "").ifBlank { htmlUrl }
+        val htmlUrl = if (UpdateIntegrityVerifier.isTrustedUpdateUrl(rawHtml)) rawHtml else BalgramSupportConfig.GITHUB_RELEASES_URL
+        val rawApk = BalgramConfig.getString(KEY_LATEST_APK_URL, "")
+        val apkUrl = if (UpdateIntegrityVerifier.isTrustedUpdateUrl(rawApk)) rawApk else htmlUrl
         val notes = BalgramConfig.getString(KEY_LATEST_NOTES, "")
-        return UpdateInfo(tag, htmlUrl, apkUrl, notes, true)
+        val sha256 = UpdateIntegrityVerifier.normalizeSha256(BalgramConfig.getString(KEY_LATEST_SHA256, ""))
+        return UpdateInfo(tag, htmlUrl, apkUrl, notes, true, sha256)
     }
 
     @JvmStatic
@@ -175,12 +190,26 @@ object BalgramUpdateChecker {
         val tag = BalgramConfig.getString(KEY_LATEST_BETA_TAG, "").trim()
         if (tag.isEmpty()) return null
         if (compareVersions(tag, BalgramSupportConfig.BALGRAM_VERSION_NAME) <= 0) return null
-        val htmlUrl = BalgramConfig.getString(KEY_LATEST_BETA_URL, BalgramSupportConfig.GITHUB_RELEASES_URL)
+        val rawHtml = BalgramConfig.getString(KEY_LATEST_BETA_URL, BalgramSupportConfig.GITHUB_RELEASES_URL)
             .ifBlank { BalgramSupportConfig.GITHUB_RELEASES_URL }
-        val apkUrl = BalgramConfig.getString(KEY_LATEST_BETA_APK_URL, "").ifBlank { htmlUrl }
+        val htmlUrl = if (UpdateIntegrityVerifier.isTrustedUpdateUrl(rawHtml)) rawHtml else BalgramSupportConfig.GITHUB_RELEASES_URL
+        val rawApk = BalgramConfig.getString(KEY_LATEST_BETA_APK_URL, "")
+        val apkUrl = if (UpdateIntegrityVerifier.isTrustedUpdateUrl(rawApk)) rawApk else htmlUrl
         val notes = BalgramConfig.getString(KEY_LATEST_BETA_NOTES, "")
-        return UpdateInfo(tag, htmlUrl, apkUrl, notes, true)
+        val sha256 = UpdateIntegrityVerifier.normalizeSha256(BalgramConfig.getString(KEY_LATEST_BETA_SHA256, ""))
+        return UpdateInfo(tag, htmlUrl, apkUrl, notes, true, sha256)
     }
+
+    /**
+     * Integrity verification hook for any downloaded update APK (SHA-256 + signing certificate).
+     */
+    @JvmStatic
+    fun verifyUpdateApk(
+        context: Context,
+        apkFile: File,
+        info: UpdateInfo
+    ): UpdateIntegrityVerifier.VerificationResult =
+        UpdateIntegrityVerifier.verifyDownloadedApk(context, apkFile, info.apkSha256)
 
     @JvmStatic
     fun dismissCurrentBanner() {
@@ -201,6 +230,55 @@ object BalgramUpdateChecker {
         }
     }
 
+    private fun readBoundedText(conn: HttpURLConnection): String {
+        val len = conn.contentLength
+        if (len > MAX_API_RESPONSE_BYTES) {
+            throw IllegalStateException("Response exceeds max size")
+        }
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        conn.inputStream.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > MAX_API_RESPONSE_BYTES) {
+                    throw IllegalStateException("Response exceeds max size")
+                }
+                out.write(buf, 0, n)
+            }
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
+    }
+
+    private fun extractApkAsset(releaseJson: JSONObject, notes: String): Pair<String, String> {
+        var apkUrl = ""
+        var apkSha256 = ""
+        var apkName = ""
+        val assets = releaseJson.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    val candidateUrl = asset.optString("browser_download_url", "").trim()
+                    if (UpdateIntegrityVerifier.isTrustedUpdateUrl(candidateUrl)) {
+                        apkUrl = candidateUrl
+                        apkName = name
+                        // GitHub Releases API provides asset `digest`: "sha256:<hex>"
+                        apkSha256 = UpdateIntegrityVerifier.normalizeSha256(asset.optString("digest", ""))
+                    }
+                    break
+                }
+            }
+        }
+        if (apkSha256.isEmpty()) {
+            apkSha256 = UpdateIntegrityVerifier.parseSha256FromReleaseNotes(notes, apkName.ifBlank { null })
+        }
+        return apkUrl to apkSha256
+    }
+
     @JvmStatic
     @JvmOverloads
     fun checkNow(force: Boolean = true, onComplete: ((UpdateInfo?, String) -> Unit)? = null) {
@@ -217,9 +295,18 @@ object BalgramUpdateChecker {
             } else {
                 BalgramSupportConfig.GITHUB_LATEST_RELEASE_API
             }
+            if (!UpdateIntegrityVerifier.isTrustedUpdateUrl(targetUrl)) {
+                checking = false
+                statusCode = STATUS_NETWORK
+                val statusMsg = formatStatusCode(statusCode)
+                notifyListeners()
+                onComplete?.let { cb -> AndroidUtilities.runOnUIThread { cb(null, statusMsg) } }
+                return@execute
+            }
             try {
                 conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    instanceFollowRedirects = false
                     connectTimeout = 8000
                     readTimeout = 10000
                     setRequestProperty("Accept", "application/vnd.github+json")
@@ -227,7 +314,7 @@ object BalgramUpdateChecker {
                 }
                 val code = conn.responseCode
                 if (code in 200..299) {
-                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val body = readBoundedText(conn)
                     val json: JSONObject? = if (includeBeta && body.trimStart().startsWith("[")) {
                         val arr = org.json.JSONArray(body)
                         var bestStable: JSONObject? = null
@@ -243,22 +330,15 @@ object BalgramUpdateChecker {
                         }
                         if (bestBeta != null && BalgramConfig.isInitialized()) {
                             val bTag = bestBeta.optString("tag_name", "").trim()
-                            val bHtml = bestBeta.optString("html_url", BalgramSupportConfig.GITHUB_RELEASES_URL)
-                            val bNotes = bestBeta.optString("body", "").take(600)
-                            var bApk = ""
-                            val bAssets = bestBeta.optJSONArray("assets")
-                            if (bAssets != null) {
-                                for (k in 0 until bAssets.length()) {
-                                    val asset = bAssets.optJSONObject(k) ?: continue
-                                    if (asset.optString("name", "").endsWith(".apk", ignoreCase = true)) {
-                                        bApk = asset.optString("browser_download_url", "")
-                                        break
-                                    }
-                                }
-                            }
+                            val rawBHtml = bestBeta.optString("html_url", BalgramSupportConfig.GITHUB_RELEASES_URL)
+                            val bHtml = if (UpdateIntegrityVerifier.isTrustedUpdateUrl(rawBHtml)) rawBHtml else BalgramSupportConfig.GITHUB_RELEASES_URL
+                            val fullBNotes = bestBeta.optString("body", "")
+                            val bNotes = fullBNotes.take(600)
+                            val (bApk, bSha256) = extractApkAsset(bestBeta, fullBNotes)
                             BalgramConfig.setString(KEY_LATEST_BETA_TAG, bTag)
                             BalgramConfig.setString(KEY_LATEST_BETA_URL, bHtml)
                             BalgramConfig.setString(KEY_LATEST_BETA_APK_URL, bApk)
+                            BalgramConfig.setString(KEY_LATEST_BETA_SHA256, bSha256)
                             BalgramConfig.setString(KEY_LATEST_BETA_NOTES, bNotes)
                         }
                         bestStable ?: bestBeta
@@ -268,41 +348,33 @@ object BalgramUpdateChecker {
                     if (json == null) {
                         statusCode = STATUS_NO_RELEASES
                     } else {
-                    val tag = json.optString("tag_name", "").trim()
-                    val htmlUrl = json.optString("html_url", BalgramSupportConfig.GITHUB_RELEASES_URL)
-                    val notes = json.optString("body", "").take(600)
-                    var apkUrl = ""
-                    val assets = json.optJSONArray("assets")
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val asset = assets.optJSONObject(i) ?: continue
-                            val name = asset.optString("name", "")
-                            if (name.endsWith(".apk", ignoreCase = true)) {
-                                apkUrl = asset.optString("browser_download_url", "")
-                                break
+                        val tag = json.optString("tag_name", "").trim()
+                        val rawHtml = json.optString("html_url", BalgramSupportConfig.GITHUB_RELEASES_URL)
+                        val htmlUrl = if (UpdateIntegrityVerifier.isTrustedUpdateUrl(rawHtml)) rawHtml else BalgramSupportConfig.GITHUB_RELEASES_URL
+                        val fullNotes = json.optString("body", "")
+                        val notes = fullNotes.take(600)
+                        val (apkUrl, apkSha256) = extractApkAsset(json, fullNotes)
+                        val newer = tag.isNotEmpty() && compareVersions(tag, BalgramSupportConfig.BALGRAM_VERSION_NAME) > 0
+                        if (BalgramConfig.isInitialized()) {
+                            BalgramConfig.setLong(KEY_LAST_CHECK_MS, System.currentTimeMillis())
+                            BalgramConfig.setString(KEY_LATEST_TAG, tag)
+                            BalgramConfig.setString(KEY_LATEST_URL, htmlUrl)
+                            BalgramConfig.setString(KEY_LATEST_APK_URL, apkUrl)
+                            BalgramConfig.setString(KEY_LATEST_SHA256, apkSha256)
+                            BalgramConfig.setString(KEY_LATEST_NOTES, notes)
+                            if (force && newer) {
+                                // If user explicitly pressed "Check now", re-show banner for that tag.
+                                BalgramConfig.setString(KEY_DISMISSED_TAG, "")
                             }
                         }
-                    }
-                    val newer = tag.isNotEmpty() && compareVersions(tag, BalgramSupportConfig.BALGRAM_VERSION_NAME) > 0
-                    if (BalgramConfig.isInitialized()) {
-                        BalgramConfig.setLong(KEY_LAST_CHECK_MS, System.currentTimeMillis())
-                        BalgramConfig.setString(KEY_LATEST_TAG, tag)
-                        BalgramConfig.setString(KEY_LATEST_URL, htmlUrl)
-                        BalgramConfig.setString(KEY_LATEST_APK_URL, apkUrl)
-                        BalgramConfig.setString(KEY_LATEST_NOTES, notes)
-                        if (force && newer) {
-                            // If user explicitly pressed "Check now", re-show banner for that tag.
-                            BalgramConfig.setString(KEY_DISMISSED_TAG, "")
+                        statusCode = if (newer) {
+                            "$STATUS_AVAILABLE_PREFIX$tag"
+                        } else {
+                            STATUS_UP_TO_DATE
                         }
-                    }
-                    statusCode = if (newer) {
-                        "$STATUS_AVAILABLE_PREFIX$tag"
-                    } else {
-                        STATUS_UP_TO_DATE
-                    }
-                    if (tag.isNotEmpty()) {
-                        resultInfo = UpdateInfo(tag, htmlUrl, apkUrl.ifBlank { htmlUrl }, notes, newer)
-                    }
+                        if (tag.isNotEmpty()) {
+                            resultInfo = UpdateInfo(tag, htmlUrl, apkUrl.ifBlank { htmlUrl }, notes, newer, apkSha256)
+                        }
                     }
                 } else if (code == 404) {
                     statusCode = STATUS_NO_RELEASES

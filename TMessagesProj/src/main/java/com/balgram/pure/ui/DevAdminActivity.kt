@@ -121,6 +121,11 @@ class DevAdminActivity : BaseFragment() {
             finishFragment()
             return
         }
+        DevAdminAuth.verifyAdminSessionAsync(ctx) { valid ->
+            if (!valid && parentActivity != null) {
+                finishFragment()
+            }
+        }
         rebuildUi(ctx)
     }
 

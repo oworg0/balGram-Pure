@@ -44,8 +44,14 @@ object BalgramBackupManager {
     @JvmStatic
     fun buildConfigJson(context: Context): JSONObject {
         val prefs = context.getSharedPreferences(BalgramConfig.PREFS_NAME, Context.MODE_PRIVATE)
+        val excludedSecretKeys = setOf(
+            BalgramConfig.KEY_AI_API_KEY,
+            BalgramConfig.KEY_STT_GROQ_API_KEY,
+            BalgramConfig.KEY_TGWS_CF_WORKER_SECRET
+        )
         val settingsObj = JSONObject()
         for ((k, v) in prefs.all.toSortedMap()) {
+            if (excludedSecretKeys.contains(k)) continue
             when (v) {
                 is Boolean, is Int, is Long, is Float, is Double, is String -> settingsObj.put(k, v)
                 is Set<*> -> {

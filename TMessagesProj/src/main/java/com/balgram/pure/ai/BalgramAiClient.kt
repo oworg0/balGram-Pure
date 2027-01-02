@@ -346,8 +346,7 @@ object BalgramAiClient {
         }
         val cleanModel = cfg.model.removePrefix("models/")
         val encodedModel = URLEncoder.encode(cleanModel, "UTF-8").replace("+", "%20")
-        val encodedKey = URLEncoder.encode(cfg.apiKey, "UTF-8")
-        val endpoint = "$versionedBase/models/$encodedModel:generateContent?key=$encodedKey"
+        val endpoint = "$versionedBase/models/$encodedModel:generateContent"
 
         val body = JSONObject().apply {
             if (cfg.systemPrompt.isNotEmpty()) {
