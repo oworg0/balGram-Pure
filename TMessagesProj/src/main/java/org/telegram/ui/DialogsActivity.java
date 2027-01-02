@@ -2818,25 +2818,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
         if (balgramHeaderConfigListener == null) {
-            balgramHeaderConfigListener = key -> {
-                if (com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.shouldRefreshForKey(key)) {
-                    AndroidUtilities.runOnUIThread(this::updateBalgramHeaderTitle);
-                }
-                if (com.balgram.pure.config.BalgramConfig.KEY_PILL_STACK_PLACEMENT.equals(key)
-                        || com.balgram.pure.config.BalgramConfig.KEY_HIDE_SEARCH_BAR.equals(key)
-                        || com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        updatePillStackPlacement();
-                        if (com.balgram.pure.config.BalgramConfig.KEY_DESIGN_STYLE.equals(key)) {
-                            applyPureDialogsStyle();
-                            updateExtraThemeColors();
-                        }
-                    });
-                }
-                if (com.balgram.pure.config.BalgramConfig.KEY_DIALOGS_MENU_ORDER.equals(key)) {
-                    AndroidUtilities.runOnUIThread(this::checkUi_balgramHeaderItems);
-                }
-            };
+            balgramHeaderConfigListener = key -> com.balgram.pure.ui.ghost.BalgramGhostHeaderHelper.handleConfigChange(key, this::updateBalgramHeaderTitle, this::updatePillStackPlacement, this::applyPureDialogsStyle, this::updateExtraThemeColors, this::checkUi_balgramHeaderItems);
             com.balgram.pure.config.BalgramConfig.addListener(balgramHeaderConfigListener);
         }
 
@@ -7225,24 +7207,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 updateBalgramHeaderTitle();
             }
             // TODO(13.5.0, needs-device-verify): verify header title, ActionBar style, and Old Classic drawer hamburger restore on resume with 13.5.0 header bar.
-            com.balgram.pure.ui.theme.PureUiStyleHelper.applyActionBarStyle(actionBar);
-            applyPureDialogsStyle();
-            if (com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) {
-                if (actionBar != null) {
-                    actionBar.setEnabled(true);
-                }
-                com.balgram.pure.ui.theme.ClassicDrawerHelper.onReturnedToRoot(fragmentView);
-                if (!searching && (actionBar == null || !actionBar.isActionModeShowed())) {
-                    com.balgram.pure.ui.theme.ClassicDrawerHelper.restoreHamburgerButton(actionBar);
-                }
-            } else {
-                com.balgram.pure.ui.theme.ClassicDrawerHelper.syncLockState(fragmentView);
-                if (!searching && folderId == 0 && communityId == 0 && !onlySelect && actionBar != null && !actionBar.isActionModeShowed()) {
-                    if (actionBar.getBackButton() != null && actionBar.getBackButton().getDrawable() instanceof MenuDrawable) {
-                        actionBar.setBackButtonDrawable(null);
-                    }
-                }
-            }
+            com.balgram.pure.ui.theme.ClassicDrawerHelper.onDialogsResumed(actionBar, fragmentView, searching, folderId == 0 && communityId == 0 && !onlySelect, this::applyPureDialogsStyle);
             if (dialogStoriesCell != null) {
                 dialogStoriesCell.setMenuItemsOffset((isArchive() || com.balgram.pure.ui.theme.PureUiStyleHelper.isOldClassic()) ? dp(68) : dpf2(16.66f));
             }

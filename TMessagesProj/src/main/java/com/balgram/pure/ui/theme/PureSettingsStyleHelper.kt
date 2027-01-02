@@ -287,4 +287,13 @@ object PureSettingsStyleHelper {
             BalgramLocale.tr("Темы, приватность, AI и сеть", "Themes, privacy, AI & network")
         }
     }
+
+    @JvmStatic
+    fun computeSettingsSectionSignature(): Int {
+        return (if (isUnifiedSettingsActive()) 1 else 0) or
+            (if (shouldUseMinimalAccentIcons()) 2 else 0) or
+            (com.balgram.pure.utils.BalgramTweaksHelper.getSettingsHideSignature() shl 4) or
+            (BalgramConfig.getSectionCornerRadiusDp() shl 16) or
+            (if (com.balgram.pure.data.ayu.AyuMessageManager.isPhoneHidden()) (1 shl 24) else 0)
+    }
 }

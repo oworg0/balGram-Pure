@@ -7313,14 +7313,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             Theme.checkAutoNightThemeConditions();
         }
         LocationController.onAppResumed();
-        com.balgram.pure.data.gid.GidScamBaseManager.scheduleAutoUpdateOnLaunch();
-        com.balgram.pure.badges.BalgramBadgeManager.scheduleAutoRefreshOnLaunch();
-        com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(getApplicationContext(), com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_RESUME);
-        com.balgram.pure.about.BalgramUpdateChecker.checkOnLaunchIfNeeded(getApplicationContext());
-        com.balgram.pure.seasonal.SeasonalThemeManager.onAppResumed();
-        com.balgram.pure.relay.BalgramBanManager.checkCurrentAccountAsync(getApplicationContext(), false);
-        com.balgram.pure.ui.BalgramBanOverlayController.refresh();
-        com.balgram.pure.data.ayu.AyuGhostManager.onResume(currentAccount);
+        com.balgram.pure.core.BalgramLifecycleHooks.onActivityResumed(getApplicationContext(), currentAccount);
         checkWasMutedByAdmin(true);
         //FileLog.d("UI resume time = " + (SystemClock.elapsedRealtime() - ApplicationLoader.startTime));
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 4096);

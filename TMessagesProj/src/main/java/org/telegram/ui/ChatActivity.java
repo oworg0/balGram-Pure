@@ -4555,12 +4555,7 @@ public class ChatActivity extends BaseFragment implements
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
             // TODO(13.5.0, needs-device-verify): verify custom header menu sub-items under 13.5.0 header bar and SimpleActionBarMenuOverlay.
-            headerItem.lazilyAddSubItem(balgram_ai_summary, R.drawable.input_ai_star, com.balgram.pure.i18n.BalgramLocale.tr("ИИ-сводка", "AI summary"));
-            headerItem.setSubItemShown(balgram_ai_summary, com.balgram.pure.config.BalgramConfig.isAiEnabled());
-            headerItem.lazilyAddSubItem(balgram_scroll_to_first, R.drawable.msg_go_up, com.balgram.pure.i18n.BalgramLocale.tr("К первому сообщению", "To first message"));
-            headerItem.setSubItemShown(balgram_scroll_to_first, com.balgram.pure.utils.BalgramTweaksHelper.shouldShowScrollToFirstButton());
-            headerItem.lazilyAddSubItem(balgram_delete_all_my_messages, R.drawable.msg_delete, com.balgram.pure.i18n.BalgramLocale.tr("Удалить все мои сообщения", "Delete all my messages"));
-            headerItem.setSubItemShown(balgram_delete_all_my_messages, com.balgram.pure.utils.BalgramChatUtils.canDeleteAllMyMessages(currentAccount, dialog_id, currentChat, currentUser, currentEncryptedChat != null));
+            com.balgram.pure.ui.chat.ChatHeaderMenuHook.setupCustomItems(headerItem, balgram_ai_summary, balgram_scroll_to_first, balgram_delete_all_my_messages, currentAccount, dialog_id, currentChat, currentUser, currentEncryptedChat != null);
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }

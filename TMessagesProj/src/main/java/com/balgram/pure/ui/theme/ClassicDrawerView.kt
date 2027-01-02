@@ -1436,6 +1436,32 @@ object ClassicDrawerHelper {
     }
 
     @JvmStatic
+    fun onDialogsResumed(
+        actionBar: ActionBar?,
+        fragmentView: View?,
+        searching: Boolean,
+        isRootDialogsScreen: Boolean,
+        onApplyPureDialogsStyle: Runnable
+    ) {
+        PureUiStyleHelper.applyActionBarStyle(actionBar)
+        onApplyPureDialogsStyle.run()
+        if (PureUiStyleHelper.isOldClassic()) {
+            actionBar?.isEnabled = true
+            onReturnedToRoot(fragmentView)
+            if (!searching && (actionBar == null || !actionBar.isActionModeShowed)) {
+                restoreHamburgerButton(actionBar)
+            }
+        } else {
+            syncLockState(fragmentView)
+            if (!searching && isRootDialogsScreen && actionBar != null && !actionBar.isActionModeShowed) {
+                if (actionBar.backButton != null && actionBar.backButton.drawable is MenuDrawable) {
+                    actionBar.setBackButtonDrawable(null)
+                }
+            }
+        }
+    }
+
+    @JvmStatic
     fun refreshDrawer() {
         val dl = drawerRef?.get()
         if (dl != null) {

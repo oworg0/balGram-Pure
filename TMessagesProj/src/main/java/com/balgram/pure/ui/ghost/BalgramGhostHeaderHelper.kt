@@ -54,6 +54,35 @@ object BalgramGhostHeaderHelper {
     }
 
     @JvmStatic
+    fun handleConfigChange(
+        key: String?,
+        onUpdateHeaderTitle: Runnable,
+        onUpdatePillStack: Runnable,
+        onApplyPureStyle: Runnable,
+        onUpdateExtraThemeColors: Runnable,
+        onCheckHeaderItems: Runnable
+    ) {
+        if (shouldRefreshForKey(key)) {
+            AndroidUtilities.runOnUIThread(onUpdateHeaderTitle)
+        }
+        if (BalgramConfig.KEY_PILL_STACK_PLACEMENT == key ||
+            BalgramConfig.KEY_HIDE_SEARCH_BAR == key ||
+            BalgramConfig.KEY_DESIGN_STYLE == key
+        ) {
+            AndroidUtilities.runOnUIThread {
+                onUpdatePillStack.run()
+                if (BalgramConfig.KEY_DESIGN_STYLE == key) {
+                    onApplyPureStyle.run()
+                    onUpdateExtraThemeColors.run()
+                }
+            }
+        }
+        if (BalgramConfig.KEY_DIALOGS_MENU_ORDER == key) {
+            AndroidUtilities.runOnUIThread(onCheckHeaderItems)
+        }
+    }
+
+    @JvmStatic
     fun resolveGhostTint(): Int {
         val headerBg = Theme.getColor(Theme.key_actionBarDefault)
         val titleColor = Theme.getColor(Theme.key_actionBarDefaultTitle)

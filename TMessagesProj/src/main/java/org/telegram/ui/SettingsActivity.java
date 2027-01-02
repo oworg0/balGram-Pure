@@ -583,11 +583,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private int lastPureSectionSig = -1;
 
     private int computePureSectionSig() {
-        return (com.balgram.pure.ui.theme.PureSettingsStyleHelper.isUnifiedSettingsActive() ? 1 : 0)
-            | (com.balgram.pure.ui.theme.PureSettingsStyleHelper.shouldUseMinimalAccentIcons() ? 2 : 0)
-            | (com.balgram.pure.utils.BalgramTweaksHelper.getSettingsHideSignature() << 4)
-            | (com.balgram.pure.config.BalgramConfig.getSectionCornerRadiusDp() << 16)
-            | (com.balgram.pure.data.ayu.AyuMessageManager.isPhoneHidden() ? (1 << 24) : 0);
+        return com.balgram.pure.ui.theme.PureSettingsStyleHelper.computeSettingsSectionSignature();
     }
 
     private boolean actionBarVisible;
