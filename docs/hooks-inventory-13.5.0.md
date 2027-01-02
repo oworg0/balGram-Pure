@@ -1,6 +1,8 @@
 # Hooks Inventory (`org.telegram.*` → `com.balgram.pure.*`) — Target `13.5.0`
 
-> **Baseline note:** Current repository version in `gradle.properties` is **`13.4.6`** (`APP_VERSION_CODE=7423`, `BalgramBuildInfo.VERSION_NAME=1.0.0-beta.1`). This inventory captures the exact pre-rebase hook surface ahead of syncing upstream Telegram **`13.5.0`**.
+> **Updates on `merge-13.5.0`:** See [`docs/merge-13.5.0-audit.md`](./merge-13.5.0-audit.md) (Stage 1 audit) and [`docs/balgram-config-keys.md`](./balgram-config-keys.md) (Stage 4 `BalgramConfig` split). After Stage 1 removed the unused `TLRPC` import in `BalgramTweaksHelper.kt`, `merge-13.5.0` dropped to **23** `TLRPC`-importing files; Stage 4 subsequently reduced multi-line `org.telegram.*` hooks to one-line delegations (`3c746fe`) and added `com.balgram.pure.ui.chat.ChatHeaderMenuHook` (which imports `TLRPC`), bringing the current live counts to **24** `TLRPC`-importing files in `com.balgram.pure/` and **130** hooked `org.telegram.*` files (adds `ProxyRotationController.java`).
+>
+> **Baseline note:** The table below reflects the Stage 0 pre-rebase inventory snapshot (`13.4.6`, `APP_VERSION_CODE=7423`, `BalgramBuildInfo.VERSION_NAME=1.0.0-beta.1`) ahead of syncing upstream Telegram **`13.5.0`**.
 >
 > **Verification status:** Static scan only — all runtime/rebase compatibility items are **`needs-device-verify`**.
 

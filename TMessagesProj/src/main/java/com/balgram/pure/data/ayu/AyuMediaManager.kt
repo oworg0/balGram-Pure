@@ -2,6 +2,7 @@ package com.balgram.pure.data.ayu
 
 import android.content.Context
 import android.os.StatFs
+import com.balgram.pure.security.BalgramRedactor
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLoader
 import org.telegram.messenger.FileLog
@@ -21,6 +22,12 @@ object AyuMediaManager {
     private const val MEDIA_DIR_NAME = "ayu_media"
     private const val MIN_FREE_BYTES_MARGIN = 64L * 1024L * 1024L // 64 MB safety reserve
     private const val MAX_SINGLE_FILE_BYTES = 64L * 1024L * 1024L // 64 MB per cached file
+    private val PATH_REGEX = Regex("""(?:/[^\s:;,)'"]+)+|a\d+_d-?\d+_m\d+(?:\.\w+)?""")
+
+    private fun logError(label: String, t: Throwable) {
+        val safeMsg = BalgramRedactor.redactExceptionText(t.message).replace(PATH_REGEX, "[PATH]")
+        FileLog.e("$label: ${t.javaClass.simpleName}: $safeMsg")
+    }
 
     @Volatile
     private var mediaDir: File? = null
@@ -41,7 +48,7 @@ object AyuMediaManager {
                         try {
                             dir.mkdirs()
                         } catch (t: Throwable) {
-                            FileLog.e("AyuMedia mkdirs failed", t)
+                            logError("AyuMedia mkdirs failed", t)
                         }
                     }
                     mediaDir = dir
@@ -238,7 +245,7 @@ object AyuMediaManager {
                 if (tmpFile.exists()) tmpFile.delete()
             } catch (_: Throwable) {
             }
-            FileLog.e("AyuMedia copy failed", t)
+            logError("AyuMedia copy failed", t)
             null
         }
     }
@@ -340,7 +347,7 @@ object AyuMediaManager {
                 else -> {}
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuMedia resolveLocalMediaFile error", t)
+            logError("AyuMedia resolveLocalMediaFile error", t)
         }
         return null
     }
@@ -414,7 +421,7 @@ object AyuMediaManager {
                 }
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuMedia clearCache error", t)
+            logError("AyuMedia clearCache error", t)
         }
     }
 
@@ -438,7 +445,7 @@ object AyuMediaManager {
             }
             mediaDir = null
         } catch (t: Throwable) {
-            FileLog.e("AyuMedia deleteAllStorage error", t)
+            logError("AyuMedia deleteAllStorage error", t)
         }
     }
 }

@@ -10,6 +10,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.balgram.pure.config.BalgramConfig
+import com.balgram.pure.security.BalgramRedactor
 import org.telegram.messenger.FileLog
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -201,7 +202,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             }
             db.setTransactionSuccessful()
         } catch (t: Throwable) {
-            FileLog.e("AyuDB onUpgrade failed ($oldVersion->$newVersion)", t)
+            logError("AyuDB onUpgrade failed ($oldVersion->$newVersion)", t)
             throw t
         } finally {
             db.endTransaction()
@@ -256,12 +257,12 @@ class AyuDatabaseHelper private constructor(context: Context) :
         try {
             db.enableWriteAheadLogging()
         } catch (t: Throwable) {
-            FileLog.e("AyuDB enableWAL failed", t)
+            logError("AyuDB enableWAL failed", t)
         }
         try {
             db.rawQuery("PRAGMA secure_delete = ON", null).use { it.moveToFirst() }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB secure_delete failed", t)
+            logError("AyuDB secure_delete failed", t)
         }
     }
 
@@ -298,7 +299,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             }
             writableDatabase.insertWithOnConflict(TABLE_DELETED, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         } catch (t: Throwable) {
-            FileLog.e("AyuDB saveDeletedMessage error", t)
+            logError("AyuDB saveDeletedMessage error", t)
         }
     }
 
@@ -311,7 +312,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             )
             if (cursor.moveToFirst()) readDeletedRecord(cursor) else null
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getDeletedMessage error", t)
+            logError("AyuDB getDeletedMessage error", t)
             null
         } finally {
             cursor?.close()
@@ -330,7 +331,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 result.add(cursor.getInt(0))
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getDeletedMessageIdsForDialog error", t)
+            logError("AyuDB getDeletedMessageIdsForDialog error", t)
         } finally {
             cursor?.close()
         }
@@ -346,7 +347,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             )
             if (cursor.moveToFirst() && !cursor.isNull(0)) decryptBlobIfNeeded(cursor.getBlob(0)) else null
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getDeletedMessageRawTl error", t)
+            logError("AyuDB getDeletedMessageRawTl error", t)
             null
         } finally {
             cursor?.close()
@@ -365,7 +366,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 result.add(readDeletedRecord(cursor, includeRawTl = true))
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getDeletedMessagesForDialog error", t)
+            logError("AyuDB getDeletedMessagesForDialog error", t)
         } finally {
             cursor?.close()
         }
@@ -410,7 +411,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             )
             if (cursor.moveToFirst()) decryptTextIfNeeded(cursor.getString(0) ?: "") else null
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getLatestEditText error", t)
+            logError("AyuDB getLatestEditText error", t)
             null
         } finally {
             cursor?.close()
@@ -457,7 +458,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             }
             writableDatabase.insert(TABLE_EDITED, null, cv)
         } catch (t: Throwable) {
-            FileLog.e("AyuDB saveEditRevision error", t)
+            logError("AyuDB saveEditRevision error", t)
         }
     }
 
@@ -484,7 +485,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 )
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getEditHistory error", t)
+            logError("AyuDB getEditHistory error", t)
         } finally {
             cursor?.close()
         }
@@ -504,7 +505,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             }
             writableDatabase.insertWithOnConflict(TABLE_ACTIVITY, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         } catch (t: Throwable) {
-            FileLog.e("AyuDB saveLastSeen error", t)
+            logError("AyuDB saveLastSeen error", t)
         }
     }
 
@@ -536,7 +537,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             }
             writableDatabase.insertWithOnConflict(TABLE_READ_DATES, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
         } catch (t: Throwable) {
-            FileLog.e("AyuDB saveReadDate error", t)
+            logError("AyuDB saveReadDate error", t)
         }
     }
 
@@ -607,7 +608,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 SQLiteDatabase.CONFLICT_REPLACE
             )
         } catch (t: Throwable) {
-            FileLog.e("AyuDB upsertPreservedDialog error", t)
+            logError("AyuDB upsertPreservedDialog error", t)
         }
     }
 
@@ -619,7 +620,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 arrayOf(account.toString(), dialogId.toString())
             )
         } catch (t: Throwable) {
-            FileLog.e("AyuDB removePreservedDialog error", t)
+            logError("AyuDB removePreservedDialog error", t)
         }
     }
 
@@ -632,7 +633,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             )
             if (cursor.moveToFirst()) readPreservedDialog(cursor) else null
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getPreservedDialog error", t)
+            logError("AyuDB getPreservedDialog error", t)
             null
         } finally {
             cursor?.close()
@@ -651,7 +652,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 result.add(readPreservedDialog(cursor))
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getPreservedDialogsForAccount error", t)
+            logError("AyuDB getPreservedDialogsForAccount error", t)
         } finally {
             cursor?.close()
         }
@@ -685,7 +686,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 null
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getLatestDeletedMessageForDialog error", t)
+            logError("AyuDB getLatestDeletedMessageForDialog error", t)
             null
         } finally {
             cursor?.close()
@@ -704,7 +705,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 result.add(cursor.getLong(0))
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB getPrivateDialogIdsWithDeletedMessages error", t)
+            logError("AyuDB getPrivateDialogIdsWithDeletedMessages error", t)
         } finally {
             cursor?.close()
         }
@@ -773,7 +774,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 vacuum()
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB pruneOlderThan error", t)
+            logError("AyuDB pruneOlderThan error", t)
         }
         return PruneResult(
             deletedRows = deletedCount,
@@ -791,7 +792,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
             db.execSQL("VACUUM")
         } catch (t: Throwable) {
-            FileLog.e("AyuDB vacuum error", t)
+            logError("AyuDB vacuum error", t)
         }
     }
 
@@ -805,7 +806,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
             db.delete(TABLE_PRESERVED_DIALOGS, null, null)
             vacuum()
         } catch (t: Throwable) {
-            FileLog.e("AyuDB clearAll error", t)
+            logError("AyuDB clearAll error", t)
         }
     }
 
@@ -836,7 +837,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                 db.endTransaction()
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuDB deleteDeletedMessages error", t)
+            logError("AyuDB deleteDeletedMessages error", t)
         }
     }
 
@@ -844,7 +845,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
         try {
             writableDatabase.delete(TABLE_DELETED, null, null)
         } catch (t: Throwable) {
-            FileLog.e("AyuDB clearDeleted error", t)
+            logError("AyuDB clearDeleted error", t)
         }
     }
 
@@ -852,11 +853,17 @@ class AyuDatabaseHelper private constructor(context: Context) :
         try {
             writableDatabase.delete(TABLE_EDITED, null, null)
         } catch (t: Throwable) {
-            FileLog.e("AyuDB clearEdited error", t)
+            logError("AyuDB clearEdited error", t)
         }
     }
 
     companion object {
+        private val PATH_REGEX = Regex("""(?:/[^\s:;,)'"]+)+""")
+
+        private fun logError(label: String, t: Throwable) {
+            val safeMsg = BalgramRedactor.redactExceptionText(t.message).replace(PATH_REGEX, "[PATH]")
+            FileLog.e("$label: ${t.javaClass.simpleName}: $safeMsg")
+        }
         const val DB_NAME = "balgram_ayu.db"
         // Keep DB_VERSION at 2 until upstream 13.5.0 schema audit is completed on-device.
         private const val DB_VERSION = 2
@@ -1063,7 +1070,7 @@ class AyuDatabaseHelper private constructor(context: Context) :
                         }
                     }
                 } catch (t: Throwable) {
-                    FileLog.e("AyuDB deleteDatabaseFiles error", t)
+                    logError("AyuDB deleteDatabaseFiles error", t)
                 }
             }
         }

@@ -39,6 +39,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleExtractor
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.BalgramRedactor
 import com.balgram.pure.ui.common.BalgramSettingsUi
 import com.balgram.pure.ui.theme.PureDrawableFactory
 import org.telegram.messenger.AndroidUtilities
@@ -56,6 +57,12 @@ import java.util.concurrent.Executors
  * and lightweight CueGroup overlay renderer for PhotoViewer / VideoPlayer (no media3-ui dependency).
  */
 object VideoSubtitlesHelper {
+    private val URI_OR_PATH_REGEX = Regex("""(?:content|file)://[^\s:;,)'"]+|(?:/[^\s:;,)'"]+)+""")
+
+    private fun logError(t: Throwable) {
+        val safeMsg = BalgramRedactor.redactExceptionText(t.message).replace(URI_OR_PATH_REGEX, "[PATH]")
+        FileLog.e("VideoSubtitlesHelper: ${t.javaClass.simpleName}: $safeMsg")
+    }
 
     const val REQ_CODE_PICK_SUBTITLE = 49217
     private const val SUBTITLE_CACHE_DIR = "subtitles_cache"
@@ -385,7 +392,7 @@ object VideoSubtitlesHelper {
                 displayName = displayName
             )
         } catch (t: Throwable) {
-            FileLog.e(t)
+            logError(t)
             null
         }
     }
@@ -469,7 +476,7 @@ object VideoSubtitlesHelper {
             videoPlayer.attachExternalSubtitleSource(subSource, subtitle.language, subtitle.displayName, baseSource)
             true
         } catch (t: Throwable) {
-            FileLog.e(t)
+            logError(t)
             false
         }
     }

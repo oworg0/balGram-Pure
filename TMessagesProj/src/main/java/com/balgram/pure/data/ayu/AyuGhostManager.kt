@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.BalgramRedactor
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.DialogObject
@@ -137,7 +138,7 @@ object AyuGhostManager {
     private fun traceLog(msg: String) {
         if (!isTraceEnabled()) return
         try {
-            Log.d(TRACE_TAG, msg)
+            Log.d(TRACE_TAG, BalgramRedactor.redact(msg, redactStandaloneIds = true))
         } catch (_: Throwable) {
         }
     }
@@ -328,7 +329,7 @@ object AyuGhostManager {
                     recordRealStatusSent(account, true)
                     traceLog("OFFLINE_OK [acc=$account] reason=$reason")
                 } else {
-                    traceLog("OFFLINE_ERR [acc=$account] reason=$reason code=${error.code} text=${error.text}")
+                    traceLog("OFFLINE_ERR [acc=$account] reason=$reason code=${error.code} text=${BalgramRedactor.redactExceptionText(error.text)}")
                 }
             }, ConnectionsManager.RequestFlagFailOnServerErrors)
             notifyOwnStatusChanged(account)

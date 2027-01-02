@@ -165,11 +165,11 @@ jobs:
           {
             echo "### Upstream hook surface"
             echo "- \`TMessagesProj/src/main/java/org/telegram/**\` files referencing \`com.balgram.pure\`: \`$ACTUAL\`"
-            echo "- Reference inventory: \`docs/hooks-inventory-13.5.0.md\` (baseline target: \`129\`)"
+            echo "- Reference inventory: \`docs/hooks-inventory-13.5.0.md\` (Stage 0 baseline: \`129\`, \`merge-13.5.0\`: \`130\`)"
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$ACTUAL" != "129" ]; then
-            echo "::warning::Hooked org.telegram.* file count changed ($ACTUAL != 129). Update docs/hooks-inventory-13.5.0.md."
+          if [ "$ACTUAL" != "130" ]; then
+            echo "::warning::Hooked org.telegram.* file count changed ($ACTUAL != 130). Update docs/hooks-inventory-13.5.0.md."
           fi
 
       - name: Secrets & logging grep check
@@ -187,7 +187,9 @@ jobs:
           warn_secret_rules = [
               ("hardcoded_api_key_const", re.compile(r"(?:API_KEY|SECRET_KEY|BOT_TOKEN|ACCESS_TOKEN)\s*=\s*\"[^\"]{8,}\"")),
           ]
-          pref_key_decl_re = re.compile(r"^\s*(?:const\s+val|val|static\s+final\s+String|public\s+static\s+final\s+String)\s+KEY_")
+          pref_key_decl_re = re.compile(
+              r'^\s*(?:(?:private|public|internal)\s+)?(?:const\s+val|val|static\s+final\s+String|public\s+static\s+final\s+String)\s+(?:KEY_|SECRET_[A-Z0-9_]+_KEY\s*=\s*"[a-z]+(?:_[a-z]+)*")'
+          )
           logging_rules = [
               ("android_util_log", re.compile(r"\b(?:android\.util\.)?Log\.[dvwie]\s*\(")),
               ("file_log", re.compile(r"\bFileLog\.(?:[deiw]|fatal)\s*\(")),

@@ -14,6 +14,7 @@ import android.text.style.DynamicDrawableSpan
 import android.text.style.ForegroundColorSpan
 import com.balgram.pure.config.BalgramConfig
 import com.balgram.pure.i18n.BalgramLocale
+import com.balgram.pure.security.BalgramRedactor
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.DialogObject
@@ -34,6 +35,12 @@ import java.util.concurrent.Executors
  * noforwards bypass, phone masking, and bot account switching.
  */
 object AyuMessageManager {
+    private val PATH_REGEX = Regex("""(?:/[^\s:;,)'"]+)+|a\d+_d-?\d+_m\d+(?:\.\w+)?""")
+
+    private fun logError(label: String, t: Throwable) {
+        val safeMsg = BalgramRedactor.redactExceptionText(t.message).replace(PATH_REGEX, "[PATH]")
+        FileLog.e("$label: ${t.javaClass.simpleName}: $safeMsg")
+    }
 
     private val ioExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "BalgramAyuIO").apply { isDaemon = true }
@@ -77,7 +84,7 @@ object AyuMessageManager {
                     pruneExpiredHistoryIfDue(ctx, force = false)
                 }
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager DB warmup failed", t)
+                logError("AyuMessageManager DB warmup failed", t)
             }
         }
     }
@@ -108,7 +115,7 @@ object AyuMessageManager {
                     }
                 }
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager load preserved dialogs failed", t)
+                logError("AyuMessageManager load preserved dialogs failed", t)
             }
         }
     }
@@ -153,7 +160,7 @@ object AyuMessageManager {
             try {
                 database.removePreservedDialog(account, dialogId)
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager markLocalDialogDeleting error", t)
+                logError("AyuMessageManager markLocalDialogDeleting error", t)
             }
         }
     }
@@ -172,7 +179,7 @@ object AyuMessageManager {
             try {
                 database.removePreservedDialog(account, dialogId)
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager onNewMessageSentInDialog error", t)
+                logError("AyuMessageManager onNewMessageSentInDialog error", t)
             }
         }
     }
@@ -263,7 +270,7 @@ object AyuMessageManager {
                     markPreservedDialogSync(account, did, lastId, lastDate)
                 }
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager checkDialogsEmptiedByPeerSync error", t)
+                logError("AyuMessageManager checkDialogsEmptiedByPeerSync error", t)
             } finally {
                 cursor?.dispose()
             }
@@ -360,7 +367,7 @@ object AyuMessageManager {
                 }
             }
         } catch (t: Throwable) {
-            FileLog.e("AyuMessageManager syncAndInjectPreservedDialogs error", t)
+            logError("AyuMessageManager syncAndInjectPreservedDialogs error", t)
         }
     }
 
@@ -444,7 +451,7 @@ object AyuMessageManager {
                 database?.deleteDeletedMessages(account, dialogId, cleanIds)
                 AyuMediaManager.deleteCachedMediaForMessages(account, dialogId, cleanIds)
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager onUserDeletedMessages error", t)
+                logError("AyuMessageManager onUserDeletedMessages error", t)
             }
         }
     }
@@ -686,7 +693,7 @@ object AyuMessageManager {
                     rawTl = rawBytes
                 )
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager saveDeleted error", t)
+                logError("AyuMessageManager saveDeleted error", t)
             }
         }
     }
@@ -715,7 +722,7 @@ object AyuMessageManager {
         val savedList = try {
             database.getDeletedMessagesForDialog(account, dialogId)
         } catch (t: Throwable) {
-            FileLog.e("AyuMessageManager mergeDeletedMessages query error", t)
+            logError("AyuMessageManager mergeDeletedMessages query error", t)
             return
         }
         if (savedList.isEmpty()) return
@@ -798,7 +805,7 @@ object AyuMessageManager {
                 // TODO(13.5.0, needs-device-verify): Confirm raw_tl constructor IDs and TLdeserialize signature after 13.5.0 tlgen migration.
                 msg = TLRPC.Message.TLdeserialize(buf, constructor, false)
             } catch (t: Throwable) {
-                FileLog.e("AyuMessageManager deserialize raw_tl failed mid=${rec.msgId}", t)
+                logError("AyuMessageManager deserialize raw_tl failed", t)
                 msg = null
             } finally {
                 try {
@@ -1231,7 +1238,7 @@ object AyuMessageManager {
                         AyuMediaManager.init(ctx)
                         AyuDatabaseHelper.getInstance(ctx).readableDatabase
                     } catch (t: Throwable) {
-                        FileLog.e("AyuMessageManager DB re-init after purge failed", t)
+                        logError("AyuMessageManager DB re-init after purge failed", t)
                     }
                 }
             }
@@ -1268,7 +1275,7 @@ object AyuMessageManager {
                 try {
                     AyuDatabaseHelper.getInstance(ctx).readableDatabase
                 } catch (t: Throwable) {
-                    FileLog.e("AyuMessageManager DB restore warmup failed", t)
+                    logError("AyuMessageManager DB restore warmup failed", t)
                 }
             }
         }
