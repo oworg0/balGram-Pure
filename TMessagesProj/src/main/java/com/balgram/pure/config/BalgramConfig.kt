@@ -1,188 +1,174 @@
 package com.balgram.pure.config
 
 import android.content.Context
-import android.content.SharedPreferences
-import com.balgram.pure.relay.DeviceSecureStorage
-import org.json.JSONArray
-import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Modular configuration store for balGram Pure.
+ * Backward-compatible configuration facade for balGram Pure.
  * Backed by SharedPreferences "balgram_pure_config", completely isolated from stock Telegram settings.
+ *
+ * Stage 4 decomposition delegates storage, migration, keys, and typed accessors to domain modules:
+ * - [BalgramConfigStore] — SharedPreferences, listeners, DeviceSecureStorage migration & secret helpers
+ * - [BalgramProxyConfig] — TgWsProxy & autonomous WebSocket proxy
+ * - [BalgramGhostConfig] — Ghost mode, Ayu history saving, DB encryption & retention TTL
+ * - [BalgramChatsConfig] — Local pins, message filters, GiD ScamBase, No Referral & message menu
+ * - [BalgramThemeConfig] — Theme, appearance, fonts, UI tweaks, dock/drawer, icons & seasonal
+ * - [BalgramPlayerConfig] — Advanced music player
+ * - [BalgramAiSecurityConfig] — AI services, Speech (STT/TTS), analytics & crashlogs
+ * - [BalgramMediaConfig] — Camera, media, downloads, stickers, noise suppression & round flash
+ * - [BalgramGeneralConfig] — General settings, smart input/calc, ad hiding & legacy no-ops
+ *
+ * See `docs/balgram-config-keys.md` for the full key -> module -> default mapping.
  */
 object BalgramConfig {
-    const val PREFS_NAME = "balgram_pure_config"
+    // --- CORE ---
+    const val PREFS_NAME = BalgramConfigStore.PREFS_NAME
 
     // --- TgWsProxy keys ---
-    const val KEY_TGWS_ENABLED = "tgws_enabled"
-    const val KEY_TGWS_AUTO_START = "tgws_auto_start"
-    const val KEY_TGWS_LOCAL_IP = "tgws_local_ip"
-    const val KEY_TGWS_LOCAL_PORT = "tgws_local_port"
-    const val KEY_TGWS_POOL_SIZE = "tgws_pool_size"
-
-    const val KEY_TGWS_WIFI_ROUTE = "tgws_wifi_route"
-    const val KEY_TGWS_MOBILE_ROUTE = "tgws_mobile_route"
-    const val KEY_TGWS_FALLBACK_ROUTE = "tgws_fallback_route"
-    const val KEY_TGWS_TCP_FALLBACK = "tgws_tcp_fallback"
-
-    const val KEY_TGWS_CLOUDFLARE_ENABLED = "tgws_cloudflare_enabled"
-    const val KEY_TGWS_CLOUDFLARE_DOMAINS = "tgws_cloudflare_domains"
-    const val KEY_TGWS_CF_WORKER_URL = "tgws_cf_worker_url"
-    const val KEY_TGWS_CF_WORKER_PATH = "tgws_cf_worker_path"
-    const val KEY_TGWS_CF_WORKER_SECRET = "tgws_cf_worker_secret"
-
-    const val KEY_TGWS_DISABLE_ON_VPN = "tgws_disable_on_vpn"
-    const val KEY_TGWS_DISABLE_ON_WIFI = "tgws_disable_on_wifi"
-    const val KEY_TGWS_DISABLE_ON_MOBILE = "tgws_disable_on_mobile"
-    const val KEY_TGWS_RESTORE_ON_NET_CHANGE = "tgws_restore_on_net_change"
-
-    const val KEY_TGWS_LOGGING_ENABLED = "tgws_logging_enabled"
-    const val KEY_TGWS_MAX_LOG_ENTRIES = "tgws_max_log_entries"
+    const val KEY_TGWS_ENABLED = BalgramProxyConfig.KEY_TGWS_ENABLED
+    const val KEY_TGWS_AUTO_START = BalgramProxyConfig.KEY_TGWS_AUTO_START
+    const val KEY_TGWS_LOCAL_IP = BalgramProxyConfig.KEY_TGWS_LOCAL_IP
+    const val KEY_TGWS_LOCAL_PORT = BalgramProxyConfig.KEY_TGWS_LOCAL_PORT
+    const val KEY_TGWS_POOL_SIZE = BalgramProxyConfig.KEY_TGWS_POOL_SIZE
+    const val KEY_TGWS_WIFI_ROUTE = BalgramProxyConfig.KEY_TGWS_WIFI_ROUTE
+    const val KEY_TGWS_MOBILE_ROUTE = BalgramProxyConfig.KEY_TGWS_MOBILE_ROUTE
+    const val KEY_TGWS_FALLBACK_ROUTE = BalgramProxyConfig.KEY_TGWS_FALLBACK_ROUTE
+    const val KEY_TGWS_TCP_FALLBACK = BalgramProxyConfig.KEY_TGWS_TCP_FALLBACK
+    const val KEY_TGWS_CLOUDFLARE_ENABLED = BalgramProxyConfig.KEY_TGWS_CLOUDFLARE_ENABLED
+    const val KEY_TGWS_CLOUDFLARE_DOMAINS = BalgramProxyConfig.KEY_TGWS_CLOUDFLARE_DOMAINS
+    const val KEY_TGWS_CF_WORKER_URL = BalgramProxyConfig.KEY_TGWS_CF_WORKER_URL
+    const val KEY_TGWS_CF_WORKER_PATH = BalgramProxyConfig.KEY_TGWS_CF_WORKER_PATH
+    const val KEY_TGWS_CF_WORKER_SECRET = BalgramProxyConfig.KEY_TGWS_CF_WORKER_SECRET
+    const val KEY_TGWS_DISABLE_ON_VPN = BalgramProxyConfig.KEY_TGWS_DISABLE_ON_VPN
+    const val KEY_TGWS_DISABLE_ON_WIFI = BalgramProxyConfig.KEY_TGWS_DISABLE_ON_WIFI
+    const val KEY_TGWS_DISABLE_ON_MOBILE = BalgramProxyConfig.KEY_TGWS_DISABLE_ON_MOBILE
+    const val KEY_TGWS_RESTORE_ON_NET_CHANGE = BalgramProxyConfig.KEY_TGWS_RESTORE_ON_NET_CHANGE
+    const val KEY_TGWS_LOGGING_ENABLED = BalgramProxyConfig.KEY_TGWS_LOGGING_ENABLED
+    const val KEY_TGWS_MAX_LOG_ENTRIES = BalgramProxyConfig.KEY_TGWS_MAX_LOG_ENTRIES
 
     // --- Autonomous WebSocket proxy keys ---
-    const val KEY_WSPROXY_ENABLED = "wsproxy_enabled"
-    const val KEY_WSPROXY_MODE = "wsproxy_mode"
-    const val KEY_WSPROXY_CUSTOM_URL = "wsproxy_custom_url"
-    const val WSPROXY_MODE_AUTO = "AUTO"
-    const val WSPROXY_MODE_CUSTOM = "CUSTOM"
+    const val KEY_WSPROXY_ENABLED = BalgramProxyConfig.KEY_WSPROXY_ENABLED
+    const val KEY_WSPROXY_MODE = BalgramProxyConfig.KEY_WSPROXY_MODE
+    const val KEY_WSPROXY_CUSTOM_URL = BalgramProxyConfig.KEY_WSPROXY_CUSTOM_URL
+    const val WSPROXY_MODE_AUTO = BalgramProxyConfig.WSPROXY_MODE_AUTO
+    const val WSPROXY_MODE_CUSTOM = BalgramProxyConfig.WSPROXY_MODE_CUSTOM
 
     // --- Defaults ---
-    const val DEFAULT_LOCAL_IP = "127.0.0.1"
-    const val DEFAULT_LOCAL_PORT = 10808
-    const val DEFAULT_POOL_SIZE = 4
-    const val DEFAULT_ROUTE_WIFI = "CLOUDFLARE"
-    const val DEFAULT_ROUTE_MOBILE = "CLOUDFLARE"
-    const val DEFAULT_ROUTE_FALLBACK = "DIRECT_WSS"
-    const val DEFAULT_MAX_LOG_ENTRIES = 500
+    const val DEFAULT_LOCAL_IP = BalgramProxyConfig.DEFAULT_LOCAL_IP
+    const val DEFAULT_LOCAL_PORT = BalgramProxyConfig.DEFAULT_LOCAL_PORT
+    const val DEFAULT_POOL_SIZE = BalgramProxyConfig.DEFAULT_POOL_SIZE
+    const val DEFAULT_ROUTE_WIFI = BalgramProxyConfig.DEFAULT_ROUTE_WIFI
+    const val DEFAULT_ROUTE_MOBILE = BalgramProxyConfig.DEFAULT_ROUTE_MOBILE
+    const val DEFAULT_ROUTE_FALLBACK = BalgramProxyConfig.DEFAULT_ROUTE_FALLBACK
+    const val DEFAULT_MAX_LOG_ENTRIES = BalgramProxyConfig.DEFAULT_MAX_LOG_ENTRIES
 
     // --- Auto-disable bitmask flags (compatible with regram-ref ProxyDisableCondition) ---
-    const val DISABLE_FLAG_VPN = 1
-    const val DISABLE_FLAG_MOBILE = 2
-    const val DISABLE_FLAG_WIFI = 4
+    const val DISABLE_FLAG_VPN = BalgramProxyConfig.DISABLE_FLAG_VPN
+    const val DISABLE_FLAG_MOBILE = BalgramProxyConfig.DISABLE_FLAG_MOBILE
+    const val DISABLE_FLAG_WIFI = BalgramProxyConfig.DISABLE_FLAG_WIFI
 
     // --- Privacy & History master switch ---
-    const val KEY_PRIVACY_ENGINE_ENABLED = "privacy_engine_enabled"
-    const val KEY_PRIVACY_SUBSYSTEM_DISABLED = "privacy_subsystem_disabled"
+    const val KEY_PRIVACY_ENGINE_ENABLED = BalgramGhostConfig.KEY_PRIVACY_ENGINE_ENABLED
+    const val KEY_PRIVACY_SUBSYSTEM_DISABLED = BalgramGhostConfig.KEY_PRIVACY_SUBSYSTEM_DISABLED
 
     // --- Ghost & History keys ---
-    // Ghost mode
-    const val KEY_AYU_GHOST_ENABLED = "ayu_ghost_enabled"
-    const val KEY_AYU_GHOST_DONT_READ_MESSAGES = "ayu_ghost_dont_read_messages"
-    const val KEY_AYU_GHOST_DONT_SEND_TYPING = "ayu_ghost_dont_send_typing"
-    const val KEY_AYU_GHOST_DONT_SEND_ONLINE = "ayu_ghost_dont_send_online"
-    const val KEY_AYU_GHOST_DONT_READ_STORIES = "ayu_ghost_dont_read_stories"
-    const val KEY_AYU_GHOST_ASK_BEFORE_STORY = "ayu_ghost_ask_before_story"
-    const val KEY_AYU_GHOST_MARK_READ_ON_INTERACT = "ayu_ghost_mark_read_on_interact"
-    const val KEY_AYU_GHOST_SEND_SILENT = "ayu_ghost_send_silent"
-    const val KEY_AYU_GHOST_SEND_SILENT_MODE = "ayu_ghost_send_silent_mode"
-    const val KEY_AYU_GHOST_SEND_SCHEDULED = "ayu_ghost_send_scheduled"
-    const val KEY_AYU_GHOST_AUTO_OFFLINE = "ayu_ghost_auto_offline"
-    const val KEY_AYU_GHOST_LOCKED_MASK = "ayu_ghost_locked_mask"
-    const val KEY_AYU_MEDIA_CACHE_LIMIT_MB = "ayu_media_cache_limit_mb"
-
-    const val SILENT_MODE_NEVER = 0
-    const val SILENT_MODE_GHOST = 1
-    const val SILENT_MODE_ALWAYS = 2
-
-    // Message history
-    const val KEY_AYU_SAVE_DELETED = "ayu_save_deleted"
-    const val KEY_AYU_SAVE_DELETED_PRIVATE = "ayu_save_deleted_private"
-    const val KEY_AYU_SAVE_DELETED_GROUPS = "ayu_save_deleted_groups"
-    const val KEY_AYU_SAVE_DELETED_CHANNELS = "ayu_save_deleted_channels"
-    const val KEY_AYU_SAVE_DELETED_BOT_MESSAGES = "ayu_save_deleted_bot_messages"
-    const val KEY_AYU_SAVE_DELETED_BOT_CHATS = "ayu_save_deleted_bot_chats"
-    const val KEY_AYU_DELETED_EXCLUDE_MODE = "ayu_deleted_exclude_mode"
-    const val KEY_AYU_DELETED_EXCEPTIONS = "ayu_deleted_exceptions"
-    const val KEY_AYU_SAVE_EDITED = "ayu_save_edited"
-    const val KEY_AYU_SAVE_EDITED_PRIVATE = "ayu_save_edited_private"
-    const val KEY_AYU_SAVE_EDITED_GROUPS = "ayu_save_edited_groups"
-    const val KEY_AYU_SAVE_EDITED_CHANNELS = "ayu_save_edited_channels"
-    const val KEY_AYU_SAVE_EDITED_BOT_MESSAGES = "ayu_save_edited_bot_messages"
-    const val KEY_AYU_SAVE_EDITED_BOT_CHATS = "ayu_save_edited_bot_chats"
-    const val KEY_AYU_EDITED_EXCLUDE_MODE = "ayu_edited_exclude_mode"
-    const val KEY_AYU_EDITED_EXCEPTIONS = "ayu_edited_exceptions"
-    const val KEY_AYU_SAVE_IN_ARCHIVED = "ayu_save_in_archived"
-
-    // Media saving
-    const val KEY_AYU_SAVE_MEDIA_PRIVATE = "ayu_save_media_private"
-    const val KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS = "ayu_save_media_public_channels"
-    const val KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS = "ayu_save_media_private_channels"
-    const val KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS = "ayu_save_media_public_groups"
-    const val KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS = "ayu_save_media_private_groups"
-
-    // Deleted appearance
-    const val KEY_AYU_REPLY_DELETED_AS_QUOTE = "ayu_reply_deleted_as_quote"
-    const val KEY_AYU_DELETED_ALPHA = "ayu_deleted_alpha"
-    const val KEY_AYU_DELETED_ICON_INSTEAD_OF_TEXT = "ayu_deleted_icon_instead_of_text"
-    const val KEY_AYU_DELETED_MARK_STYLE = "ayu_deleted_mark_style"
-    const val KEY_AYU_DELETED_MARK_COLOR = "ayu_deleted_mark_color"
-
-    // Activity
-    const val KEY_AYU_SAVE_LAST_SEEN = "ayu_save_last_seen"
-    const val KEY_AYU_SAVE_READ_DATE = "ayu_save_read_date"
-
-    // Protected chats
-    const val KEY_AYU_BYPASS_NO_FORWARDS = "ayu_bypass_no_forwards"
-
-    // Security
-    const val KEY_AYU_HIDE_PHONE_NUMBER = "ayu_hide_phone_number"
-    const val KEY_AYU_BOT_ACCOUNT = "ayu_bot_account"
-    const val KEY_AYU_DB_ENCRYPTION_ENABLED = "ayu_db_encryption_enabled"
-    const val KEY_AYU_RETENTION_DAYS = "ayu_retention_days"
-    const val KEY_AYU_LAST_PRUNE_MS = "ayu_last_prune_ms"
-
-    // Exception modes
-    const val AYU_MODE_EXCLUDE = 0 // All except selected
-    const val AYU_MODE_INCLUDE = 1 // Only selected
-
-    const val DEFAULT_AYU_DELETED_ALPHA = 70 // percent (30..100)
-    const val DEFAULT_AYU_DELETED_MARK_COLOR = 0xFFFF5252.toInt()
-    const val DEFAULT_AYU_BOT_ACCOUNT = -1 // current active account
-    const val DEFAULT_AYU_RETENTION_DAYS = 90 // 0 = unlimited
+    const val KEY_AYU_GHOST_ENABLED = BalgramGhostConfig.KEY_AYU_GHOST_ENABLED
+    const val KEY_AYU_GHOST_DONT_READ_MESSAGES = BalgramGhostConfig.KEY_AYU_GHOST_DONT_READ_MESSAGES
+    const val KEY_AYU_GHOST_DONT_SEND_TYPING = BalgramGhostConfig.KEY_AYU_GHOST_DONT_SEND_TYPING
+    const val KEY_AYU_GHOST_DONT_SEND_ONLINE = BalgramGhostConfig.KEY_AYU_GHOST_DONT_SEND_ONLINE
+    const val KEY_AYU_GHOST_DONT_READ_STORIES = BalgramGhostConfig.KEY_AYU_GHOST_DONT_READ_STORIES
+    const val KEY_AYU_GHOST_ASK_BEFORE_STORY = BalgramGhostConfig.KEY_AYU_GHOST_ASK_BEFORE_STORY
+    const val KEY_AYU_GHOST_MARK_READ_ON_INTERACT = BalgramGhostConfig.KEY_AYU_GHOST_MARK_READ_ON_INTERACT
+    const val KEY_AYU_GHOST_SEND_SILENT = BalgramGhostConfig.KEY_AYU_GHOST_SEND_SILENT
+    const val KEY_AYU_GHOST_SEND_SILENT_MODE = BalgramGhostConfig.KEY_AYU_GHOST_SEND_SILENT_MODE
+    const val KEY_AYU_GHOST_SEND_SCHEDULED = BalgramGhostConfig.KEY_AYU_GHOST_SEND_SCHEDULED
+    const val KEY_AYU_GHOST_AUTO_OFFLINE = BalgramGhostConfig.KEY_AYU_GHOST_AUTO_OFFLINE
+    const val KEY_AYU_GHOST_LOCKED_MASK = BalgramGhostConfig.KEY_AYU_GHOST_LOCKED_MASK
+    const val KEY_AYU_MEDIA_CACHE_LIMIT_MB = BalgramGhostConfig.KEY_AYU_MEDIA_CACHE_LIMIT_MB
+    const val SILENT_MODE_NEVER = BalgramGhostConfig.SILENT_MODE_NEVER
+    const val SILENT_MODE_GHOST = BalgramGhostConfig.SILENT_MODE_GHOST
+    const val SILENT_MODE_ALWAYS = BalgramGhostConfig.SILENT_MODE_ALWAYS
+    const val KEY_AYU_SAVE_DELETED = BalgramGhostConfig.KEY_AYU_SAVE_DELETED
+    const val KEY_AYU_SAVE_DELETED_PRIVATE = BalgramGhostConfig.KEY_AYU_SAVE_DELETED_PRIVATE
+    const val KEY_AYU_SAVE_DELETED_GROUPS = BalgramGhostConfig.KEY_AYU_SAVE_DELETED_GROUPS
+    const val KEY_AYU_SAVE_DELETED_CHANNELS = BalgramGhostConfig.KEY_AYU_SAVE_DELETED_CHANNELS
+    const val KEY_AYU_SAVE_DELETED_BOT_MESSAGES = BalgramGhostConfig.KEY_AYU_SAVE_DELETED_BOT_MESSAGES
+    const val KEY_AYU_SAVE_DELETED_BOT_CHATS = BalgramGhostConfig.KEY_AYU_SAVE_DELETED_BOT_CHATS
+    const val KEY_AYU_DELETED_EXCLUDE_MODE = BalgramGhostConfig.KEY_AYU_DELETED_EXCLUDE_MODE
+    const val KEY_AYU_DELETED_EXCEPTIONS = BalgramGhostConfig.KEY_AYU_DELETED_EXCEPTIONS
+    const val KEY_AYU_SAVE_EDITED = BalgramGhostConfig.KEY_AYU_SAVE_EDITED
+    const val KEY_AYU_SAVE_EDITED_PRIVATE = BalgramGhostConfig.KEY_AYU_SAVE_EDITED_PRIVATE
+    const val KEY_AYU_SAVE_EDITED_GROUPS = BalgramGhostConfig.KEY_AYU_SAVE_EDITED_GROUPS
+    const val KEY_AYU_SAVE_EDITED_CHANNELS = BalgramGhostConfig.KEY_AYU_SAVE_EDITED_CHANNELS
+    const val KEY_AYU_SAVE_EDITED_BOT_MESSAGES = BalgramGhostConfig.KEY_AYU_SAVE_EDITED_BOT_MESSAGES
+    const val KEY_AYU_SAVE_EDITED_BOT_CHATS = BalgramGhostConfig.KEY_AYU_SAVE_EDITED_BOT_CHATS
+    const val KEY_AYU_EDITED_EXCLUDE_MODE = BalgramGhostConfig.KEY_AYU_EDITED_EXCLUDE_MODE
+    const val KEY_AYU_EDITED_EXCEPTIONS = BalgramGhostConfig.KEY_AYU_EDITED_EXCEPTIONS
+    const val KEY_AYU_SAVE_IN_ARCHIVED = BalgramGhostConfig.KEY_AYU_SAVE_IN_ARCHIVED
+    const val KEY_AYU_SAVE_MEDIA_PRIVATE = BalgramGhostConfig.KEY_AYU_SAVE_MEDIA_PRIVATE
+    const val KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS = BalgramGhostConfig.KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS
+    const val KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS = BalgramGhostConfig.KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS
+    const val KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS = BalgramGhostConfig.KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS
+    const val KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS = BalgramGhostConfig.KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS
+    const val KEY_AYU_REPLY_DELETED_AS_QUOTE = BalgramGhostConfig.KEY_AYU_REPLY_DELETED_AS_QUOTE
+    const val KEY_AYU_DELETED_ALPHA = BalgramGhostConfig.KEY_AYU_DELETED_ALPHA
+    const val KEY_AYU_DELETED_ICON_INSTEAD_OF_TEXT = BalgramGhostConfig.KEY_AYU_DELETED_ICON_INSTEAD_OF_TEXT
+    const val KEY_AYU_DELETED_MARK_STYLE = BalgramGhostConfig.KEY_AYU_DELETED_MARK_STYLE
+    const val KEY_AYU_DELETED_MARK_COLOR = BalgramGhostConfig.KEY_AYU_DELETED_MARK_COLOR
+    const val KEY_AYU_SAVE_LAST_SEEN = BalgramGhostConfig.KEY_AYU_SAVE_LAST_SEEN
+    const val KEY_AYU_SAVE_READ_DATE = BalgramGhostConfig.KEY_AYU_SAVE_READ_DATE
+    const val KEY_AYU_BYPASS_NO_FORWARDS = BalgramGhostConfig.KEY_AYU_BYPASS_NO_FORWARDS
+    const val KEY_AYU_HIDE_PHONE_NUMBER = BalgramGhostConfig.KEY_AYU_HIDE_PHONE_NUMBER
+    const val KEY_AYU_BOT_ACCOUNT = BalgramGhostConfig.KEY_AYU_BOT_ACCOUNT
+    const val KEY_AYU_DB_ENCRYPTION_ENABLED = BalgramGhostConfig.KEY_AYU_DB_ENCRYPTION_ENABLED
+    const val KEY_AYU_RETENTION_DAYS = BalgramGhostConfig.KEY_AYU_RETENTION_DAYS
+    const val KEY_AYU_LAST_PRUNE_MS = BalgramGhostConfig.KEY_AYU_LAST_PRUNE_MS
+    const val AYU_MODE_EXCLUDE = BalgramGhostConfig.AYU_MODE_EXCLUDE
+    const val AYU_MODE_INCLUDE = BalgramGhostConfig.AYU_MODE_INCLUDE
+    const val DEFAULT_AYU_DELETED_ALPHA = BalgramGhostConfig.DEFAULT_AYU_DELETED_ALPHA
+    const val DEFAULT_AYU_DELETED_MARK_COLOR = BalgramGhostConfig.DEFAULT_AYU_DELETED_MARK_COLOR
+    const val DEFAULT_AYU_BOT_ACCOUNT = BalgramGhostConfig.DEFAULT_AYU_BOT_ACCOUNT
+    const val DEFAULT_AYU_RETENTION_DAYS = BalgramGhostConfig.DEFAULT_AYU_RETENTION_DAYS
 
     // --- Local Pins keys ---
-    const val KEY_LOCAL_PINS_ENABLED = "local_pins_enabled"
-    const val KEY_LOCAL_PINS_BEFORE_SERVER = "local_pins_before_server"
-    const val KEY_LOCAL_PINS_SHOW_ICON = "local_pins_show_icon"
+    const val KEY_LOCAL_PINS_ENABLED = BalgramChatsConfig.KEY_LOCAL_PINS_ENABLED
+    const val KEY_LOCAL_PINS_BEFORE_SERVER = BalgramChatsConfig.KEY_LOCAL_PINS_BEFORE_SERVER
+    const val KEY_LOCAL_PINS_SHOW_ICON = BalgramChatsConfig.KEY_LOCAL_PINS_SHOW_ICON
 
     // --- Post/Message Filters keys ---
-    const val KEY_FILTERS_ENABLED = "filters_enabled"
-    const val KEY_FILTERS_ACTION = "filters_action"
-    const val KEY_FILTERS_SCOPE = "filters_scope"
-    const val KEY_FILTERS_HIDE_LINKS = "filters_hide_links"
-    const val KEY_FILTERS_HIDE_FORWARDS = "filters_hide_forwards"
-    const val KEY_FILTERS_RULES_JSON = "filters_rules_json"
-
-    const val FILTERS_ACTION_HIDE = 0
-    const val FILTERS_ACTION_COLLAPSE = 1
-
-    const val FILTERS_SCOPE_CHANNELS = 0
-    const val FILTERS_SCOPE_GROUPS = 1
-    const val FILTERS_SCOPE_ALL = 2
+    const val KEY_FILTERS_ENABLED = BalgramChatsConfig.KEY_FILTERS_ENABLED
+    const val KEY_FILTERS_ACTION = BalgramChatsConfig.KEY_FILTERS_ACTION
+    const val KEY_FILTERS_SCOPE = BalgramChatsConfig.KEY_FILTERS_SCOPE
+    const val KEY_FILTERS_HIDE_LINKS = BalgramChatsConfig.KEY_FILTERS_HIDE_LINKS
+    const val KEY_FILTERS_HIDE_FORWARDS = BalgramChatsConfig.KEY_FILTERS_HIDE_FORWARDS
+    const val KEY_FILTERS_RULES_JSON = BalgramChatsConfig.KEY_FILTERS_RULES_JSON
+    const val FILTERS_ACTION_HIDE = BalgramChatsConfig.FILTERS_ACTION_HIDE
+    const val FILTERS_ACTION_COLLAPSE = BalgramChatsConfig.FILTERS_ACTION_COLLAPSE
+    const val FILTERS_SCOPE_CHANNELS = BalgramChatsConfig.FILTERS_SCOPE_CHANNELS
+    const val FILTERS_SCOPE_GROUPS = BalgramChatsConfig.FILTERS_SCOPE_GROUPS
+    const val FILTERS_SCOPE_ALL = BalgramChatsConfig.FILTERS_SCOPE_ALL
 
     // --- GiD ScamBase keys ---
-    const val KEY_GID_ENABLED = "gid_enabled"
-    const val KEY_GID_CACHE_COUNT = "gid_cache_count"
-    const val KEY_GID_LAST_UPDATED = "gid_last_updated"
-    const val KEY_GID_SOURCE_URL = "gid_source_url"
-    const val KEY_GID_AUTO_UPDATE = "gid_auto_update"
-    const val KEY_GID_LAST_CHECK = "gid_last_check"
-    const val KEY_GID_ETAG = "gid_etag"
-    const val KEY_GID_LAST_STATUS = "gid_last_status"
+    const val KEY_GID_ENABLED = BalgramChatsConfig.KEY_GID_ENABLED
+    const val KEY_GID_CACHE_COUNT = BalgramChatsConfig.KEY_GID_CACHE_COUNT
+    const val KEY_GID_LAST_UPDATED = BalgramChatsConfig.KEY_GID_LAST_UPDATED
+    const val KEY_GID_SOURCE_URL = BalgramChatsConfig.KEY_GID_SOURCE_URL
+    const val KEY_GID_AUTO_UPDATE = BalgramChatsConfig.KEY_GID_AUTO_UPDATE
+    const val KEY_GID_LAST_CHECK = BalgramChatsConfig.KEY_GID_LAST_CHECK
+    const val KEY_GID_ETAG = BalgramChatsConfig.KEY_GID_ETAG
+    const val KEY_GID_LAST_STATUS = BalgramChatsConfig.KEY_GID_LAST_STATUS
 
     // --- Stage 3: Appearance & Fonts keys ---
-    const val KEY_DESIGN_STYLE = "design_style"
-    const val KEY_PURE_THEME_MODE = "pure_theme_mode"
-    const val KEY_ACCENT_COLOR = "pure_accent_color"
-    const val KEY_FONT_MODE = "pure_font_mode"
-    const val KEY_CUSTOM_FONT_FAMILY = "pure_custom_font_family"
-    const val KEY_CUSTOM_FONT_SCALE_PERCENT = "pure_custom_font_scale_percent" // 0 = Auto, 80..115 = manual %
-    const val KEY_FALLBACK_FONT = "pure_fallback_font"
-    const val FALLBACK_FONT_SYSTEM = "system"
-    const val FALLBACK_FONT_BUILTIN = "builtin"
-    const val KEY_UNIFIED_TG_SETTINGS_STYLE = "pure_unified_tg_settings_style"
-    const val KEY_SETTINGS_ICON_STYLE = "pure_settings_icon_style"
-
+    const val KEY_DESIGN_STYLE = BalgramThemeConfig.KEY_DESIGN_STYLE
+    const val KEY_PURE_THEME_MODE = BalgramThemeConfig.KEY_PURE_THEME_MODE
+    const val KEY_ACCENT_COLOR = BalgramThemeConfig.KEY_ACCENT_COLOR
+    const val KEY_FONT_MODE = BalgramThemeConfig.KEY_FONT_MODE
+    const val KEY_CUSTOM_FONT_FAMILY = BalgramThemeConfig.KEY_CUSTOM_FONT_FAMILY
+    const val KEY_CUSTOM_FONT_SCALE_PERCENT = BalgramThemeConfig.KEY_CUSTOM_FONT_SCALE_PERCENT
+    const val KEY_FALLBACK_FONT = BalgramThemeConfig.KEY_FALLBACK_FONT
+    const val FALLBACK_FONT_SYSTEM = BalgramThemeConfig.FALLBACK_FONT_SYSTEM
+    const val FALLBACK_FONT_BUILTIN = BalgramThemeConfig.FALLBACK_FONT_BUILTIN
+    const val KEY_UNIFIED_TG_SETTINGS_STYLE = BalgramThemeConfig.KEY_UNIFIED_TG_SETTINGS_STYLE
+    const val KEY_SETTINGS_ICON_STYLE = BalgramThemeConfig.KEY_SETTINGS_ICON_STYLE
     enum class SettingsIconStyle(val key: String, private val titleRu: String, private val titleEn: String) {
         STOCK("stock", "Стоковые цветные", "Stock colored"),
         MINIMAL_ACCENT("minimal_accent", "Минималистичные акцентные", "Minimal accent");
@@ -195,361 +181,318 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: MINIMAL_ACCENT
         }
     }
-
-    const val FONT_MODE_BUILTIN = "builtin"
-    const val FONT_MODE_SYSTEM = "system"
-    const val FONT_MODE_CUSTOM = "custom"
+    const val FONT_MODE_BUILTIN = BalgramThemeConfig.FONT_MODE_BUILTIN
+    const val FONT_MODE_SYSTEM = BalgramThemeConfig.FONT_MODE_SYSTEM
+    const val FONT_MODE_CUSTOM = BalgramThemeConfig.FONT_MODE_CUSTOM
 
     // --- Stage 3.2: Badges, Dividers, Input BG, Interface Tweaks, Animations & Performance ---
-    const val KEY_MINIMAL_BADGES = "pure_minimal_badges"
-    const val KEY_DIALOG_DIVIDER_STYLE = "pure_dialog_divider_style"
-    const val KEY_PINNED_CHATS_SEPARATOR = "pure_pinned_chats_separator"
-
-    const val KEY_INPUT_BG_STYLE = "pure_input_bg_style"
-    const val KEY_INPUT_BG_ALPHA = "pure_input_bg_alpha"
-    const val KEY_INPUT_BG_RADIUS = "pure_input_bg_radius"
-    const val KEY_INPUT_BG_MEDIA_PATH = "pure_input_bg_media_path"
-    const val KEY_INPUT_BG_MEDIA_IS_VIDEO = "pure_input_bg_media_is_video"
-    const val KEY_INPUT_BG_DIM_PERCENT = "pure_input_bg_dim_percent"
-
-    const val KEY_HIDE_STORIES_PANEL = "pure_hide_stories_panel"
-    const val KEY_AVATAR_RADIUS_PERCENT = "pure_avatar_radius_percent"
-    const val KEY_COMPACT_CHAT_LIST = "pure_compact_chat_list"
-    const val KEY_HIDE_FAB_BUTTON = "pure_hide_fab_button"
-    const val KEY_HIDE_MAIN_CAMERA_BUTTON = "pure_hide_main_camera_button"
-    const val KEY_HIDE_ALL_CHATS_TAB = "pure_hide_all_chats_tab"
-    const val KEY_HIDE_SETTINGS_PROMO_HELP = "pure_hide_settings_promo_help"
-    const val KEY_HIDE_GIFT_BUTTON = "pure_hide_gift_button"
-    const val KEY_HIDE_CHAT_CALL_BUTTON = "pure_hide_chat_call_button"
-    const val KEY_ADD_QUICK_BALGRAM_BUTTON = "pure_add_quick_balgram_button"
-    const val KEY_ADD_SCROLL_TO_FIRST_BUTTON = "pure_add_scroll_to_first_button"
-    const val KEY_ADD_THEME_TOGGLE_BUTTON = "pure_add_theme_toggle_button"
-    const val KEY_FAST_COPY_ID_IN_PROFILE = "pure_fast_copy_id_in_profile"
-    const val KEY_DIALOGS_HEADER_TITLE = "pure_dialogs_header_title"
+    const val KEY_MINIMAL_BADGES = BalgramThemeConfig.KEY_MINIMAL_BADGES
+    const val KEY_DIALOG_DIVIDER_STYLE = BalgramThemeConfig.KEY_DIALOG_DIVIDER_STYLE
+    const val KEY_PINNED_CHATS_SEPARATOR = BalgramThemeConfig.KEY_PINNED_CHATS_SEPARATOR
+    const val KEY_INPUT_BG_STYLE = BalgramThemeConfig.KEY_INPUT_BG_STYLE
+    const val KEY_INPUT_BG_ALPHA = BalgramThemeConfig.KEY_INPUT_BG_ALPHA
+    const val KEY_INPUT_BG_RADIUS = BalgramThemeConfig.KEY_INPUT_BG_RADIUS
+    const val KEY_INPUT_BG_MEDIA_PATH = BalgramThemeConfig.KEY_INPUT_BG_MEDIA_PATH
+    const val KEY_INPUT_BG_MEDIA_IS_VIDEO = BalgramThemeConfig.KEY_INPUT_BG_MEDIA_IS_VIDEO
+    const val KEY_INPUT_BG_DIM_PERCENT = BalgramThemeConfig.KEY_INPUT_BG_DIM_PERCENT
+    const val KEY_HIDE_STORIES_PANEL = BalgramThemeConfig.KEY_HIDE_STORIES_PANEL
+    const val KEY_AVATAR_RADIUS_PERCENT = BalgramThemeConfig.KEY_AVATAR_RADIUS_PERCENT
+    const val KEY_COMPACT_CHAT_LIST = BalgramThemeConfig.KEY_COMPACT_CHAT_LIST
+    const val KEY_HIDE_FAB_BUTTON = BalgramThemeConfig.KEY_HIDE_FAB_BUTTON
+    const val KEY_HIDE_MAIN_CAMERA_BUTTON = BalgramThemeConfig.KEY_HIDE_MAIN_CAMERA_BUTTON
+    const val KEY_HIDE_ALL_CHATS_TAB = BalgramThemeConfig.KEY_HIDE_ALL_CHATS_TAB
+    const val KEY_HIDE_SETTINGS_PROMO_HELP = BalgramThemeConfig.KEY_HIDE_SETTINGS_PROMO_HELP
+    const val KEY_HIDE_GIFT_BUTTON = BalgramThemeConfig.KEY_HIDE_GIFT_BUTTON
+    const val KEY_HIDE_CHAT_CALL_BUTTON = BalgramThemeConfig.KEY_HIDE_CHAT_CALL_BUTTON
+    const val KEY_ADD_QUICK_BALGRAM_BUTTON = BalgramThemeConfig.KEY_ADD_QUICK_BALGRAM_BUTTON
+    const val KEY_ADD_SCROLL_TO_FIRST_BUTTON = BalgramThemeConfig.KEY_ADD_SCROLL_TO_FIRST_BUTTON
+    const val KEY_ADD_THEME_TOGGLE_BUTTON = BalgramThemeConfig.KEY_ADD_THEME_TOGGLE_BUTTON
+    const val KEY_FAST_COPY_ID_IN_PROFILE = BalgramThemeConfig.KEY_FAST_COPY_ID_IN_PROFILE
+    const val KEY_DIALOGS_HEADER_TITLE = BalgramThemeConfig.KEY_DIALOGS_HEADER_TITLE
 
     // --- Interface Elements keys (Dock, Drawer, Dialogs Menu, AI, Premium, TG Settings) ---
-    const val KEY_DOCK_SHOW_CONTACTS = "pure_dock_show_contacts"
-    const val KEY_DOCK_SHOW_MUSIC = "pure_dock_show_music"
-    const val KEY_DOCK_SHOW_SAVED = "pure_dock_show_saved"
-    const val KEY_DOCK_SHOW_CALLS = "pure_dock_show_calls"
-    const val KEY_DOCK_SHOW_SETTINGS = "pure_dock_show_settings"
-    const val KEY_DOCK_SHOW_PURE = "pure_dock_show_pure"
-    const val KEY_DOCK_SHOW_PROFILE = "pure_dock_show_profile"
-    const val KEY_DOCK_ICON_ONLY = "pure_dock_icon_only"
-    const val KEY_DOCK_COMPACT = "pure_dock_compact"
-    const val KEY_MINIMAL_PILL_HIDE_DOCK_LABELS = "minimal_pill_hide_dock_labels"
-    const val KEY_DOCK_KEEP_VISIBLE_ON_SCROLL = "pure_dock_keep_visible_on_scroll"
-    const val KEY_DOCK_ORDER = "pure_dock_order"
-    const val KEY_EMOJI_GRID_COLS = "pure_emoji_grid_cols"
-    const val KEY_STICKERS_GRID_COLS = "pure_stickers_grid_cols"
-    const val KEY_GIFS_GRID_COLS = "pure_gifs_grid_cols"
-    const val KEY_DRAWER_ORDER = "pure_drawer_order"
-    const val KEY_DIALOGS_MENU_ORDER = "pure_dialogs_menu_order"
-
-    val DEFAULT_DOCK_ORDER: List<String> = listOf(
-        "news", "chats", "contacts", "music", "saved", "calls", "settings", "pure", "profile"
-    )
-    val DEFAULT_DRAWER_ORDER: List<String> = listOf(
-        "profile", "new_group", "contacts", "calls", "saved", "settings", "invite", "features", "balgram"
-    )
-    val DEFAULT_DIALOGS_MENU_ORDER: List<String> = listOf(
-        "balgram", "theme", "proxy", "ghost", "saved", "read_all"
-    )
+    const val KEY_DOCK_SHOW_CONTACTS = BalgramThemeConfig.KEY_DOCK_SHOW_CONTACTS
+    const val KEY_DOCK_SHOW_MUSIC = BalgramThemeConfig.KEY_DOCK_SHOW_MUSIC
+    const val KEY_DOCK_SHOW_SAVED = BalgramThemeConfig.KEY_DOCK_SHOW_SAVED
+    const val KEY_DOCK_SHOW_CALLS = BalgramThemeConfig.KEY_DOCK_SHOW_CALLS
+    const val KEY_DOCK_SHOW_SETTINGS = BalgramThemeConfig.KEY_DOCK_SHOW_SETTINGS
+    const val KEY_DOCK_SHOW_PURE = BalgramThemeConfig.KEY_DOCK_SHOW_PURE
+    const val KEY_DOCK_SHOW_PROFILE = BalgramThemeConfig.KEY_DOCK_SHOW_PROFILE
+    const val KEY_DOCK_ICON_ONLY = BalgramThemeConfig.KEY_DOCK_ICON_ONLY
+    const val KEY_DOCK_COMPACT = BalgramThemeConfig.KEY_DOCK_COMPACT
+    const val KEY_MINIMAL_PILL_HIDE_DOCK_LABELS = BalgramThemeConfig.KEY_MINIMAL_PILL_HIDE_DOCK_LABELS
+    const val KEY_DOCK_KEEP_VISIBLE_ON_SCROLL = BalgramThemeConfig.KEY_DOCK_KEEP_VISIBLE_ON_SCROLL
+    const val KEY_DOCK_ORDER = BalgramThemeConfig.KEY_DOCK_ORDER
+    const val KEY_EMOJI_GRID_COLS = BalgramThemeConfig.KEY_EMOJI_GRID_COLS
+    const val KEY_STICKERS_GRID_COLS = BalgramThemeConfig.KEY_STICKERS_GRID_COLS
+    const val KEY_GIFS_GRID_COLS = BalgramThemeConfig.KEY_GIFS_GRID_COLS
+    const val KEY_DRAWER_ORDER = BalgramThemeConfig.KEY_DRAWER_ORDER
+    const val KEY_DIALOGS_MENU_ORDER = BalgramThemeConfig.KEY_DIALOGS_MENU_ORDER
+    val DEFAULT_DOCK_ORDER get() = BalgramThemeConfig.DEFAULT_DOCK_ORDER
+    val DEFAULT_DRAWER_ORDER get() = BalgramThemeConfig.DEFAULT_DRAWER_ORDER
+    val DEFAULT_DIALOGS_MENU_ORDER get() = BalgramThemeConfig.DEFAULT_DIALOGS_MENU_ORDER
 
     // --- No Referral keys ---
-    const val KEY_NOREF_HIGHLIGHT_ENABLED = "pure_noref_highlight_enabled"
-    const val KEY_NOREF_HIGHLIGHT_COLOR = "pure_noref_highlight_color"
-    const val KEY_NOREF_ASK_ON_OPEN = "pure_noref_ask_on_open"
-    const val KEY_NOREF_OPEN_BOT_WITHOUT_REF = "pure_noref_open_bot_without_ref"
-    const val KEY_NOREF_ONLY_SELECTED_CHATS = "pure_noref_only_selected_chats"
-    const val KEY_NOREF_CHAT_IDS = "pure_noref_chat_ids"
-    const val DEFAULT_NOREF_HIGHLIGHT_COLOR = 0xFF22C58B.toInt()
+    const val KEY_NOREF_HIGHLIGHT_ENABLED = BalgramChatsConfig.KEY_NOREF_HIGHLIGHT_ENABLED
+    const val KEY_NOREF_HIGHLIGHT_COLOR = BalgramChatsConfig.KEY_NOREF_HIGHLIGHT_COLOR
+    const val KEY_NOREF_ASK_ON_OPEN = BalgramChatsConfig.KEY_NOREF_ASK_ON_OPEN
+    const val KEY_NOREF_OPEN_BOT_WITHOUT_REF = BalgramChatsConfig.KEY_NOREF_OPEN_BOT_WITHOUT_REF
+    const val KEY_NOREF_ONLY_SELECTED_CHATS = BalgramChatsConfig.KEY_NOREF_ONLY_SELECTED_CHATS
+    const val KEY_NOREF_CHAT_IDS = BalgramChatsConfig.KEY_NOREF_CHAT_IDS
+    const val DEFAULT_NOREF_HIGHLIGHT_COLOR = BalgramChatsConfig.DEFAULT_NOREF_HIGHLIGHT_COLOR
 
     // --- Seasonal & Holiday decorations keys ---
-    const val KEY_SEASONAL_DECORATIONS_ENABLED = "seasonal_decorations_enabled"
-    const val KEY_SEASONAL_MODE = "seasonal_mode"
-    const val KEY_SEASONAL_THEME = "seasonal_theme"
-    const val KEY_SEASONAL_RESOLVED_THEME = "seasonal_resolved_theme"
-    const val KEY_SEASONAL_LAST_SYNC_MS = "seasonal_last_sync_ms"
+    const val KEY_SEASONAL_DECORATIONS_ENABLED = BalgramThemeConfig.KEY_SEASONAL_DECORATIONS_ENABLED
+    const val KEY_SEASONAL_MODE = BalgramThemeConfig.KEY_SEASONAL_MODE
+    const val KEY_SEASONAL_THEME = BalgramThemeConfig.KEY_SEASONAL_THEME
+    const val KEY_SEASONAL_RESOLVED_THEME = BalgramThemeConfig.KEY_SEASONAL_RESOLVED_THEME
+    const val KEY_SEASONAL_LAST_SYNC_MS = BalgramThemeConfig.KEY_SEASONAL_LAST_SYNC_MS
 
     // --- Global Icon Packs keys ---
-    const val KEY_ICON_PACK_ID = "balgram_icon_pack_id"
-    const val KEY_SEASONAL_ICONS_SYNC = "seasonal_icons_sync"
-    const val DEFAULT_ICON_PACK_ID = "telegram"
-
-    const val KEY_DRAWER_SHOW_PROFILE = "pure_drawer_show_profile"
-    const val KEY_DRAWER_SHOW_NEW_GROUP = "pure_drawer_show_new_group"
-    const val KEY_DRAWER_SHOW_CONTACTS = "pure_drawer_show_contacts"
-    const val KEY_DRAWER_SHOW_CALLS = "pure_drawer_show_calls"
-    const val KEY_DRAWER_SHOW_SAVED = "pure_drawer_show_saved"
-    const val KEY_DRAWER_SHOW_SETTINGS = "pure_drawer_show_settings"
-    const val KEY_DRAWER_SHOW_INVITE = "pure_drawer_show_invite"
-    const val KEY_DRAWER_SHOW_FEATURES = "pure_drawer_show_features"
-    const val KEY_DRAWER_SHOW_BALGRAM = "pure_drawer_show_balgram"
-    const val KEY_DRAWER_SHOW_THEME_TOGGLE = "pure_drawer_show_theme_toggle"
-    const val KEY_DRAWER_SHOW_ACCOUNT_SWITCH = "pure_drawer_show_account_switch"
-
-    const val KEY_MENU_ADD_BALGRAM = "pure_menu_add_balgram"
-    const val KEY_MENU_ADD_THEME_TOGGLE = "pure_menu_add_theme_toggle"
-    const val KEY_MENU_ADD_PROXY_TOGGLE = "pure_menu_add_proxy_toggle"
-    const val KEY_MENU_ADD_GHOST_TOGGLE = "pure_menu_add_ghost_toggle"
-    const val KEY_MENU_ADD_SAVED = "pure_menu_add_saved"
-    const val KEY_MENU_ADD_READ_ALL = "pure_menu_add_read_all"
-
-    const val KEY_HIDE_EMPTY_GROUP_STICKERS = "pure_hide_empty_group_stickers"
-    const val KEY_HIDE_SIMILAR_CHANNELS = "pure_hide_similar_channels"
-    const val KEY_HIDE_SIMILAR_BOTS = "pure_hide_similar_bots"
-    const val KEY_SHOW_GIFT_ID = "pure_show_gift_id"
-    const val KEY_PILL_STACK_VERTICAL_SCROLL = "pure_pillstack_vertical_scroll"
-    const val KEY_PILL_STACK_PLACEMENT = "pure_pillstack_placement"
-
-    const val KEY_HIDE_AI_EDITOR = "pure_hide_ai_editor"
-    const val KEY_HIDE_AI_SUMMARY = "pure_hide_ai_summary"
-    const val KEY_HIDE_AI_IV_SUMMARY = "pure_hide_ai_iv_summary"
-
-    const val KEY_HIDE_EMOJI_STATUS = "pure_hide_emoji_status"
-    const val KEY_HIDE_ANIMATED_AVATARS = "pure_hide_animated_avatars"
-    const val KEY_HIDE_STAR_REACTIONS = "pure_hide_star_reactions"
-    const val KEY_HIDE_STICKER_EFFECTS = "pure_hide_sticker_effects"
-    const val KEY_HIDE_BOOST_COUNTER = "pure_hide_boost_counter"
-
-    const val KEY_HIDE_SETTINGS_PREMIUM = "pure_hide_settings_premium"
-    const val KEY_HIDE_SETTINGS_STARS_WALLET = "pure_hide_settings_stars_wallet"
-    const val KEY_HIDE_SETTINGS_BUSINESS = "pure_hide_settings_business"
-    const val KEY_HIDE_SETTINGS_GIFT = "pure_hide_settings_gift"
-    const val KEY_HIDE_SETTINGS_POWER = "pure_hide_settings_power"
-    const val KEY_HIDE_SETTINGS_ASK_QUESTION = "pure_hide_settings_ask_question"
-    const val KEY_HIDE_SETTINGS_FAQ = "pure_hide_settings_faq"
-    const val KEY_HIDE_SETTINGS_PRIVACY_POLICY = "pure_hide_settings_privacy_policy"
-    const val KEY_HIDE_SETTINGS_FEATURES = "pure_hide_settings_features"
+    const val KEY_ICON_PACK_ID = BalgramThemeConfig.KEY_ICON_PACK_ID
+    const val KEY_SEASONAL_ICONS_SYNC = BalgramThemeConfig.KEY_SEASONAL_ICONS_SYNC
+    const val DEFAULT_ICON_PACK_ID = BalgramThemeConfig.DEFAULT_ICON_PACK_ID
+    const val KEY_DRAWER_SHOW_PROFILE = BalgramThemeConfig.KEY_DRAWER_SHOW_PROFILE
+    const val KEY_DRAWER_SHOW_NEW_GROUP = BalgramThemeConfig.KEY_DRAWER_SHOW_NEW_GROUP
+    const val KEY_DRAWER_SHOW_CONTACTS = BalgramThemeConfig.KEY_DRAWER_SHOW_CONTACTS
+    const val KEY_DRAWER_SHOW_CALLS = BalgramThemeConfig.KEY_DRAWER_SHOW_CALLS
+    const val KEY_DRAWER_SHOW_SAVED = BalgramThemeConfig.KEY_DRAWER_SHOW_SAVED
+    const val KEY_DRAWER_SHOW_SETTINGS = BalgramThemeConfig.KEY_DRAWER_SHOW_SETTINGS
+    const val KEY_DRAWER_SHOW_INVITE = BalgramThemeConfig.KEY_DRAWER_SHOW_INVITE
+    const val KEY_DRAWER_SHOW_FEATURES = BalgramThemeConfig.KEY_DRAWER_SHOW_FEATURES
+    const val KEY_DRAWER_SHOW_BALGRAM = BalgramThemeConfig.KEY_DRAWER_SHOW_BALGRAM
+    const val KEY_DRAWER_SHOW_THEME_TOGGLE = BalgramThemeConfig.KEY_DRAWER_SHOW_THEME_TOGGLE
+    const val KEY_DRAWER_SHOW_ACCOUNT_SWITCH = BalgramThemeConfig.KEY_DRAWER_SHOW_ACCOUNT_SWITCH
+    const val KEY_MENU_ADD_BALGRAM = BalgramThemeConfig.KEY_MENU_ADD_BALGRAM
+    const val KEY_MENU_ADD_THEME_TOGGLE = BalgramThemeConfig.KEY_MENU_ADD_THEME_TOGGLE
+    const val KEY_MENU_ADD_PROXY_TOGGLE = BalgramThemeConfig.KEY_MENU_ADD_PROXY_TOGGLE
+    const val KEY_MENU_ADD_GHOST_TOGGLE = BalgramThemeConfig.KEY_MENU_ADD_GHOST_TOGGLE
+    const val KEY_MENU_ADD_SAVED = BalgramThemeConfig.KEY_MENU_ADD_SAVED
+    const val KEY_MENU_ADD_READ_ALL = BalgramThemeConfig.KEY_MENU_ADD_READ_ALL
+    const val KEY_HIDE_EMPTY_GROUP_STICKERS = BalgramThemeConfig.KEY_HIDE_EMPTY_GROUP_STICKERS
+    const val KEY_HIDE_SIMILAR_CHANNELS = BalgramThemeConfig.KEY_HIDE_SIMILAR_CHANNELS
+    const val KEY_HIDE_SIMILAR_BOTS = BalgramThemeConfig.KEY_HIDE_SIMILAR_BOTS
+    const val KEY_SHOW_GIFT_ID = BalgramThemeConfig.KEY_SHOW_GIFT_ID
+    const val KEY_PILL_STACK_VERTICAL_SCROLL = BalgramThemeConfig.KEY_PILL_STACK_VERTICAL_SCROLL
+    const val KEY_PILL_STACK_PLACEMENT = BalgramThemeConfig.KEY_PILL_STACK_PLACEMENT
+    const val KEY_HIDE_AI_EDITOR = BalgramThemeConfig.KEY_HIDE_AI_EDITOR
+    const val KEY_HIDE_AI_SUMMARY = BalgramThemeConfig.KEY_HIDE_AI_SUMMARY
+    const val KEY_HIDE_AI_IV_SUMMARY = BalgramThemeConfig.KEY_HIDE_AI_IV_SUMMARY
+    const val KEY_HIDE_EMOJI_STATUS = BalgramThemeConfig.KEY_HIDE_EMOJI_STATUS
+    const val KEY_HIDE_ANIMATED_AVATARS = BalgramThemeConfig.KEY_HIDE_ANIMATED_AVATARS
+    const val KEY_HIDE_STAR_REACTIONS = BalgramThemeConfig.KEY_HIDE_STAR_REACTIONS
+    const val KEY_HIDE_STICKER_EFFECTS = BalgramThemeConfig.KEY_HIDE_STICKER_EFFECTS
+    const val KEY_HIDE_BOOST_COUNTER = BalgramThemeConfig.KEY_HIDE_BOOST_COUNTER
+    const val KEY_HIDE_SETTINGS_PREMIUM = BalgramThemeConfig.KEY_HIDE_SETTINGS_PREMIUM
+    const val KEY_HIDE_SETTINGS_STARS_WALLET = BalgramThemeConfig.KEY_HIDE_SETTINGS_STARS_WALLET
+    const val KEY_HIDE_SETTINGS_BUSINESS = BalgramThemeConfig.KEY_HIDE_SETTINGS_BUSINESS
+    const val KEY_HIDE_SETTINGS_GIFT = BalgramThemeConfig.KEY_HIDE_SETTINGS_GIFT
+    const val KEY_HIDE_SETTINGS_POWER = BalgramThemeConfig.KEY_HIDE_SETTINGS_POWER
+    const val KEY_HIDE_SETTINGS_ASK_QUESTION = BalgramThemeConfig.KEY_HIDE_SETTINGS_ASK_QUESTION
+    const val KEY_HIDE_SETTINGS_FAQ = BalgramThemeConfig.KEY_HIDE_SETTINGS_FAQ
+    const val KEY_HIDE_SETTINGS_PRIVACY_POLICY = BalgramThemeConfig.KEY_HIDE_SETTINGS_PRIVACY_POLICY
+    const val KEY_HIDE_SETTINGS_FEATURES = BalgramThemeConfig.KEY_HIDE_SETTINGS_FEATURES
 
     // --- Telegram Sub-Settings Hide keys ---
-    const val KEY_HIDE_SUB_THEME_BANNERS = "pure_hide_sub_theme_banners"
-    const val KEY_HIDE_SUB_THEME_DUPLICATES = "pure_hide_sub_theme_duplicates"
-    const val KEY_HIDE_SUB_LANG_TRANSLATE = "pure_hide_sub_lang_translate"
-    const val KEY_HIDE_SUB_PRIVACY_PROMO = "pure_hide_sub_privacy_promo"
-    const val KEY_HIDE_SUB_DATA_PROXY = "pure_hide_sub_data_proxy"
+    const val KEY_HIDE_SUB_THEME_BANNERS = BalgramThemeConfig.KEY_HIDE_SUB_THEME_BANNERS
+    const val KEY_HIDE_SUB_THEME_DUPLICATES = BalgramThemeConfig.KEY_HIDE_SUB_THEME_DUPLICATES
+    const val KEY_HIDE_SUB_LANG_TRANSLATE = BalgramThemeConfig.KEY_HIDE_SUB_LANG_TRANSLATE
+    const val KEY_HIDE_SUB_PRIVACY_PROMO = BalgramThemeConfig.KEY_HIDE_SUB_PRIVACY_PROMO
+    const val KEY_HIDE_SUB_DATA_PROXY = BalgramThemeConfig.KEY_HIDE_SUB_DATA_PROXY
 
     // --- Badges keys ---
-    const val KEY_BADGES_REGISTRY_URL = "pure_badges_registry_url"
-    const val KEY_BADGES_LAST_UPDATED = "pure_badges_last_updated"
-    const val KEY_BADGES_LAST_CHECK = "pure_badges_last_check"
-    const val KEY_BADGES_LAST_STATUS = "pure_badges_last_status"
-    const val KEY_BADGES_PREVIEW_KEY = "pure_badges_preview_key"
-    const val KEY_BADGE_PARTICLE_LOCAL_OVERRIDE = "pure_badge_particle_local_override"
-    const val KEY_BETA_UPDATES_ENABLED = "pure_beta_updates_enabled"
-    const val KEY_LAST_CLOUD_BACKUP_MS = "pure_last_cloud_backup_ms"
-    const val KEY_LAST_CLOUD_BACKUP_SIZE = "pure_last_cloud_backup_size"
-
-    const val KEY_ANIM_SCREEN_TRANSITIONS = "pure_anim_screen_transitions"
-    const val KEY_ANIM_TRANSITION_TYPE = "pure_anim_transition_type"
-    const val KEY_ANIM_MESSAGE_APPEAR = "pure_anim_message_appear"
-    const val KEY_ANIM_AUTOPLAY_MEDIA = "pure_anim_autoplay_media"
-    const val KEY_ANIM_UI_BLUR = "pure_anim_ui_blur"
-    const val KEY_ANIM_SPRING_SCROLL = "pure_anim_spring_scroll"
-    const val KEY_ANIM_SPRING_PHYSICS = "pure_anim_spring_physics"
-    const val KEY_ANIM_SPEED_PERCENT = "pure_anim_speed_percent"
-
-    const val KEY_EFFECT_DISABLE_MSG_REACTIONS = "pure_effect_disable_msg_reactions"
-    const val KEY_EFFECT_DISABLE_PARTICLES = "pure_effect_disable_particles"
-    const val KEY_EFFECT_DISABLE_ANIMATED_BG = "pure_effect_disable_animated_bg"
-    const val KEY_EFFECT_DISABLE_PARALLAX = "pure_effect_disable_parallax"
-
-    const val KEY_PERF_CLASS_OVERRIDE = "pure_perf_class_override"
-
-    const val PERF_CLASS_AUTO = -1
-    const val PERF_CLASS_LOW = 0
-    const val PERF_CLASS_AVERAGE = 1
-    const val PERF_CLASS_HIGH = 2
-
-    const val DEFAULT_INPUT_BG_ALPHA = 82
-    const val DEFAULT_INPUT_BG_RADIUS = 22
-    const val DEFAULT_INPUT_BG_DIM_PERCENT = 35
-    const val DEFAULT_AVATAR_RADIUS_PERCENT = 100
-    const val DEFAULT_ANIM_SPEED_PERCENT = 100
+    const val KEY_BADGES_REGISTRY_URL = BalgramThemeConfig.KEY_BADGES_REGISTRY_URL
+    const val KEY_BADGES_LAST_UPDATED = BalgramThemeConfig.KEY_BADGES_LAST_UPDATED
+    const val KEY_BADGES_LAST_CHECK = BalgramThemeConfig.KEY_BADGES_LAST_CHECK
+    const val KEY_BADGES_LAST_STATUS = BalgramThemeConfig.KEY_BADGES_LAST_STATUS
+    const val KEY_BADGES_PREVIEW_KEY = BalgramThemeConfig.KEY_BADGES_PREVIEW_KEY
+    const val KEY_BADGE_PARTICLE_LOCAL_OVERRIDE = BalgramThemeConfig.KEY_BADGE_PARTICLE_LOCAL_OVERRIDE
+    const val KEY_BETA_UPDATES_ENABLED = BalgramThemeConfig.KEY_BETA_UPDATES_ENABLED
+    const val KEY_LAST_CLOUD_BACKUP_MS = BalgramThemeConfig.KEY_LAST_CLOUD_BACKUP_MS
+    const val KEY_LAST_CLOUD_BACKUP_SIZE = BalgramThemeConfig.KEY_LAST_CLOUD_BACKUP_SIZE
+    const val KEY_ANIM_SCREEN_TRANSITIONS = BalgramThemeConfig.KEY_ANIM_SCREEN_TRANSITIONS
+    const val KEY_ANIM_TRANSITION_TYPE = BalgramThemeConfig.KEY_ANIM_TRANSITION_TYPE
+    const val KEY_ANIM_MESSAGE_APPEAR = BalgramThemeConfig.KEY_ANIM_MESSAGE_APPEAR
+    const val KEY_ANIM_AUTOPLAY_MEDIA = BalgramThemeConfig.KEY_ANIM_AUTOPLAY_MEDIA
+    const val KEY_ANIM_UI_BLUR = BalgramThemeConfig.KEY_ANIM_UI_BLUR
+    const val KEY_ANIM_SPRING_SCROLL = BalgramThemeConfig.KEY_ANIM_SPRING_SCROLL
+    const val KEY_ANIM_SPRING_PHYSICS = BalgramThemeConfig.KEY_ANIM_SPRING_PHYSICS
+    const val KEY_ANIM_SPEED_PERCENT = BalgramThemeConfig.KEY_ANIM_SPEED_PERCENT
+    const val KEY_EFFECT_DISABLE_MSG_REACTIONS = BalgramThemeConfig.KEY_EFFECT_DISABLE_MSG_REACTIONS
+    const val KEY_EFFECT_DISABLE_PARTICLES = BalgramThemeConfig.KEY_EFFECT_DISABLE_PARTICLES
+    const val KEY_EFFECT_DISABLE_ANIMATED_BG = BalgramThemeConfig.KEY_EFFECT_DISABLE_ANIMATED_BG
+    const val KEY_EFFECT_DISABLE_PARALLAX = BalgramThemeConfig.KEY_EFFECT_DISABLE_PARALLAX
+    const val KEY_PERF_CLASS_OVERRIDE = BalgramThemeConfig.KEY_PERF_CLASS_OVERRIDE
+    const val PERF_CLASS_AUTO = BalgramThemeConfig.PERF_CLASS_AUTO
+    const val PERF_CLASS_LOW = BalgramThemeConfig.PERF_CLASS_LOW
+    const val PERF_CLASS_AVERAGE = BalgramThemeConfig.PERF_CLASS_AVERAGE
+    const val PERF_CLASS_HIGH = BalgramThemeConfig.PERF_CLASS_HIGH
+    const val DEFAULT_INPUT_BG_ALPHA = BalgramThemeConfig.DEFAULT_INPUT_BG_ALPHA
+    const val DEFAULT_INPUT_BG_RADIUS = BalgramThemeConfig.DEFAULT_INPUT_BG_RADIUS
+    const val DEFAULT_INPUT_BG_DIM_PERCENT = BalgramThemeConfig.DEFAULT_INPUT_BG_DIM_PERCENT
+    const val DEFAULT_AVATAR_RADIUS_PERCENT = BalgramThemeConfig.DEFAULT_AVATAR_RADIUS_PERCENT
+    const val DEFAULT_ANIM_SPEED_PERCENT = BalgramThemeConfig.DEFAULT_ANIM_SPEED_PERCENT
 
     // --- Stage 4: General Settings keys ---
-    // Translation
-    const val KEY_SHOW_TRANSLATE_BUTTON = "pure_show_translate_button"
-    const val KEY_TRANSLATE_ENTIRE_CHATS = "pure_translate_entire_chats"
-    const val KEY_TRANSLATE_PROVIDER = "pure_translate_provider"
-    const val KEY_TRANSLATE_TARGET_LANG = "pure_translate_target_lang"
-    const val KEY_TRANSLATE_DO_NOT_TRANSLATE = "pure_translate_do_not_translate"
-    const val KEY_TRANSLATE_KEEP_FORMATTING = "pure_translate_keep_formatting"
+    const val KEY_SHOW_TRANSLATE_BUTTON = BalgramGeneralConfig.KEY_SHOW_TRANSLATE_BUTTON
+    const val KEY_TRANSLATE_ENTIRE_CHATS = BalgramGeneralConfig.KEY_TRANSLATE_ENTIRE_CHATS
+    const val KEY_TRANSLATE_PROVIDER = BalgramGeneralConfig.KEY_TRANSLATE_PROVIDER
+    const val KEY_TRANSLATE_TARGET_LANG = BalgramGeneralConfig.KEY_TRANSLATE_TARGET_LANG
+    const val KEY_TRANSLATE_DO_NOT_TRANSLATE = BalgramGeneralConfig.KEY_TRANSLATE_DO_NOT_TRANSLATE
+    const val KEY_TRANSLATE_KEEP_FORMATTING = BalgramGeneralConfig.KEY_TRANSLATE_KEEP_FORMATTING
 
     // --- Smart input & message highlights ---
-    const val KEY_SMART_INPUT_ENABLED = "pure_smart_input_enabled"
-    const val KEY_SMART_HIGHLIGHT_ENABLED = "pure_smart_highlight_enabled"
-    const val KEY_CALC_MATH_ENABLED = "pure_calc_math_enabled"
-    const val KEY_CALC_CURRENCY_ENABLED = "pure_calc_currency_enabled"
-    const val KEY_CALC_UNITS_ENABLED = "pure_calc_units_enabled"
-    const val KEY_CALC_TIMEZONE_ENABLED = "pure_calc_timezone_enabled"
-    const val KEY_CALC_GROUP_THOUSANDS = "pure_calc_group_thousands"
-    const val KEY_CALC_DECIMAL_FORMAT = "pure_calc_decimal_format"
-    const val KEY_CALC_ANGLE_UNIT = "pure_calc_angle_unit"
-    const val KEY_CALC_DEFAULT_CURRENCY = "pure_calc_default_currency"
-    const val KEY_CALC_UNIT_SYSTEM = "pure_calc_unit_system"
-
-    const val CALC_DECIMAL_AUTO = 0
-    const val CALC_DECIMAL_DOT = 1
-    const val CALC_DECIMAL_COMMA = 2
-    const val CALC_ANGLE_DEGREES = 0
-    const val CALC_ANGLE_RADIANS = 1
-    const val CALC_UNITS_AUTO = 0
-    const val CALC_UNITS_METRIC = 1
-    const val CALC_UNITS_IMPERIAL = 2
-
-    // General tweaks
-    const val KEY_DISABLE_NUMBER_ROUNDING = "pure_disable_number_rounding"
-    const val KEY_FORMAT_TIME_WITH_SECONDS = "pure_format_time_with_seconds"
-    const val KEY_IN_APP_VIBRATION = "pure_in_app_vibration"
-    const val KEY_DISABLE_NOTIFICATION_DELAY = "pure_disable_notification_delay"
-    const val KEY_ZALGO_FILTER = "pure_zalgo_filter"
-
-    // Speed boost & storage
-    const val KEY_DOWNLOAD_SPEED_BOOST = "pure_download_speed_boost"
-    const val KEY_UPLOAD_SPEED_BOOST = "pure_upload_speed_boost"
-    const val KEY_SAVE_FOLDER_NAME = "pure_save_folder_name"
-
-    // Profile
-    const val KEY_RELATIVE_ONLINE_TIME = "pure_relative_online_time"
-    const val KEY_DEFAULT_PROFILE_TAB = "pure_default_profile_tab"
-    const val KEY_SHOW_ID_AND_DC = "pure_show_id_and_dc"
-
-    // Archive
-    const val KEY_HIDE_ARCHIVE = "pure_hide_archive"
-    const val KEY_OPEN_ARCHIVE_ON_PULL = "pure_open_archive_on_pull"
-    const val KEY_DISABLE_UNARCHIVE_SWIPE = "pure_disable_unarchive_swipe"
-
-    // Confirm actions
-    const val KEY_CONFIRM_CALLS = "pure_confirm_calls"
-    const val KEY_CONFIRM_SEND_STICKERS = "pure_confirm_send_stickers"
-    const val KEY_CONFIRM_SEND_GIFS = "pure_confirm_send_gifs"
-    const val KEY_CONFIRM_SEND_VOICE_VIDEO = "pure_confirm_send_voice_video"
-    const val KEY_CONFIRM_OPEN_LINKS = "pure_confirm_open_links"
+    const val KEY_SMART_INPUT_ENABLED = BalgramGeneralConfig.KEY_SMART_INPUT_ENABLED
+    const val KEY_SMART_HIGHLIGHT_ENABLED = BalgramGeneralConfig.KEY_SMART_HIGHLIGHT_ENABLED
+    const val KEY_CALC_MATH_ENABLED = BalgramGeneralConfig.KEY_CALC_MATH_ENABLED
+    const val KEY_CALC_CURRENCY_ENABLED = BalgramGeneralConfig.KEY_CALC_CURRENCY_ENABLED
+    const val KEY_CALC_UNITS_ENABLED = BalgramGeneralConfig.KEY_CALC_UNITS_ENABLED
+    const val KEY_CALC_TIMEZONE_ENABLED = BalgramGeneralConfig.KEY_CALC_TIMEZONE_ENABLED
+    const val KEY_CALC_GROUP_THOUSANDS = BalgramGeneralConfig.KEY_CALC_GROUP_THOUSANDS
+    const val KEY_CALC_DECIMAL_FORMAT = BalgramGeneralConfig.KEY_CALC_DECIMAL_FORMAT
+    const val KEY_CALC_ANGLE_UNIT = BalgramGeneralConfig.KEY_CALC_ANGLE_UNIT
+    const val KEY_CALC_DEFAULT_CURRENCY = BalgramGeneralConfig.KEY_CALC_DEFAULT_CURRENCY
+    const val KEY_CALC_UNIT_SYSTEM = BalgramGeneralConfig.KEY_CALC_UNIT_SYSTEM
+    const val CALC_DECIMAL_AUTO = BalgramGeneralConfig.CALC_DECIMAL_AUTO
+    const val CALC_DECIMAL_DOT = BalgramGeneralConfig.CALC_DECIMAL_DOT
+    const val CALC_DECIMAL_COMMA = BalgramGeneralConfig.CALC_DECIMAL_COMMA
+    const val CALC_ANGLE_DEGREES = BalgramGeneralConfig.CALC_ANGLE_DEGREES
+    const val CALC_ANGLE_RADIANS = BalgramGeneralConfig.CALC_ANGLE_RADIANS
+    const val CALC_UNITS_AUTO = BalgramGeneralConfig.CALC_UNITS_AUTO
+    const val CALC_UNITS_METRIC = BalgramGeneralConfig.CALC_UNITS_METRIC
+    const val CALC_UNITS_IMPERIAL = BalgramGeneralConfig.CALC_UNITS_IMPERIAL
+    const val KEY_DISABLE_NUMBER_ROUNDING = BalgramGeneralConfig.KEY_DISABLE_NUMBER_ROUNDING
+    const val KEY_FORMAT_TIME_WITH_SECONDS = BalgramGeneralConfig.KEY_FORMAT_TIME_WITH_SECONDS
+    const val KEY_IN_APP_VIBRATION = BalgramGeneralConfig.KEY_IN_APP_VIBRATION
+    const val KEY_DISABLE_NOTIFICATION_DELAY = BalgramGeneralConfig.KEY_DISABLE_NOTIFICATION_DELAY
+    const val KEY_ZALGO_FILTER = BalgramGeneralConfig.KEY_ZALGO_FILTER
+    const val KEY_DOWNLOAD_SPEED_BOOST = BalgramGeneralConfig.KEY_DOWNLOAD_SPEED_BOOST
+    const val KEY_UPLOAD_SPEED_BOOST = BalgramGeneralConfig.KEY_UPLOAD_SPEED_BOOST
+    const val KEY_SAVE_FOLDER_NAME = BalgramGeneralConfig.KEY_SAVE_FOLDER_NAME
+    const val KEY_RELATIVE_ONLINE_TIME = BalgramGeneralConfig.KEY_RELATIVE_ONLINE_TIME
+    const val KEY_DEFAULT_PROFILE_TAB = BalgramGeneralConfig.KEY_DEFAULT_PROFILE_TAB
+    const val KEY_SHOW_ID_AND_DC = BalgramGeneralConfig.KEY_SHOW_ID_AND_DC
+    const val KEY_HIDE_ARCHIVE = BalgramGeneralConfig.KEY_HIDE_ARCHIVE
+    const val KEY_OPEN_ARCHIVE_ON_PULL = BalgramGeneralConfig.KEY_OPEN_ARCHIVE_ON_PULL
+    const val KEY_DISABLE_UNARCHIVE_SWIPE = BalgramGeneralConfig.KEY_DISABLE_UNARCHIVE_SWIPE
+    const val KEY_CONFIRM_CALLS = BalgramGeneralConfig.KEY_CONFIRM_CALLS
+    const val KEY_CONFIRM_SEND_STICKERS = BalgramGeneralConfig.KEY_CONFIRM_SEND_STICKERS
+    const val KEY_CONFIRM_SEND_GIFS = BalgramGeneralConfig.KEY_CONFIRM_SEND_GIFS
+    const val KEY_CONFIRM_SEND_VOICE_VIDEO = BalgramGeneralConfig.KEY_CONFIRM_SEND_VOICE_VIDEO
+    const val KEY_CONFIRM_OPEN_LINKS = BalgramGeneralConfig.KEY_CONFIRM_OPEN_LINKS
 
     // --- Stage 4: Chats & Media Settings keys ---
-    // Stickers
-    const val KEY_STICKER_SIZE_DP = "pure_sticker_size_dp"
-    const val KEY_STICKER_SHAPE = "pure_sticker_shape"
-    const val KEY_STICKER_SHOW_TIME = "pure_sticker_show_time"
-    const val KEY_UNLIMITED_RECENT_STICKERS = "pure_unlimited_recent_stickers"
-    const val KEY_HIDE_REACTIONS = "pure_hide_reactions"
-
-    // Gestures
-    const val KEY_DOUBLE_TAP_INCOMING = "pure_double_tap_incoming"
-    const val KEY_DOUBLE_TAP_OUTGOING = "pure_double_tap_outgoing"
-    const val KEY_SWIPE_ACTION = "pure_swipe_action"
-    const val KEY_SWIPE_LOOP = "pure_swipe_loop"
-    const val KEY_SWIPE_REVERSE_SCROLL = "pure_swipe_reverse_scroll"
-    const val KEY_SWIPE_ENABLED_ACTIONS = "pure_swipe_enabled_actions"
-    const val KEY_SWIPE_DISABLED_ACTIONS = "pure_swipe_disabled_actions"
-
-    // Message context menu
-    const val KEY_MSG_MENU_STYLE = "pure_msg_menu_style"
-    const val KEY_MSG_MENU_LIFT_MESSAGE = "pure_msg_menu_lift_message"
-    const val KEY_MSG_MENU_GROUP_ACTIONS = "pure_msg_menu_group_actions"
-    const val KEY_MSG_MENU_TTS = "pure_msg_menu_tts"
-    const val KEY_MSG_MENU_STT = "pure_msg_menu_stt"
-    const val KEY_MSG_MENU_AI = "pure_msg_menu_ai"
-    const val KEY_MSG_MENU_TRANSLATE = "pure_msg_menu_translate"
-    const val KEY_MSG_MENU_PIN = "pure_msg_menu_pin"
-    const val KEY_MSG_MENU_COPY_LINK = "pure_msg_menu_copy_link"
-    const val KEY_MSG_MENU_COPY_PHOTO = "pure_msg_menu_copy_photo"
-    const val KEY_MSG_MENU_SAVE = "pure_msg_menu_save"
-    const val KEY_MSG_MENU_REPEAT = "pure_msg_menu_repeat"
-    const val KEY_MSG_MENU_CLEAR = "pure_msg_menu_clear"
-    const val KEY_MSG_MENU_HISTORY = "pure_msg_menu_history"
-    const val KEY_MSG_MENU_REPORT = "pure_msg_menu_report"
-    const val KEY_MSG_MENU_DETAILS = "pure_msg_menu_details"
-
-    // Messages
-    const val KEY_UNLIMITED_SELECTION = "pure_unlimited_selection"
-    const val KEY_REMOVE_MESSAGE_TAIL = "pure_remove_message_tail"
-    const val KEY_EDITED_AS_ICON = "pure_edited_as_icon"
-    const val KEY_SHOW_ONLINE_INDICATOR = "pure_show_online_indicator"
-    const val KEY_SHOW_FORWARD_COUNT = "pure_show_forward_count"
-    const val KEY_HIDE_SHARE_BUTTON = "pure_hide_share_button"
-    const val KEY_POLL_RESULTS_BEFORE_VOTE = "pure_poll_results_before_vote"
-    const val KEY_WIDE_CHANNEL_POSTS = "pure_wide_channel_posts"
-    const val KEY_HIDE_KEYBOARD_ON_SCROLL = "pure_hide_keyboard_on_scroll"
-    const val KEY_INTERACTIVE_KEYBOARD_SCROLL = "pure_interactive_keyboard_scroll"
-    const val KEY_QUICK_ADMIN_ACTIONS = "pure_quick_admin_actions"
-    const val KEY_HIDE_GREETING_STICKER = "pure_hide_greeting_sticker"
-    const val KEY_COMMA_AFTER_MENTION = "pure_comma_after_mention"
-    const val KEY_HIDE_SEND_AS_BUTTON = "pure_hide_send_as_button"
-
-    // Camera, Photo & Video
-    const val KEY_USE_CAMERAX = "pure_use_camerax"
-    const val KEY_VIDEO_MSG_CAMERA = "pure_video_msg_camera"
-    const val KEY_REMEMBER_LAST_CAMERA = "pure_remember_last_camera"
-    const val KEY_SHOW_ZOOM_SLIDER = "pure_show_zoom_slider"
-    const val KEY_STATIC_ZOOM = "pure_static_zoom"
-    const val KEY_ALWAYS_SEND_HD = "pure_always_send_hd"
-    const val KEY_HIDE_CAMERA_TILE = "pure_hide_camera_tile"
-    const val KEY_DOUBLE_TAP_SEEK_SECONDS = "pure_double_tap_seek_seconds"
-    const val KEY_PREFER_ORIGINAL_QUALITY = "pure_prefer_original_quality"
-    const val KEY_PIP_ON_SWIPE = "pure_pip_on_swipe"
-    const val KEY_UNMUTE_WITH_VOLUME = "pure_unmute_with_volume"
-    const val KEY_VIDEO_AUTO_PAUSE = "pure_video_auto_pause"
-    const val KEY_VIDEO_AUTO_PAUSE_CHAT = "pure_video_auto_pause_chat"
-    const val KEY_VIDEO_AUTO_PAUSE_BACKGROUND = "pure_video_auto_pause_background"
-    const val KEY_VIDEO_AUTO_PAUSE_PIP = "pure_video_auto_pause_pip"
+    const val KEY_STICKER_SIZE_DP = BalgramMediaConfig.KEY_STICKER_SIZE_DP
+    const val KEY_STICKER_SHAPE = BalgramMediaConfig.KEY_STICKER_SHAPE
+    const val KEY_STICKER_SHOW_TIME = BalgramMediaConfig.KEY_STICKER_SHOW_TIME
+    const val KEY_UNLIMITED_RECENT_STICKERS = BalgramMediaConfig.KEY_UNLIMITED_RECENT_STICKERS
+    const val KEY_HIDE_REACTIONS = BalgramChatsConfig.KEY_HIDE_REACTIONS
+    const val KEY_DOUBLE_TAP_INCOMING = BalgramChatsConfig.KEY_DOUBLE_TAP_INCOMING
+    const val KEY_DOUBLE_TAP_OUTGOING = BalgramChatsConfig.KEY_DOUBLE_TAP_OUTGOING
+    const val KEY_SWIPE_ACTION = BalgramChatsConfig.KEY_SWIPE_ACTION
+    const val KEY_SWIPE_LOOP = BalgramChatsConfig.KEY_SWIPE_LOOP
+    const val KEY_SWIPE_REVERSE_SCROLL = BalgramChatsConfig.KEY_SWIPE_REVERSE_SCROLL
+    const val KEY_SWIPE_ENABLED_ACTIONS = BalgramChatsConfig.KEY_SWIPE_ENABLED_ACTIONS
+    const val KEY_SWIPE_DISABLED_ACTIONS = BalgramChatsConfig.KEY_SWIPE_DISABLED_ACTIONS
+    const val KEY_MSG_MENU_STYLE = BalgramChatsConfig.KEY_MSG_MENU_STYLE
+    const val KEY_MSG_MENU_LIFT_MESSAGE = BalgramChatsConfig.KEY_MSG_MENU_LIFT_MESSAGE
+    const val KEY_MSG_MENU_GROUP_ACTIONS = BalgramChatsConfig.KEY_MSG_MENU_GROUP_ACTIONS
+    const val KEY_MSG_MENU_TTS = BalgramChatsConfig.KEY_MSG_MENU_TTS
+    const val KEY_MSG_MENU_STT = BalgramChatsConfig.KEY_MSG_MENU_STT
+    const val KEY_MSG_MENU_AI = BalgramChatsConfig.KEY_MSG_MENU_AI
+    const val KEY_MSG_MENU_TRANSLATE = BalgramChatsConfig.KEY_MSG_MENU_TRANSLATE
+    const val KEY_MSG_MENU_PIN = BalgramChatsConfig.KEY_MSG_MENU_PIN
+    const val KEY_MSG_MENU_COPY_LINK = BalgramChatsConfig.KEY_MSG_MENU_COPY_LINK
+    const val KEY_MSG_MENU_COPY_PHOTO = BalgramMediaConfig.KEY_MSG_MENU_COPY_PHOTO
+    const val KEY_MSG_MENU_SAVE = BalgramChatsConfig.KEY_MSG_MENU_SAVE
+    const val KEY_MSG_MENU_REPEAT = BalgramChatsConfig.KEY_MSG_MENU_REPEAT
+    const val KEY_MSG_MENU_CLEAR = BalgramChatsConfig.KEY_MSG_MENU_CLEAR
+    const val KEY_MSG_MENU_HISTORY = BalgramChatsConfig.KEY_MSG_MENU_HISTORY
+    const val KEY_MSG_MENU_REPORT = BalgramChatsConfig.KEY_MSG_MENU_REPORT
+    const val KEY_MSG_MENU_DETAILS = BalgramChatsConfig.KEY_MSG_MENU_DETAILS
+    const val KEY_UNLIMITED_SELECTION = BalgramMediaConfig.KEY_UNLIMITED_SELECTION
+    const val KEY_REMOVE_MESSAGE_TAIL = BalgramMediaConfig.KEY_REMOVE_MESSAGE_TAIL
+    const val KEY_EDITED_AS_ICON = BalgramMediaConfig.KEY_EDITED_AS_ICON
+    const val KEY_SHOW_ONLINE_INDICATOR = BalgramMediaConfig.KEY_SHOW_ONLINE_INDICATOR
+    const val KEY_SHOW_FORWARD_COUNT = BalgramChatsConfig.KEY_SHOW_FORWARD_COUNT
+    const val KEY_HIDE_SHARE_BUTTON = BalgramMediaConfig.KEY_HIDE_SHARE_BUTTON
+    const val KEY_POLL_RESULTS_BEFORE_VOTE = BalgramMediaConfig.KEY_POLL_RESULTS_BEFORE_VOTE
+    const val KEY_WIDE_CHANNEL_POSTS = BalgramChatsConfig.KEY_WIDE_CHANNEL_POSTS
+    const val KEY_HIDE_KEYBOARD_ON_SCROLL = BalgramMediaConfig.KEY_HIDE_KEYBOARD_ON_SCROLL
+    const val KEY_INTERACTIVE_KEYBOARD_SCROLL = BalgramMediaConfig.KEY_INTERACTIVE_KEYBOARD_SCROLL
+    const val KEY_QUICK_ADMIN_ACTIONS = BalgramMediaConfig.KEY_QUICK_ADMIN_ACTIONS
+    const val KEY_HIDE_GREETING_STICKER = BalgramMediaConfig.KEY_HIDE_GREETING_STICKER
+    const val KEY_COMMA_AFTER_MENTION = BalgramMediaConfig.KEY_COMMA_AFTER_MENTION
+    const val KEY_HIDE_SEND_AS_BUTTON = BalgramMediaConfig.KEY_HIDE_SEND_AS_BUTTON
+    const val KEY_USE_CAMERAX = BalgramMediaConfig.KEY_USE_CAMERAX
+    const val KEY_VIDEO_MSG_CAMERA = BalgramMediaConfig.KEY_VIDEO_MSG_CAMERA
+    const val KEY_REMEMBER_LAST_CAMERA = BalgramMediaConfig.KEY_REMEMBER_LAST_CAMERA
+    const val KEY_SHOW_ZOOM_SLIDER = BalgramMediaConfig.KEY_SHOW_ZOOM_SLIDER
+    const val KEY_STATIC_ZOOM = BalgramMediaConfig.KEY_STATIC_ZOOM
+    const val KEY_ALWAYS_SEND_HD = BalgramMediaConfig.KEY_ALWAYS_SEND_HD
+    const val KEY_HIDE_CAMERA_TILE = BalgramMediaConfig.KEY_HIDE_CAMERA_TILE
+    const val KEY_DOUBLE_TAP_SEEK_SECONDS = BalgramMediaConfig.KEY_DOUBLE_TAP_SEEK_SECONDS
+    const val KEY_PREFER_ORIGINAL_QUALITY = BalgramMediaConfig.KEY_PREFER_ORIGINAL_QUALITY
+    const val KEY_PIP_ON_SWIPE = BalgramChatsConfig.KEY_PIP_ON_SWIPE
+    const val KEY_UNMUTE_WITH_VOLUME = BalgramMediaConfig.KEY_UNMUTE_WITH_VOLUME
+    const val KEY_VIDEO_AUTO_PAUSE = BalgramMediaConfig.KEY_VIDEO_AUTO_PAUSE
+    const val KEY_VIDEO_AUTO_PAUSE_CHAT = BalgramMediaConfig.KEY_VIDEO_AUTO_PAUSE_CHAT
+    const val KEY_VIDEO_AUTO_PAUSE_BACKGROUND = BalgramMediaConfig.KEY_VIDEO_AUTO_PAUSE_BACKGROUND
+    const val KEY_VIDEO_AUTO_PAUSE_PIP = BalgramMediaConfig.KEY_VIDEO_AUTO_PAUSE_PIP
 
     // --- Stage 4: Extra Appearance / Interface Tweaks keys ---
-    const val KEY_UNIFIED_CORNER_RADIUS = "pure_unified_corner_radius"
-    const val KEY_CENTER_TITLE = "pure_center_title"
-    const val KEY_HIDE_SEARCH_BAR = "pure_hide_search_bar"
-    const val KEY_MINI_SENDER_AVATARS = "pure_mini_sender_avatars"
-    const val KEY_FOLDER_TITLES_STYLE = "pure_folder_titles_style"
-    const val KEY_SHOW_FOLDER_COUNTERS = "pure_show_folder_counters"
-    const val KEY_SECTION_CORNER_RADIUS_DP = "pure_section_corner_radius_dp"
-    const val KEY_SYSTEM_EMOJI = "pure_system_emoji"
-    const val KEY_PER_CHAT_THEMES = "pure_per_chat_themes"
+    const val KEY_UNIFIED_CORNER_RADIUS = BalgramThemeConfig.KEY_UNIFIED_CORNER_RADIUS
+    const val KEY_CENTER_TITLE = BalgramThemeConfig.KEY_CENTER_TITLE
+    const val KEY_HIDE_SEARCH_BAR = BalgramThemeConfig.KEY_HIDE_SEARCH_BAR
+    const val KEY_MINI_SENDER_AVATARS = BalgramThemeConfig.KEY_MINI_SENDER_AVATARS
+    const val KEY_FOLDER_TITLES_STYLE = BalgramThemeConfig.KEY_FOLDER_TITLES_STYLE
+    const val KEY_SHOW_FOLDER_COUNTERS = BalgramThemeConfig.KEY_SHOW_FOLDER_COUNTERS
+    const val KEY_SECTION_CORNER_RADIUS_DP = BalgramThemeConfig.KEY_SECTION_CORNER_RADIUS_DP
+    const val KEY_SYSTEM_EMOJI = BalgramThemeConfig.KEY_SYSTEM_EMOJI
+    const val KEY_PER_CHAT_THEMES = BalgramThemeConfig.KEY_PER_CHAT_THEMES
 
     // --- Stage 4: Extra Privacy key ---
-    const val KEY_HIDE_BOTS_IN_BLOCKED = "pure_hide_bots_in_blocked"
+    const val KEY_HIDE_BOTS_IN_BLOCKED = BalgramAiSecurityConfig.KEY_HIDE_BOTS_IN_BLOCKED
 
     // --- Independent Ad Hiding key ---
-    const val KEY_HIDE_ADS = "pure_hide_ads"
+    const val KEY_HIDE_ADS = BalgramGeneralConfig.KEY_HIDE_ADS
 
     // --- Legacy Local Premium keys (kept strictly for safe backup import no-op) ---
-    const val KEY_LOCAL_PREMIUM_ENABLED = "pure_local_premium_enabled"
-    const val KEY_LOCAL_PREMIUM_HIDE_ADS = "pure_local_premium_hide_ads"
-    const val KEY_LOCAL_PREMIUM_UNLOCK_ICONS = "pure_local_premium_unlock_icons"
-    const val KEY_LOCAL_PREMIUM_EMOJI_STATUS = "pure_local_premium_emoji_status"
-    const val KEY_LOCAL_PREMIUM_EMOJI = "pure_local_premium_emoji"
-    const val KEY_LOCAL_PREMIUM_HIDE_PROMO = "pure_local_premium_hide_promo"
-    const val KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS = "pure_local_premium_remove_ui_limits"
-    const val KEY_LOCAL_PREMIUM_BADGE = "pure_local_premium_badge"
-    const val KEY_LOCAL_PREMIUM_STATUS_DOC_ID = "pure_local_premium_status_doc_id"
-    const val KEY_LOCAL_PREMIUM_NAME_COLOR_ID = "pure_local_premium_name_color_id"
-    const val KEY_LOCAL_PREMIUM_NAME_EMOJI_ID = "pure_local_premium_name_emoji_id"
-    const val KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID = "pure_local_premium_profile_color_id"
-    const val KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID = "pure_local_premium_profile_emoji_id"
+    const val KEY_LOCAL_PREMIUM_ENABLED = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_ENABLED
+    const val KEY_LOCAL_PREMIUM_HIDE_ADS = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_HIDE_ADS
+    const val KEY_LOCAL_PREMIUM_UNLOCK_ICONS = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_UNLOCK_ICONS
+    const val KEY_LOCAL_PREMIUM_EMOJI_STATUS = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_EMOJI_STATUS
+    const val KEY_LOCAL_PREMIUM_EMOJI = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_EMOJI
+    const val KEY_LOCAL_PREMIUM_HIDE_PROMO = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_HIDE_PROMO
+    const val KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_REMOVE_UI_LIMITS
+    const val KEY_LOCAL_PREMIUM_BADGE = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_BADGE
+    const val KEY_LOCAL_PREMIUM_STATUS_DOC_ID = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_STATUS_DOC_ID
+    const val KEY_LOCAL_PREMIUM_NAME_COLOR_ID = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_NAME_COLOR_ID
+    const val KEY_LOCAL_PREMIUM_NAME_EMOJI_ID = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_NAME_EMOJI_ID
+    const val KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_PROFILE_COLOR_ID
+    const val KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID = BalgramGeneralConfig.KEY_LOCAL_PREMIUM_PROFILE_EMOJI_ID
 
     // --- Stage 6: Analytics & Crashlogs keys ---
-    const val KEY_ANALYTICS_ENABLED = "pure_analytics_enabled"
-    const val KEY_ANALYTICS_INSTALL_ID = "pure_analytics_install_id"
-    const val KEY_ANALYTICS_LAST_APP_START = "pure_analytics_last_app_start"
-    const val KEY_ANALYTICS_LAST_SENT_DATE = "pure_analytics_last_sent_date"
-    const val KEY_ANALYTICS_LAST_ATTEMPT_MS = "pure_analytics_last_attempt_ms"
-    const val KEY_ANALYTICS_LAST_ERROR = "pure_analytics_last_error"
-    const val KEY_ANALYTICS_LAST_SOURCE = "pure_analytics_last_source"
-    const val KEY_ANALYTICS_LAST_STATUS = "pure_analytics_last_status"
-    const val KEY_CRASH_UPLOAD_ENABLED = "pure_crash_upload_enabled"
-    const val KEY_CRASH_LAST_SENT_FILE = "pure_crash_last_sent_file"
-    const val KEY_TELEMETRY_CONSENT_SHOWN = "pure_telemetry_consent_shown"
+    const val KEY_ANALYTICS_ENABLED = BalgramAiSecurityConfig.KEY_ANALYTICS_ENABLED
+    const val KEY_ANALYTICS_INSTALL_ID = BalgramAiSecurityConfig.KEY_ANALYTICS_INSTALL_ID
+    const val KEY_ANALYTICS_LAST_APP_START = BalgramAiSecurityConfig.KEY_ANALYTICS_LAST_APP_START
+    const val KEY_ANALYTICS_LAST_SENT_DATE = BalgramAiSecurityConfig.KEY_ANALYTICS_LAST_SENT_DATE
+    const val KEY_ANALYTICS_LAST_ATTEMPT_MS = BalgramAiSecurityConfig.KEY_ANALYTICS_LAST_ATTEMPT_MS
+    const val KEY_ANALYTICS_LAST_ERROR = BalgramAiSecurityConfig.KEY_ANALYTICS_LAST_ERROR
+    const val KEY_ANALYTICS_LAST_SOURCE = BalgramAiSecurityConfig.KEY_ANALYTICS_LAST_SOURCE
+    const val KEY_ANALYTICS_LAST_STATUS = BalgramAiSecurityConfig.KEY_ANALYTICS_LAST_STATUS
+    const val KEY_CRASH_UPLOAD_ENABLED = BalgramAiSecurityConfig.KEY_CRASH_UPLOAD_ENABLED
+    const val KEY_CRASH_LAST_SENT_FILE = BalgramAiSecurityConfig.KEY_CRASH_LAST_SENT_FILE
+    const val KEY_TELEMETRY_CONSENT_SHOWN = BalgramAiSecurityConfig.KEY_TELEMETRY_CONSENT_SHOWN
 
     // --- Microphone Noise Suppression & Round Video Screen Flash ---
-    const val KEY_NOISE_SUPPRESSION_ENABLED = "pure_noise_suppression_enabled"
-    const val KEY_NOISE_SUPPRESSION_LEVEL = "pure_noise_suppression_level"
-    const val KEY_ROUND_VIDEO_FLASH_ENABLED = "pure_round_video_flash_enabled"
-    const val KEY_ROUND_VIDEO_FLASH_COLOR = "pure_round_video_flash_color"
-    const val KEY_ROUND_VIDEO_FLASH_USE_CUSTOM = "pure_round_video_flash_use_custom"
-    const val KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR = "pure_round_video_flash_custom_color"
-    const val KEY_DISMISSED_NOTICE_IDS = "pure_dismissed_notice_ids"
-
+    const val KEY_NOISE_SUPPRESSION_ENABLED = BalgramMediaConfig.KEY_NOISE_SUPPRESSION_ENABLED
+    const val KEY_NOISE_SUPPRESSION_LEVEL = BalgramMediaConfig.KEY_NOISE_SUPPRESSION_LEVEL
+    const val KEY_ROUND_VIDEO_FLASH_ENABLED = BalgramMediaConfig.KEY_ROUND_VIDEO_FLASH_ENABLED
+    const val KEY_ROUND_VIDEO_FLASH_COLOR = BalgramMediaConfig.KEY_ROUND_VIDEO_FLASH_COLOR
+    const val KEY_ROUND_VIDEO_FLASH_USE_CUSTOM = BalgramMediaConfig.KEY_ROUND_VIDEO_FLASH_USE_CUSTOM
+    const val KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR = BalgramMediaConfig.KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR
+    const val KEY_DISMISSED_NOTICE_IDS = BalgramMediaConfig.KEY_DISMISSED_NOTICE_IDS
     enum class NoiseSuppressionLevel(
         val key: String,
         val strengthPercent: Int,
@@ -588,7 +531,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: MEDIUM
         }
     }
-
     enum class RoundVideoFlashColor(
         val key: String,
         private val titleRu: String,
@@ -612,38 +554,35 @@ object BalgramConfig {
     }
 
     // --- Run B: Advanced Music Player keys ---
-    const val KEY_PLAYER_ADAPTIVE_BG = "pure_player_adaptive_bg"
-    const val KEY_PLAYER_QUICK_BAR = "pure_player_quick_bar"
-    const val KEY_PLAYER_SAVE_LONG_POS = "pure_player_save_long_pos"
-    const val KEY_PLAYER_LONG_POS_THRESHOLD_MIN = "pure_player_long_pos_threshold_min"
-    const val KEY_PLAYER_RECAP_TRACKING = "pure_player_recap_tracking"
-    const val KEY_DYNAMIC_MUSIC_PLAYER = "pure_dynamic_music_player"
+    const val KEY_PLAYER_ADAPTIVE_BG = BalgramPlayerConfig.KEY_PLAYER_ADAPTIVE_BG
+    const val KEY_PLAYER_QUICK_BAR = BalgramPlayerConfig.KEY_PLAYER_QUICK_BAR
+    const val KEY_PLAYER_SAVE_LONG_POS = BalgramPlayerConfig.KEY_PLAYER_SAVE_LONG_POS
+    const val KEY_PLAYER_LONG_POS_THRESHOLD_MIN = BalgramPlayerConfig.KEY_PLAYER_LONG_POS_THRESHOLD_MIN
+    const val KEY_PLAYER_RECAP_TRACKING = BalgramPlayerConfig.KEY_PLAYER_RECAP_TRACKING
+    const val KEY_DYNAMIC_MUSIC_PLAYER = BalgramPlayerConfig.KEY_DYNAMIC_MUSIC_PLAYER
 
     // --- Run B: Wallet Card Customization keys ---
-    const val KEY_WALLET_CARD_CUSTOM_JSON = "pure_wallet_card_custom_json"
+    const val KEY_WALLET_CARD_CUSTOM_JSON = BalgramThemeConfig.KEY_WALLET_CARD_CUSTOM_JSON
 
     // --- Local Telegram Business keys ---
-    const val KEY_LOCAL_BUSINESS_ENABLED = "pure_local_business_enabled"
-    const val KEY_LOCAL_BUSINESS_DATA_JSON = "pure_local_business_data_json"
-    const val KEY_LOCAL_BUSINESS_STATE_JSON = "pure_local_business_state_json"
+    const val KEY_LOCAL_BUSINESS_ENABLED = BalgramGeneralConfig.KEY_LOCAL_BUSINESS_ENABLED
+    const val KEY_LOCAL_BUSINESS_DATA_JSON = BalgramGeneralConfig.KEY_LOCAL_BUSINESS_DATA_JSON
+    const val KEY_LOCAL_BUSINESS_STATE_JSON = BalgramGeneralConfig.KEY_LOCAL_BUSINESS_STATE_JSON
 
     // --- Stage 5.2: Speech (STT & TTS) keys ---
-    const val KEY_STT_ENABLED = "stt_enabled"
-    const val KEY_STT_ENGINE = "stt_engine"
-    const val KEY_STT_GROQ_API_KEY = "stt_groq_api_key"
-    const val KEY_STT_GROQ_MODEL = "stt_groq_model"
-    const val KEY_STT_LANGUAGE = "stt_language"
-    const val KEY_STT_LOCAL_MODEL_PATH = "stt_local_model_path"
-    const val KEY_STT_LOCAL_MODEL_NAME = "stt_local_model_name"
-
-    const val KEY_TTS_ENABLED = "tts_enabled"
-    const val KEY_TTS_VOICE_NAME = "tts_voice_name"
-    const val KEY_TTS_SPEECH_RATE_PERCENT = "tts_speech_rate_percent"
-    const val KEY_TTS_PITCH_PERCENT = "tts_pitch_percent"
-
-    const val DEFAULT_TTS_RATE_PERCENT = 100
-    const val DEFAULT_TTS_PITCH_PERCENT = 100
-
+    const val KEY_STT_ENABLED = BalgramAiSecurityConfig.KEY_STT_ENABLED
+    const val KEY_STT_ENGINE = BalgramAiSecurityConfig.KEY_STT_ENGINE
+    const val KEY_STT_GROQ_API_KEY = BalgramAiSecurityConfig.KEY_STT_GROQ_API_KEY
+    const val KEY_STT_GROQ_MODEL = BalgramAiSecurityConfig.KEY_STT_GROQ_MODEL
+    const val KEY_STT_LANGUAGE = BalgramAiSecurityConfig.KEY_STT_LANGUAGE
+    const val KEY_STT_LOCAL_MODEL_PATH = BalgramAiSecurityConfig.KEY_STT_LOCAL_MODEL_PATH
+    const val KEY_STT_LOCAL_MODEL_NAME = BalgramAiSecurityConfig.KEY_STT_LOCAL_MODEL_NAME
+    const val KEY_TTS_ENABLED = BalgramAiSecurityConfig.KEY_TTS_ENABLED
+    const val KEY_TTS_VOICE_NAME = BalgramAiSecurityConfig.KEY_TTS_VOICE_NAME
+    const val KEY_TTS_SPEECH_RATE_PERCENT = BalgramAiSecurityConfig.KEY_TTS_SPEECH_RATE_PERCENT
+    const val KEY_TTS_PITCH_PERCENT = BalgramAiSecurityConfig.KEY_TTS_PITCH_PERCENT
+    const val DEFAULT_TTS_RATE_PERCENT = BalgramAiSecurityConfig.DEFAULT_TTS_RATE_PERCENT
+    const val DEFAULT_TTS_PITCH_PERCENT = BalgramAiSecurityConfig.DEFAULT_TTS_PITCH_PERCENT
     enum class SttEngine(val key: String, private val titleRu: String, private val titleEn: String, private val subRu: String, private val subEn: String) {
         GROQ("groq", "Groq Whisper API", "Groq Whisper API", "Быстрая облачная расшифровка через Whisper", "Fast cloud transcription via Whisper"),
         LOCAL("local", "Локальный движок", "Local engine", "Системный распознаватель / локальная модель .bin", "System recognizer / local .bin model");
@@ -657,7 +596,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: GROQ
         }
     }
-
     enum class SttGroqModel(val id: String, val title: String) {
         TURBO("whisper-large-v3-turbo", "whisper-large-v3-turbo"),
         V3("whisper-large-v3", "whisper-large-v3");
@@ -668,7 +606,6 @@ object BalgramConfig {
                 values().firstOrNull { it.id == id } ?: TURBO
         }
     }
-
     enum class SttLanguage(val code: String, private val titleRu: String, private val titleEn: String) {
         AUTO("auto", "Авто", "Auto"),
         RU("ru", "Русский", "Russian"),
@@ -682,7 +619,6 @@ object BalgramConfig {
                 values().firstOrNull { it.code == code } ?: AUTO
         }
     }
-
     enum class ScreenTransitionType(val key: String, private val titleRu: String, private val titleEn: String, private val subRu: String, private val subEn: String) {
         STANDARD("standard", "Стандартный", "Standard", "Классический переход Telegram", "Classic Telegram transition"),
         IOS("ios", "iOS", "iOS", "Плавный сдвиг с параллаксом", "Smooth slide with parallax"),
@@ -702,30 +638,27 @@ object BalgramConfig {
     }
 
     // --- Stage 5.1: AI Services keys ---
-    const val KEY_AI_ENABLED = "ai_enabled"
-    const val KEY_AI_PROVIDER = "ai_provider"
-    const val KEY_AI_PRESET = "ai_preset"
-    const val KEY_AI_BASE_URL = "ai_base_url"
-    const val KEY_AI_API_KEY = "ai_api_key"
-    const val KEY_AI_MODEL = "ai_model"
-    const val KEY_AI_SYSTEM_PROMPT = "ai_system_prompt"
-    const val KEY_AI_TEMPERATURE_PERCENT = "ai_temperature_percent"
-    const val KEY_AI_SERVICES_JSON = "ai_services_json"
-    const val KEY_AI_ACTIVE_SERVICE_ID = "ai_active_service_id"
-    const val KEY_AI_AUTO_RETRY_PARAMS = "ai_auto_retry_params"
-    const val KEY_AI_ROLES_JSON = "ai_roles_json"
-    const val KEY_AI_ACTIVE_ROLE_ID = "ai_active_role_id"
-    const val KEY_AI_HISTORY_LIMIT = "ai_history_limit"
-    const val KEY_AI_TG_EDITOR_ENABLED = "ai_tg_editor_enabled"
-    const val KEY_AI_TG_SUMMARY_ENABLED = "ai_tg_summary_enabled"
-    const val KEY_AI_STREAMING = "ai_streaming"
-    const val KEY_AI_RESPONSE_ONLY = "ai_response_only"
-    const val KEY_AI_REPLY_AS_QUOTE = "ai_reply_as_quote"
-
-    const val DEFAULT_AI_SYSTEM_PROMPT =
-        "You are a concise, helpful assistant. Respond clearly, with structure, in the language of the user's request."
-    const val DEFAULT_AI_TEMPERATURE_PERCENT = 70
-
+    const val KEY_AI_ENABLED = BalgramAiSecurityConfig.KEY_AI_ENABLED
+    const val KEY_AI_PROVIDER = BalgramAiSecurityConfig.KEY_AI_PROVIDER
+    const val KEY_AI_PRESET = BalgramAiSecurityConfig.KEY_AI_PRESET
+    const val KEY_AI_BASE_URL = BalgramAiSecurityConfig.KEY_AI_BASE_URL
+    const val KEY_AI_API_KEY = BalgramAiSecurityConfig.KEY_AI_API_KEY
+    const val KEY_AI_MODEL = BalgramAiSecurityConfig.KEY_AI_MODEL
+    const val KEY_AI_SYSTEM_PROMPT = BalgramAiSecurityConfig.KEY_AI_SYSTEM_PROMPT
+    const val KEY_AI_TEMPERATURE_PERCENT = BalgramAiSecurityConfig.KEY_AI_TEMPERATURE_PERCENT
+    const val KEY_AI_SERVICES_JSON = BalgramAiSecurityConfig.KEY_AI_SERVICES_JSON
+    const val KEY_AI_ACTIVE_SERVICE_ID = BalgramAiSecurityConfig.KEY_AI_ACTIVE_SERVICE_ID
+    const val KEY_AI_AUTO_RETRY_PARAMS = BalgramAiSecurityConfig.KEY_AI_AUTO_RETRY_PARAMS
+    const val KEY_AI_ROLES_JSON = BalgramAiSecurityConfig.KEY_AI_ROLES_JSON
+    const val KEY_AI_ACTIVE_ROLE_ID = BalgramAiSecurityConfig.KEY_AI_ACTIVE_ROLE_ID
+    const val KEY_AI_HISTORY_LIMIT = BalgramAiSecurityConfig.KEY_AI_HISTORY_LIMIT
+    const val KEY_AI_TG_EDITOR_ENABLED = BalgramAiSecurityConfig.KEY_AI_TG_EDITOR_ENABLED
+    const val KEY_AI_TG_SUMMARY_ENABLED = BalgramAiSecurityConfig.KEY_AI_TG_SUMMARY_ENABLED
+    const val KEY_AI_STREAMING = BalgramAiSecurityConfig.KEY_AI_STREAMING
+    const val KEY_AI_RESPONSE_ONLY = BalgramAiSecurityConfig.KEY_AI_RESPONSE_ONLY
+    const val KEY_AI_REPLY_AS_QUOTE = BalgramAiSecurityConfig.KEY_AI_REPLY_AS_QUOTE
+    const val DEFAULT_AI_SYSTEM_PROMPT = BalgramAiSecurityConfig.DEFAULT_AI_SYSTEM_PROMPT
+    const val DEFAULT_AI_TEMPERATURE_PERCENT = BalgramAiSecurityConfig.DEFAULT_AI_TEMPERATURE_PERCENT
     enum class AiProvider(val key: String, private val titleRu: String, private val titleEn: String) {
         OPENAI_COMPAT("openai_compat", "OpenAI-совместимый API", "OpenAI-compatible API"),
         GEMINI("gemini", "Google Gemini API", "Google Gemini API");
@@ -738,7 +671,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: OPENAI_COMPAT
         }
     }
-
     enum class AiPreset(
         val key: String,
         private val titleRu: String,
@@ -792,29 +724,22 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: OPENAI
         }
     }
-
-    // Stage 4 Constants & Defaults
-    const val DEFAULT_SAVE_FOLDER_NAME = "balGram Pure"
-    const val DEFAULT_STICKER_SIZE_DP = 160
-    const val DEFAULT_DOUBLE_TAP_SEEK_SECONDS = 10
-    const val DEFAULT_SECTION_CORNER_RADIUS_DP = 16
-
-    const val SPEED_BOOST_OFF = 0
-    const val SPEED_BOOST_FAST = 1
-    const val SPEED_BOOST_ULTRA = 2
-
-    const val ID_DC_OFF = 0
-    const val ID_DC_TELEGRAM_API = 1
-    const val ID_DC_BOT_API = 2
-
-    const val STICKER_SHAPE_DEFAULT = 0
-    const val STICKER_SHAPE_ROUNDED = 1
-    const val STICKER_SHAPE_MESSAGE = 2
-
-    const val FOLDER_TITLES_ICON_AND_TEXT = 0
-    const val FOLDER_TITLES_TEXT_ONLY = 1
-    const val FOLDER_TITLES_ICON_ONLY = 2
-
+    const val DEFAULT_SAVE_FOLDER_NAME = BalgramMediaConfig.DEFAULT_SAVE_FOLDER_NAME
+    const val DEFAULT_STICKER_SIZE_DP = BalgramMediaConfig.DEFAULT_STICKER_SIZE_DP
+    const val DEFAULT_DOUBLE_TAP_SEEK_SECONDS = BalgramMediaConfig.DEFAULT_DOUBLE_TAP_SEEK_SECONDS
+    const val DEFAULT_SECTION_CORNER_RADIUS_DP = BalgramThemeConfig.DEFAULT_SECTION_CORNER_RADIUS_DP
+    const val SPEED_BOOST_OFF = BalgramMediaConfig.SPEED_BOOST_OFF
+    const val SPEED_BOOST_FAST = BalgramMediaConfig.SPEED_BOOST_FAST
+    const val SPEED_BOOST_ULTRA = BalgramMediaConfig.SPEED_BOOST_ULTRA
+    const val ID_DC_OFF = BalgramGeneralConfig.ID_DC_OFF
+    const val ID_DC_TELEGRAM_API = BalgramGeneralConfig.ID_DC_TELEGRAM_API
+    const val ID_DC_BOT_API = BalgramGeneralConfig.ID_DC_BOT_API
+    const val STICKER_SHAPE_DEFAULT = BalgramMediaConfig.STICKER_SHAPE_DEFAULT
+    const val STICKER_SHAPE_ROUNDED = BalgramMediaConfig.STICKER_SHAPE_ROUNDED
+    const val STICKER_SHAPE_MESSAGE = BalgramMediaConfig.STICKER_SHAPE_MESSAGE
+    const val FOLDER_TITLES_ICON_AND_TEXT = BalgramThemeConfig.FOLDER_TITLES_ICON_AND_TEXT
+    const val FOLDER_TITLES_TEXT_ONLY = BalgramThemeConfig.FOLDER_TITLES_TEXT_ONLY
+    const val FOLDER_TITLES_ICON_ONLY = BalgramThemeConfig.FOLDER_TITLES_ICON_ONLY
     enum class TranslateProvider(val key: String, private val titleRu: String, private val titleEn: String) {
         TELEGRAM("telegram", "Telegram", "Telegram"),
         GOOGLE("google", "Google", "Google"),
@@ -829,7 +754,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: TELEGRAM
         }
     }
-
     enum class ProfileTab(val index: Int, private val titleRu: String, private val titleEn: String) {
         MEDIA(0, "Медиа", "Media"),
         FILES(1, "Файлы", "Files"),
@@ -847,7 +771,6 @@ object BalgramConfig {
                 values().firstOrNull { it.index == index } ?: MEDIA
         }
     }
-
     enum class DeletedMarkStyle(val key: String, private val titleRu: String, private val titleEn: String) {
         TRASH("trash", "Корзина", "Trash"),
         CROSS("cross", "Крестик", "Cross"),
@@ -864,7 +787,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: TEXT
         }
     }
-
     enum class MessageMenuStyle(val key: String, private val titleRu: String, private val titleEn: String) {
         GLASS("glass", "Стекло", "Glass"),
         CLASSIC("classic", "Обычный", "Default"),
@@ -878,7 +800,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: GLASS
         }
     }
-
     enum class DoubleTapAction(val key: String, private val titleRu: String, private val titleEn: String) {
         NONE("none", "Отключить", "Disabled"),
         REACTION("reaction", "Реакции", "Reaction"),
@@ -901,7 +822,6 @@ object BalgramConfig {
                 }
         }
     }
-
     enum class SwipeAction(val key: String, private val titleRu: String, private val titleEn: String) {
         REPLY("reply", "Ответить", "Reply"),
         REACTION("reaction", "Быстрая реакция", "Quick reaction"),
@@ -921,10 +841,8 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: REPLY
         }
     }
-
-    const val DEFAULT_SWIPE_ENABLED = "reply,reaction,copy,forward"
-    const val DEFAULT_SWIPE_DISABLED = "edit,save,repeat,delete,translate"
-
+    const val DEFAULT_SWIPE_ENABLED = BalgramGeneralConfig.DEFAULT_SWIPE_ENABLED
+    const val DEFAULT_SWIPE_DISABLED = BalgramGeneralConfig.DEFAULT_SWIPE_DISABLED
     enum class VideoMsgCamera(val key: String, private val titleRu: String, private val titleEn: String) {
         FRONT("front", "Фронтальная", "Front"),
         BACK("back", "Основная", "Back"),
@@ -938,7 +856,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: FRONT
         }
     }
-
     enum class DialogDividerStyle(val key: String, private val titleRu: String, private val titleEn: String, private val subRu: String, private val subEn: String) {
         DEFAULT("default", "По умолчанию", "Default", "Как в выбранном режиме дизайна", "Follows active design style"),
         NONE("none", "Без разделителей", "None", "Чистый список без линий и зазоров", "Clean list without lines or gaps"),
@@ -954,7 +871,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: DEFAULT
         }
     }
-
     enum class InputBgStyle(val key: String, private val titleRu: String, private val titleEn: String, private val subRu: String, private val subEn: String) {
         STOCK("stock", "Стоковый", "Stock", "Стандартный фон выбранного режима", "Default surface for active style"),
         FROSTED("frosted", "Полупрозрачный / матовый", "Frosted matte", "Мягкая матовая подложка под тему", "Soft matte backdrop matching theme"),
@@ -971,7 +887,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: STOCK
         }
     }
-
     enum class DialogsHeaderTitle(val key: String, private val titleRu: String, private val titleEn: String) {
         TELEGRAM("telegram", "Telegram", "Telegram"),
         ACCOUNT_NAME("account_name", "Имя аккаунта", "Account name"),
@@ -985,7 +900,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: TELEGRAM
         }
     }
-
     enum class DesignStyle(val key: String, val title: String, private val subRu: String, private val subEn: String) {
         CLASSIC("classic", "Classic", "Стоковый внешний вид Telegram", "Stock Telegram appearance"),
         OLD_CLASSIC("old_classic", "Old Classic", "Классическая геометрия, плотные строки и разделители", "Classic geometry, dense rows, and dividers"),
@@ -999,7 +913,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: CLASSIC
         }
     }
-
     enum class PureThemeMode(val key: String, private val titleRu: String, private val titleEn: String, private val subRu: String, private val subEn: String) {
         SYSTEM("system", "Системная", "System", "Текущая тема Telegram без подмены палитры", "Current Telegram theme without palette override"),
         BLACK("black", "Тёмная", "Black", "Глубокий чёрный фон и матовые тёмные поверхности", "Deep black background and matte dark surfaces"),
@@ -1015,7 +928,6 @@ object BalgramConfig {
                 values().firstOrNull { it.key == key } ?: SYSTEM
         }
     }
-
     enum class PillStackPlacement(val key: String, private val titleRu: String, private val titleEn: String) {
         SEARCH_BAR("search_bar", "В строке поиска", "In search bar"),
         HEADER("header", "В заголовке (справа)", "In header (right)");
@@ -1028,3475 +940,1742 @@ object BalgramConfig {
                 entries.firstOrNull { it.key == key } ?: SEARCH_BAR
         }
     }
-
-    const val DEFAULT_GID_URL = "https://raw.githubusercontent.com/oworg0/balgram-pure/scambase/scambase.json"
-
+    const val DEFAULT_GID_URL = BalgramChatsConfig.DEFAULT_GID_URL
     fun interface Listener {
         fun onConfigChanged(key: String)
     }
-
-    @Volatile
-    private var prefs: SharedPreferences? = null
-
-    @Volatile
-    private var appContext: Context? = null
-
-    private val listeners = CopyOnWriteArraySet<Listener>()
-
     @JvmStatic
-    fun init(context: Context) {
-        val ctx = context.applicationContext
-        if (prefs == null) {
-            synchronized(this) {
-                if (prefs == null) {
-                    appContext = ctx
-                    prefs = ctx.getSharedPreferences(
-                        PREFS_NAME,
-                        Context.MODE_PRIVATE
-                    )
-                    migrateSecretsToSecureStorage(ctx)
-                }
-            }
-        } else if (appContext == null) {
-            appContext = ctx
-            migrateSecretsToSecureStorage(ctx)
-        }
-    }
-
-    /**
-     * Migrates legacy plaintext AI/Groq API keys and Cloudflare Worker secret from
-     * SharedPreferences (`balgram_pure_config`) into hardware-backed [DeviceSecureStorage].
-     * Preserves all `BalgramConfig.KEY_*` names and removes plaintext entries only after
-     * confirming secure persistence succeeded.
-     *
-     * TODO(needs-device-verify): Verify migration on real devices upgraded from 13.4.6.
-     */
-    private fun migrateSecretsToSecureStorage(ctx: Context) {
-        try {
-            val p = prefs ?: return
-            val simpleSecretKeys = arrayOf(
-                KEY_AI_API_KEY,
-                KEY_STT_GROQ_API_KEY,
-                KEY_TGWS_CF_WORKER_SECRET
-            )
-            val editor = p.edit()
-            var dirty = false
-            for (key in simpleSecretKeys) {
-                if (!p.contains(key)) continue
-                val legacy = p.getString(key, "")?.trim().orEmpty()
-                if (legacy.isEmpty()) {
-                    editor.remove(key)
-                    dirty = true
-                } else if (DeviceSecureStorage.putSecret(ctx, key, legacy)) {
-                    editor.remove(key)
-                    dirty = true
-                }
-            }
-            val rawServices = p.getString(KEY_AI_SERVICES_JSON, "").orEmpty()
-            if (rawServices.contains("\"api_key\"")) {
-                val stripped = stripAndStoreAiServiceKeys(ctx, rawServices)
-                if (stripped != null && stripped != rawServices) {
-                    editor.putString(KEY_AI_SERVICES_JSON, stripped)
-                    dirty = true
-                }
-            }
-            if (dirty) {
-                editor.apply()
-            }
-        } catch (_: Throwable) {
-            // Never crash app startup if OEM KeyStore temporarily errors.
-        }
-    }
-
-    private fun getSecretValue(key: String): String {
-        if (!isInitialized()) return ""
-        val ctx = appContext
-        if (ctx != null) {
-            val secure = DeviceSecureStorage.getSecret(ctx, key)
-            if (secure.isNotEmpty()) return secure
-        }
-        // Fallback only if a legacy value could not yet be migrated (e.g. broken OEM KeyStore).
-        return getString(key, "").trim()
-    }
-
-    private fun setSecretValue(key: String, value: String) {
-        val clean = value.trim()
-        val ctx = appContext
-        if (ctx != null) {
-            val savedSecure = if (clean.isEmpty()) {
-                DeviceSecureStorage.removeSecret(ctx, key)
-            } else {
-                DeviceSecureStorage.putSecret(ctx, key, clean)
-            }
-            if (savedSecure) {
-                if (isInitialized() && requirePrefs().contains(key)) {
-                    requirePrefs().edit().remove(key).apply()
-                }
-                notifyChanged(key)
-                return
-            }
-        }
-        if (clean.isEmpty()) {
-            remove(key)
-        } else {
-            setString(key, clean)
-        }
-    }
-
-    private fun stripAndStoreAiServiceKeys(ctx: Context, rawJson: String): String? {
-        if (rawJson.isBlank()) return rawJson
-        return try {
-            val arr = JSONArray(rawJson)
-            val liveSecretKeys = HashSet<String>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = obj.optString("id", "").trim()
-                if (id.isEmpty()) continue
-                val secretKey = DeviceSecureStorage.SECRET_AI_SERVICE_KEY_PREFIX + id
-                liveSecretKeys.add(secretKey)
-                val apiKey = obj.optString("api_key", "").trim()
-                if (apiKey.isNotEmpty()) {
-                    if (DeviceSecureStorage.putSecret(ctx, secretKey, apiKey)) {
-                        obj.put("api_key", "")
-                    }
-                }
-            }
-            // Remove vaulted keys belonging to deleted AI service profiles.
-            for (existingKey in DeviceSecureStorage.getSecretKeysWithPrefix(ctx, DeviceSecureStorage.SECRET_AI_SERVICE_KEY_PREFIX)) {
-                if (!liveSecretKeys.contains(existingKey)) {
-                    DeviceSecureStorage.removeSecret(ctx, existingKey)
-                }
-            }
-            arr.toString()
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun hydrateAiServiceKeys(ctx: Context, rawJson: String): String {
-        if (rawJson.isBlank()) return rawJson
-        return try {
-            val arr = JSONArray(rawJson)
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = obj.optString("id", "").trim()
-                if (id.isEmpty()) continue
-                val existing = obj.optString("api_key", "").trim()
-                if (existing.isEmpty()) {
-                    val vaulted = DeviceSecureStorage.getSecret(ctx, DeviceSecureStorage.SECRET_AI_SERVICE_KEY_PREFIX + id)
-                    if (vaulted.isNotEmpty()) {
-                        obj.put("api_key", vaulted)
-                    }
-                }
-            }
-            arr.toString()
-        } catch (_: Throwable) {
-            rawJson
-        }
-    }
-
+    fun init(context: Context) = BalgramConfigStore.init(context)
     @JvmStatic
-    fun ensureInitialized() {
-        if (prefs == null) {
-            try {
-                val ctx = org.telegram.messenger.ApplicationLoader.applicationContext
-                if (ctx != null) {
-                    init(ctx)
-                }
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
+    fun ensureInitialized() = BalgramConfigStore.ensureInitialized()
     @JvmStatic
-    fun isInitialized(): Boolean = prefs != null
-
-    private fun requirePrefs(): SharedPreferences =
-        checkNotNull(prefs) { "com.balgram.pure.config.BalgramConfig.init(context) must be called before use" }
-
+    fun isInitialized(): Boolean = BalgramConfigStore.isInitialized()
     @JvmStatic
-    fun addListener(listener: Listener) {
-        listeners.add(listener)
-    }
-
+    fun addListener(listener: Listener) = BalgramConfigStore.addListener(listener)
     @JvmStatic
-    fun removeListener(listener: Listener) {
-        listeners.remove(listener)
-    }
-
-    private fun notifyChanged(key: String) {
-        for (listener in listeners) {
-            listener.onConfigChanged(key)
-        }
-    }
+    fun removeListener(listener: Listener) = BalgramConfigStore.removeListener(listener)
 
     // --- Generic helpers ---
     @JvmStatic
-    fun getBoolean(key: String, defaultValue: Boolean = false): Boolean =
-        requirePrefs().getBoolean(key, defaultValue)
-
+    fun getBoolean(key: String, defaultValue: Boolean = false): Boolean = BalgramConfigStore.getBoolean(key, defaultValue)
     @JvmStatic
-    fun setBoolean(key: String, value: Boolean) {
-        requirePrefs().edit().putBoolean(key, value).apply()
-        notifyChanged(key)
-    }
-
+    fun setBoolean(key: String, value: Boolean) = BalgramConfigStore.setBoolean(key, value)
     @JvmStatic
-    fun setBooleanCommit(key: String, value: Boolean) {
-        requirePrefs().edit().putBoolean(key, value).commit()
-        notifyChanged(key)
-    }
-
+    fun setBooleanCommit(key: String, value: Boolean) = BalgramConfigStore.setBooleanCommit(key, value)
     @JvmStatic
-    fun getInt(key: String, defaultValue: Int = 0): Int =
-        requirePrefs().getInt(key, defaultValue)
-
+    fun getInt(key: String, defaultValue: Int = 0): Int = BalgramConfigStore.getInt(key, defaultValue)
     @JvmStatic
-    fun setInt(key: String, value: Int) {
-        requirePrefs().edit().putInt(key, value).apply()
-        notifyChanged(key)
-    }
-
+    fun setInt(key: String, value: Int) = BalgramConfigStore.setInt(key, value)
     @JvmStatic
-    fun getLong(key: String, defaultValue: Long = 0L): Long =
-        requirePrefs().getLong(key, defaultValue)
-
+    fun getLong(key: String, defaultValue: Long = 0L): Long = BalgramConfigStore.getLong(key, defaultValue)
     @JvmStatic
-    fun setLong(key: String, value: Long) {
-        requirePrefs().edit().putLong(key, value).apply()
-        notifyChanged(key)
-    }
-
+    fun setLong(key: String, value: Long) = BalgramConfigStore.setLong(key, value)
     @JvmStatic
-    fun getString(key: String, defaultValue: String = ""): String =
-        requirePrefs().getString(key, defaultValue) ?: defaultValue
-
+    fun getString(key: String, defaultValue: String = ""): String = BalgramConfigStore.getString(key, defaultValue)
     @JvmStatic
-    fun setString(key: String, value: String?) {
-        requirePrefs().edit().putString(key, value ?: "").apply()
-        notifyChanged(key)
-    }
-
+    fun setString(key: String, value: String?) = BalgramConfigStore.setString(key, value)
     @JvmStatic
-    fun setStringCommit(key: String, value: String?) {
-        requirePrefs().edit().putString(key, value ?: "").commit()
-        notifyChanged(key)
-    }
-
+    fun setStringCommit(key: String, value: String?) = BalgramConfigStore.setStringCommit(key, value)
     @JvmStatic
-    fun remove(key: String) {
-        requirePrefs().edit().remove(key).apply()
-        notifyChanged(key)
-    }
-
+    fun remove(key: String) = BalgramConfigStore.remove(key)
     @JvmStatic
-    fun contains(key: String): Boolean = requirePrefs().contains(key)
+    fun contains(key: String): Boolean = BalgramConfigStore.contains(key)
 
     // --- Typed TgWsProxy getters/setters ---
     @JvmStatic
-    fun isTgWsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_ENABLED, false) else false
-
+    fun isTgWsEnabled(): Boolean = BalgramProxyConfig.isTgWsEnabled()
     @JvmStatic
-    fun setTgWsEnabled(value: Boolean) = setBoolean(KEY_TGWS_ENABLED, value)
-
+    fun setTgWsEnabled(value: Boolean) = BalgramProxyConfig.setTgWsEnabled(value)
     @JvmStatic
-    fun isTgWsAutoStart(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_AUTO_START, true) else true
-
+    fun isTgWsAutoStart(): Boolean = BalgramProxyConfig.isTgWsAutoStart()
     @JvmStatic
-    fun setTgWsAutoStart(value: Boolean) = setBoolean(KEY_TGWS_AUTO_START, value)
-
+    fun setTgWsAutoStart(value: Boolean) = BalgramProxyConfig.setTgWsAutoStart(value)
     @JvmStatic
-    fun getTgWsLocalIp(): String {
-        val raw = if (isInitialized()) getString(KEY_TGWS_LOCAL_IP, DEFAULT_LOCAL_IP).trim() else DEFAULT_LOCAL_IP
-        return if (raw.isEmpty()) DEFAULT_LOCAL_IP else raw
-    }
-
+    fun getTgWsLocalIp(): String = BalgramProxyConfig.getTgWsLocalIp()
     @JvmStatic
-    fun setTgWsLocalIp(value: String) {
-        val sanitized = value.trim().ifEmpty { DEFAULT_LOCAL_IP }
-        setString(KEY_TGWS_LOCAL_IP, sanitized)
-    }
-
+    fun setTgWsLocalIp(value: String) = BalgramProxyConfig.setTgWsLocalIp(value)
     @JvmStatic
-    fun getTgWsLocalPort(): Int {
-        val port = if (isInitialized()) getInt(KEY_TGWS_LOCAL_PORT, DEFAULT_LOCAL_PORT) else DEFAULT_LOCAL_PORT
-        return port.coerceIn(1024, 65535)
-    }
-
+    fun getTgWsLocalPort(): Int = BalgramProxyConfig.getTgWsLocalPort()
     @JvmStatic
-    fun setTgWsLocalPort(value: Int) {
-        setInt(KEY_TGWS_LOCAL_PORT, value.coerceIn(1024, 65535))
-    }
-
+    fun setTgWsLocalPort(value: Int) = BalgramProxyConfig.setTgWsLocalPort(value)
     @JvmStatic
-    fun getTgWsPoolSize(): Int {
-        val size = if (isInitialized()) getInt(KEY_TGWS_POOL_SIZE, DEFAULT_POOL_SIZE) else DEFAULT_POOL_SIZE
-        return size.coerceIn(0, 8)
-    }
-
+    fun getTgWsPoolSize(): Int = BalgramProxyConfig.getTgWsPoolSize()
     @JvmStatic
-    fun setTgWsPoolSize(value: Int) {
-        setInt(KEY_TGWS_POOL_SIZE, value.coerceIn(0, 8))
-    }
-
+    fun setTgWsPoolSize(value: Int) = BalgramProxyConfig.setTgWsPoolSize(value)
     @JvmStatic
-    fun getTgWsWifiRoute(): String =
-        if (isInitialized()) getString(KEY_TGWS_WIFI_ROUTE, DEFAULT_ROUTE_WIFI) else DEFAULT_ROUTE_WIFI
-
+    fun getTgWsWifiRoute(): String = BalgramProxyConfig.getTgWsWifiRoute()
     @JvmStatic
-    fun setTgWsWifiRoute(value: String) = setString(KEY_TGWS_WIFI_ROUTE, value)
-
+    fun setTgWsWifiRoute(value: String) = BalgramProxyConfig.setTgWsWifiRoute(value)
     @JvmStatic
-    fun getTgWsMobileRoute(): String =
-        if (isInitialized()) getString(KEY_TGWS_MOBILE_ROUTE, DEFAULT_ROUTE_MOBILE) else DEFAULT_ROUTE_MOBILE
-
+    fun getTgWsMobileRoute(): String = BalgramProxyConfig.getTgWsMobileRoute()
     @JvmStatic
-    fun setTgWsMobileRoute(value: String) = setString(KEY_TGWS_MOBILE_ROUTE, value)
-
+    fun setTgWsMobileRoute(value: String) = BalgramProxyConfig.setTgWsMobileRoute(value)
     @JvmStatic
-    fun getTgWsFallbackRoute(): String =
-        if (isInitialized()) getString(KEY_TGWS_FALLBACK_ROUTE, DEFAULT_ROUTE_FALLBACK) else DEFAULT_ROUTE_FALLBACK
-
+    fun getTgWsFallbackRoute(): String = BalgramProxyConfig.getTgWsFallbackRoute()
     @JvmStatic
-    fun setTgWsFallbackRoute(value: String) = setString(KEY_TGWS_FALLBACK_ROUTE, value)
-
+    fun setTgWsFallbackRoute(value: String) = BalgramProxyConfig.setTgWsFallbackRoute(value)
     @JvmStatic
-    fun isTgWsTcpFallback(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_TCP_FALLBACK, false) else false
-
+    fun isTgWsTcpFallback(): Boolean = BalgramProxyConfig.isTgWsTcpFallback()
     @JvmStatic
-    fun setTgWsTcpFallback(value: Boolean) = setBoolean(KEY_TGWS_TCP_FALLBACK, value)
-
+    fun setTgWsTcpFallback(value: Boolean) = BalgramProxyConfig.setTgWsTcpFallback(value)
     @JvmStatic
-    fun isTgWsCloudflareEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_CLOUDFLARE_ENABLED, true) else true
-
+    fun isTgWsCloudflareEnabled(): Boolean = BalgramProxyConfig.isTgWsCloudflareEnabled()
     @JvmStatic
-    fun setTgWsCloudflareEnabled(value: Boolean) = setBoolean(KEY_TGWS_CLOUDFLARE_ENABLED, value)
-
+    fun setTgWsCloudflareEnabled(value: Boolean) = BalgramProxyConfig.setTgWsCloudflareEnabled(value)
     @JvmStatic
-    fun getTgWsCloudflareDomains(): String =
-        if (isInitialized()) getString(KEY_TGWS_CLOUDFLARE_DOMAINS, "") else ""
-
+    fun getTgWsCloudflareDomains(): String = BalgramProxyConfig.getTgWsCloudflareDomains()
     @JvmStatic
-    fun setTgWsCloudflareDomains(value: String) = setString(KEY_TGWS_CLOUDFLARE_DOMAINS, value.trim())
-
+    fun setTgWsCloudflareDomains(value: String) = BalgramProxyConfig.setTgWsCloudflareDomains(value)
     @JvmStatic
-    fun getTgWsCfWorkerUrl(): String =
-        if (isInitialized()) getString(KEY_TGWS_CF_WORKER_URL, "").trim() else ""
-
+    fun getTgWsCfWorkerUrl(): String = BalgramProxyConfig.getTgWsCfWorkerUrl()
     @JvmStatic
-    fun setTgWsCfWorkerUrl(value: String) = setString(KEY_TGWS_CF_WORKER_URL, value.trim())
-
+    fun setTgWsCfWorkerUrl(value: String) = BalgramProxyConfig.setTgWsCfWorkerUrl(value)
     @JvmStatic
-    fun getTgWsCfWorkerPath(): String =
-        if (isInitialized()) getString(KEY_TGWS_CF_WORKER_PATH, "").trim() else ""
-
+    fun getTgWsCfWorkerPath(): String = BalgramProxyConfig.getTgWsCfWorkerPath()
     @JvmStatic
-    fun setTgWsCfWorkerPath(value: String) = setString(KEY_TGWS_CF_WORKER_PATH, value.trim())
-
+    fun setTgWsCfWorkerPath(value: String) = BalgramProxyConfig.setTgWsCfWorkerPath(value)
     @JvmStatic
-    fun getTgWsCfWorkerSecret(): String = getSecretValue(KEY_TGWS_CF_WORKER_SECRET)
-
+    fun getTgWsCfWorkerSecret(): String = BalgramProxyConfig.getTgWsCfWorkerSecret()
     @JvmStatic
-    fun setTgWsCfWorkerSecret(value: String) = setSecretValue(KEY_TGWS_CF_WORKER_SECRET, value)
-
+    fun setTgWsCfWorkerSecret(value: String) = BalgramProxyConfig.setTgWsCfWorkerSecret(value)
     @JvmStatic
-    fun isTgWsDisableOnVpn(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_DISABLE_ON_VPN, true) else true
-
+    fun isTgWsDisableOnVpn(): Boolean = BalgramProxyConfig.isTgWsDisableOnVpn()
     @JvmStatic
-    fun setTgWsDisableOnVpn(value: Boolean) = setBoolean(KEY_TGWS_DISABLE_ON_VPN, value)
-
+    fun setTgWsDisableOnVpn(value: Boolean) = BalgramProxyConfig.setTgWsDisableOnVpn(value)
     @JvmStatic
-    fun isTgWsDisableOnWifi(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_DISABLE_ON_WIFI, false) else false
-
+    fun isTgWsDisableOnWifi(): Boolean = BalgramProxyConfig.isTgWsDisableOnWifi()
     @JvmStatic
-    fun setTgWsDisableOnWifi(value: Boolean) = setBoolean(KEY_TGWS_DISABLE_ON_WIFI, value)
-
+    fun setTgWsDisableOnWifi(value: Boolean) = BalgramProxyConfig.setTgWsDisableOnWifi(value)
     @JvmStatic
-    fun isTgWsDisableOnMobile(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_DISABLE_ON_MOBILE, false) else false
-
+    fun isTgWsDisableOnMobile(): Boolean = BalgramProxyConfig.isTgWsDisableOnMobile()
     @JvmStatic
-    fun setTgWsDisableOnMobile(value: Boolean) = setBoolean(KEY_TGWS_DISABLE_ON_MOBILE, value)
-
+    fun setTgWsDisableOnMobile(value: Boolean) = BalgramProxyConfig.setTgWsDisableOnMobile(value)
     @JvmStatic
-    fun isTgWsRestoreOnNetChange(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_RESTORE_ON_NET_CHANGE, true) else true
-
+    fun isTgWsRestoreOnNetChange(): Boolean = BalgramProxyConfig.isTgWsRestoreOnNetChange()
     @JvmStatic
-    fun setTgWsRestoreOnNetChange(value: Boolean) = setBoolean(KEY_TGWS_RESTORE_ON_NET_CHANGE, value)
-
+    fun setTgWsRestoreOnNetChange(value: Boolean) = BalgramProxyConfig.setTgWsRestoreOnNetChange(value)
     @JvmStatic
-    fun getAutoDisableMask(): Int {
-        var mask = 0
-        if (isTgWsDisableOnVpn()) mask = mask or DISABLE_FLAG_VPN
-        if (isTgWsDisableOnMobile()) mask = mask or DISABLE_FLAG_MOBILE
-        if (isTgWsDisableOnWifi()) mask = mask or DISABLE_FLAG_WIFI
-        return mask
-    }
-
+    fun getAutoDisableMask(): Int = BalgramProxyConfig.getAutoDisableMask()
     @JvmStatic
-    fun isTgWsLoggingEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TGWS_LOGGING_ENABLED, false) else false
-
+    fun isTgWsLoggingEnabled(): Boolean = BalgramProxyConfig.isTgWsLoggingEnabled()
     @JvmStatic
-    fun setTgWsLoggingEnabled(value: Boolean) = setBoolean(KEY_TGWS_LOGGING_ENABLED, value)
-
+    fun setTgWsLoggingEnabled(value: Boolean) = BalgramProxyConfig.setTgWsLoggingEnabled(value)
     @JvmStatic
-    fun getTgWsMaxLogEntries(): Int {
-        val value = if (isInitialized()) getInt(KEY_TGWS_MAX_LOG_ENTRIES, DEFAULT_MAX_LOG_ENTRIES) else DEFAULT_MAX_LOG_ENTRIES
-        return value.coerceIn(50, 5000)
-    }
-
+    fun getTgWsMaxLogEntries(): Int = BalgramProxyConfig.getTgWsMaxLogEntries()
     @JvmStatic
-    fun setTgWsMaxLogEntries(value: Int) {
-        setInt(KEY_TGWS_MAX_LOG_ENTRIES, value.coerceIn(50, 5000))
-    }
+    fun setTgWsMaxLogEntries(value: Int) = BalgramProxyConfig.setTgWsMaxLogEntries(value)
 
     // --- Typed Autonomous WebSocket proxy getters/setters ---
     @JvmStatic
-    fun isWsProxyEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_WSPROXY_ENABLED, false) else false
-
+    fun isWsProxyEnabled(): Boolean = BalgramProxyConfig.isWsProxyEnabled()
     @JvmStatic
-    fun setWsProxyEnabled(value: Boolean) = setBoolean(KEY_WSPROXY_ENABLED, value)
-
+    fun setWsProxyEnabled(value: Boolean) = BalgramProxyConfig.setWsProxyEnabled(value)
     @JvmStatic
-    fun getWsProxyMode(): String =
-        if (isInitialized()) {
-            val raw = getString(KEY_WSPROXY_MODE, WSPROXY_MODE_AUTO).trim().uppercase()
-            if (raw == WSPROXY_MODE_CUSTOM) WSPROXY_MODE_CUSTOM else WSPROXY_MODE_AUTO
-        } else WSPROXY_MODE_AUTO
-
+    fun getWsProxyMode(): String = BalgramProxyConfig.getWsProxyMode()
     @JvmStatic
-    fun setWsProxyMode(value: String) {
-        val normalized = if (value.trim().equals(WSPROXY_MODE_CUSTOM, ignoreCase = true)) {
-            WSPROXY_MODE_CUSTOM
-        } else {
-            WSPROXY_MODE_AUTO
-        }
-        setString(KEY_WSPROXY_MODE, normalized)
-    }
-
+    fun setWsProxyMode(value: String) = BalgramProxyConfig.setWsProxyMode(value)
     @JvmStatic
-    fun getWsProxyCustomUrl(): String =
-        if (isInitialized()) getString(KEY_WSPROXY_CUSTOM_URL, "").trim() else ""
-
+    fun getWsProxyCustomUrl(): String = BalgramProxyConfig.getWsProxyCustomUrl()
     @JvmStatic
-    fun setWsProxyCustomUrl(value: String) = setString(KEY_WSPROXY_CUSTOM_URL, value.trim())
+    fun setWsProxyCustomUrl(value: String) = BalgramProxyConfig.setWsProxyCustomUrl(value)
 
     // --- Privacy & History master switch ---
     @JvmStatic
-    fun isPrivacySubsystemDisabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PRIVACY_SUBSYSTEM_DISABLED, false) else false
-
+    fun isPrivacySubsystemDisabled(): Boolean = BalgramGhostConfig.isPrivacySubsystemDisabled()
     @JvmStatic
-    fun setPrivacySubsystemDisabled(value: Boolean) {
-        setBooleanCommit(KEY_PRIVACY_SUBSYSTEM_DISABLED, value)
-        if (value) {
-            setBooleanCommit(KEY_PRIVACY_ENGINE_ENABLED, false)
-            setBooleanCommit(KEY_AYU_GHOST_ENABLED, false)
-        }
-    }
-
+    fun setPrivacySubsystemDisabled(value: Boolean) = BalgramGhostConfig.setPrivacySubsystemDisabled(value)
     @JvmStatic
-    fun isPrivacyEngineEnabled(): Boolean =
-        if (isInitialized() && !isPrivacySubsystemDisabled()) getBoolean(KEY_PRIVACY_ENGINE_ENABLED, true) else false
-
+    fun isPrivacyEngineEnabled(): Boolean = BalgramGhostConfig.isPrivacyEngineEnabled()
     @JvmStatic
-    fun setPrivacyEngineEnabled(value: Boolean) = setBooleanCommit(KEY_PRIVACY_ENGINE_ENABLED, value)
-
-    private fun privacyBool(key: String, default: Boolean): Boolean =
-        if (isInitialized() && isPrivacyEngineEnabled()) getBoolean(key, default) else false
+    fun setPrivacyEngineEnabled(value: Boolean) = BalgramGhostConfig.setPrivacyEngineEnabled(value)
 
     // --- Typed Ghost & History getters/setters ---
     @JvmStatic
-    fun isAyuGhostEnabled(): Boolean = privacyBool(KEY_AYU_GHOST_ENABLED, false)
-
+    fun isAyuGhostEnabled(): Boolean = BalgramGhostConfig.isAyuGhostEnabled()
     @JvmStatic
-    fun setAyuGhostEnabled(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_ENABLED, value)
-
+    fun setAyuGhostEnabled(value: Boolean) = BalgramGhostConfig.setAyuGhostEnabled(value)
     @JvmStatic
-    fun isAyuGhostDontReadMessages(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_READ_MESSAGES, true)
-
+    fun isAyuGhostDontReadMessages(): Boolean = BalgramGhostConfig.isAyuGhostDontReadMessages()
     @JvmStatic
-    fun setAyuGhostDontReadMessages(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_READ_MESSAGES, value)
-
+    fun setAyuGhostDontReadMessages(value: Boolean) = BalgramGhostConfig.setAyuGhostDontReadMessages(value)
     @JvmStatic
-    fun isAyuGhostDontSendTyping(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_SEND_TYPING, true)
-
+    fun isAyuGhostDontSendTyping(): Boolean = BalgramGhostConfig.isAyuGhostDontSendTyping()
     @JvmStatic
-    fun setAyuGhostDontSendTyping(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_SEND_TYPING, value)
-
+    fun setAyuGhostDontSendTyping(value: Boolean) = BalgramGhostConfig.setAyuGhostDontSendTyping(value)
     @JvmStatic
-    fun isAyuGhostDontSendOnline(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_SEND_ONLINE, true)
-
+    fun isAyuGhostDontSendOnline(): Boolean = BalgramGhostConfig.isAyuGhostDontSendOnline()
     @JvmStatic
-    fun setAyuGhostDontSendOnline(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_SEND_ONLINE, value)
-
+    fun setAyuGhostDontSendOnline(value: Boolean) = BalgramGhostConfig.setAyuGhostDontSendOnline(value)
     @JvmStatic
-    fun isAyuGhostDontReadStories(): Boolean = privacyBool(KEY_AYU_GHOST_DONT_READ_STORIES, true)
-
+    fun isAyuGhostDontReadStories(): Boolean = BalgramGhostConfig.isAyuGhostDontReadStories()
     @JvmStatic
-    fun setAyuGhostDontReadStories(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_DONT_READ_STORIES, value)
-
+    fun setAyuGhostDontReadStories(value: Boolean) = BalgramGhostConfig.setAyuGhostDontReadStories(value)
     @JvmStatic
-    fun isAyuGhostAskBeforeStory(): Boolean = privacyBool(KEY_AYU_GHOST_ASK_BEFORE_STORY, true)
-
+    fun isAyuGhostAskBeforeStory(): Boolean = BalgramGhostConfig.isAyuGhostAskBeforeStory()
     @JvmStatic
-    fun setAyuGhostAskBeforeStory(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_ASK_BEFORE_STORY, value)
-
+    fun setAyuGhostAskBeforeStory(value: Boolean) = BalgramGhostConfig.setAyuGhostAskBeforeStory(value)
     @JvmStatic
-    fun isAyuGhostMarkReadOnInteract(): Boolean = privacyBool(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, true)
-
+    fun isAyuGhostMarkReadOnInteract(): Boolean = BalgramGhostConfig.isAyuGhostMarkReadOnInteract()
     @JvmStatic
-    fun setAyuGhostMarkReadOnInteract(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_MARK_READ_ON_INTERACT, value)
-
+    fun setAyuGhostMarkReadOnInteract(value: Boolean) = BalgramGhostConfig.setAyuGhostMarkReadOnInteract(value)
     @JvmStatic
-    fun isAyuGhostSendSilent(): Boolean = when (getAyuGhostSilentMode()) {
-        SILENT_MODE_ALWAYS -> true
-        SILENT_MODE_GHOST -> isAyuGhostEnabled()
-        else -> false
-    }
-
+    fun isAyuGhostSendSilent(): Boolean = BalgramGhostConfig.isAyuGhostSendSilent()
     @JvmStatic
-    fun setAyuGhostSendSilent(value: Boolean) {
-        setBooleanCommit(KEY_AYU_GHOST_SEND_SILENT, value)
-        setInt(KEY_AYU_GHOST_SEND_SILENT_MODE, if (value) SILENT_MODE_ALWAYS else SILENT_MODE_NEVER)
-    }
-
+    fun setAyuGhostSendSilent(value: Boolean) = BalgramGhostConfig.setAyuGhostSendSilent(value)
     @JvmStatic
-    fun getAyuGhostSilentMode(): Int {
-        if (!isInitialized()) return SILENT_MODE_NEVER
-        if (contains(KEY_AYU_GHOST_SEND_SILENT_MODE)) {
-            return getInt(KEY_AYU_GHOST_SEND_SILENT_MODE, SILENT_MODE_NEVER).coerceIn(0, 2)
-        }
-        return if (privacyBool(KEY_AYU_GHOST_SEND_SILENT, false)) SILENT_MODE_ALWAYS else SILENT_MODE_NEVER
-    }
-
+    fun getAyuGhostSilentMode(): Int = BalgramGhostConfig.getAyuGhostSilentMode()
     @JvmStatic
-    fun setAyuGhostSilentMode(mode: Int) {
-        val m = mode.coerceIn(0, 2)
-        setInt(KEY_AYU_GHOST_SEND_SILENT_MODE, m)
-        setBooleanCommit(KEY_AYU_GHOST_SEND_SILENT, m == SILENT_MODE_ALWAYS)
-    }
-
+    fun setAyuGhostSilentMode(mode: Int) = BalgramGhostConfig.setAyuGhostSilentMode(mode)
     @JvmStatic
-    fun isAyuGhostSendScheduled(): Boolean = privacyBool(KEY_AYU_GHOST_SEND_SCHEDULED, false)
-
+    fun isAyuGhostSendScheduled(): Boolean = BalgramGhostConfig.isAyuGhostSendScheduled()
     @JvmStatic
-    fun setAyuGhostSendScheduled(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_SEND_SCHEDULED, value)
-
+    fun setAyuGhostSendScheduled(value: Boolean) = BalgramGhostConfig.setAyuGhostSendScheduled(value)
     @JvmStatic
-    fun isAyuGhostAutoOffline(): Boolean = privacyBool(KEY_AYU_GHOST_AUTO_OFFLINE, true)
-
+    fun isAyuGhostAutoOffline(): Boolean = BalgramGhostConfig.isAyuGhostAutoOffline()
     @JvmStatic
-    fun setAyuGhostAutoOffline(value: Boolean) = setBooleanCommit(KEY_AYU_GHOST_AUTO_OFFLINE, value)
-
+    fun setAyuGhostAutoOffline(value: Boolean) = BalgramGhostConfig.setAyuGhostAutoOffline(value)
     @JvmStatic
-    fun getAyuGhostLockedMask(): Int = if (isInitialized()) getInt(KEY_AYU_GHOST_LOCKED_MASK, 0) else 0
-
+    fun getAyuGhostLockedMask(): Int = BalgramGhostConfig.getAyuGhostLockedMask()
     @JvmStatic
-    fun setAyuGhostLockedMask(mask: Int) = setInt(KEY_AYU_GHOST_LOCKED_MASK, mask)
-
+    fun setAyuGhostLockedMask(mask: Int) = BalgramGhostConfig.setAyuGhostLockedMask(mask)
     @JvmStatic
-    fun isAyuGhostOptionLocked(bit: Int): Boolean = (getAyuGhostLockedMask() and (1 shl bit)) != 0
-
+    fun isAyuGhostOptionLocked(bit: Int): Boolean = BalgramGhostConfig.isAyuGhostOptionLocked(bit)
     @JvmStatic
-    fun toggleAyuGhostOptionLocked(bit: Int): Boolean {
-        val cur = getAyuGhostLockedMask()
-        val flag = 1 shl bit
-        val nowLocked = (cur and flag) == 0
-        setAyuGhostLockedMask(if (nowLocked) cur or flag else cur and flag.inv())
-        return nowLocked
-    }
-
+    fun toggleAyuGhostOptionLocked(bit: Int): Boolean = BalgramGhostConfig.toggleAyuGhostOptionLocked(bit)
     @JvmStatic
-    fun getAyuMediaCacheLimitMb(): Int =
-        if (isInitialized()) getInt(KEY_AYU_MEDIA_CACHE_LIMIT_MB, 2048) else 2048
-
+    fun getAyuMediaCacheLimitMb(): Int = BalgramGhostConfig.getAyuMediaCacheLimitMb()
     @JvmStatic
-    fun setAyuMediaCacheLimitMb(mb: Int) = setInt(KEY_AYU_MEDIA_CACHE_LIMIT_MB, mb)
-
+    fun setAyuMediaCacheLimitMb(mb: Int) = BalgramGhostConfig.setAyuMediaCacheLimitMb(mb)
     // Message history
     @JvmStatic
-    fun isAyuSaveDeleted(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED, true)
-
+    fun isAyuSaveDeleted(): Boolean = BalgramGhostConfig.isAyuSaveDeleted()
     @JvmStatic
-    fun setAyuSaveDeleted(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED, value)
-
+    fun setAyuSaveDeleted(value: Boolean) = BalgramGhostConfig.setAyuSaveDeleted(value)
     @JvmStatic
-    fun isAyuSaveDeletedPrivate(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_PRIVATE, true)
-
+    fun isAyuSaveDeletedPrivate(): Boolean = BalgramGhostConfig.isAyuSaveDeletedPrivate()
     @JvmStatic
-    fun setAyuSaveDeletedPrivate(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_PRIVATE, value)
-
+    fun setAyuSaveDeletedPrivate(value: Boolean) = BalgramGhostConfig.setAyuSaveDeletedPrivate(value)
     @JvmStatic
-    fun isAyuSaveDeletedGroups(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_GROUPS, true)
-
+    fun isAyuSaveDeletedGroups(): Boolean = BalgramGhostConfig.isAyuSaveDeletedGroups()
     @JvmStatic
-    fun setAyuSaveDeletedGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_GROUPS, value)
-
+    fun setAyuSaveDeletedGroups(value: Boolean) = BalgramGhostConfig.setAyuSaveDeletedGroups(value)
     @JvmStatic
-    fun isAyuSaveDeletedChannels(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_CHANNELS, true)
-
+    fun isAyuSaveDeletedChannels(): Boolean = BalgramGhostConfig.isAyuSaveDeletedChannels()
     @JvmStatic
-    fun setAyuSaveDeletedChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_CHANNELS, value)
-
+    fun setAyuSaveDeletedChannels(value: Boolean) = BalgramGhostConfig.setAyuSaveDeletedChannels(value)
     @JvmStatic
-    fun isAyuSaveDeletedBotMessages(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_BOT_MESSAGES, true)
-
+    fun isAyuSaveDeletedBotMessages(): Boolean = BalgramGhostConfig.isAyuSaveDeletedBotMessages()
     @JvmStatic
-    fun setAyuSaveDeletedBotMessages(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_BOT_MESSAGES, value)
-
+    fun setAyuSaveDeletedBotMessages(value: Boolean) = BalgramGhostConfig.setAyuSaveDeletedBotMessages(value)
     @JvmStatic
-    fun isAyuSaveDeletedBotChats(): Boolean = privacyBool(KEY_AYU_SAVE_DELETED_BOT_CHATS, true)
-
+    fun isAyuSaveDeletedBotChats(): Boolean = BalgramGhostConfig.isAyuSaveDeletedBotChats()
     @JvmStatic
-    fun setAyuSaveDeletedBotChats(value: Boolean) = setBoolean(KEY_AYU_SAVE_DELETED_BOT_CHATS, value)
-
+    fun setAyuSaveDeletedBotChats(value: Boolean) = BalgramGhostConfig.setAyuSaveDeletedBotChats(value)
     @JvmStatic
-    fun getAyuDeletedExcludeMode(): Int =
-        if (isInitialized()) getInt(KEY_AYU_DELETED_EXCLUDE_MODE, AYU_MODE_EXCLUDE) else AYU_MODE_EXCLUDE
-
+    fun getAyuDeletedExcludeMode(): Int = BalgramGhostConfig.getAyuDeletedExcludeMode()
     @JvmStatic
-    fun setAyuDeletedExcludeMode(mode: Int) = setInt(KEY_AYU_DELETED_EXCLUDE_MODE, if (mode == AYU_MODE_INCLUDE) AYU_MODE_INCLUDE else AYU_MODE_EXCLUDE)
-
+    fun setAyuDeletedExcludeMode(mode: Int) = BalgramGhostConfig.setAyuDeletedExcludeMode(mode)
     @JvmStatic
-    fun isAyuSaveEdited(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED, true)
-
+    fun isAyuSaveEdited(): Boolean = BalgramGhostConfig.isAyuSaveEdited()
     @JvmStatic
-    fun setAyuSaveEdited(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED, value)
-
+    fun setAyuSaveEdited(value: Boolean) = BalgramGhostConfig.setAyuSaveEdited(value)
     @JvmStatic
-    fun isAyuSaveEditedPrivate(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_PRIVATE, true)
-
+    fun isAyuSaveEditedPrivate(): Boolean = BalgramGhostConfig.isAyuSaveEditedPrivate()
     @JvmStatic
-    fun setAyuSaveEditedPrivate(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_PRIVATE, value)
-
+    fun setAyuSaveEditedPrivate(value: Boolean) = BalgramGhostConfig.setAyuSaveEditedPrivate(value)
     @JvmStatic
-    fun isAyuSaveEditedGroups(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_GROUPS, true)
-
+    fun isAyuSaveEditedGroups(): Boolean = BalgramGhostConfig.isAyuSaveEditedGroups()
     @JvmStatic
-    fun setAyuSaveEditedGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_GROUPS, value)
-
+    fun setAyuSaveEditedGroups(value: Boolean) = BalgramGhostConfig.setAyuSaveEditedGroups(value)
     @JvmStatic
-    fun isAyuSaveEditedChannels(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_CHANNELS, true)
-
+    fun isAyuSaveEditedChannels(): Boolean = BalgramGhostConfig.isAyuSaveEditedChannels()
     @JvmStatic
-    fun setAyuSaveEditedChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_CHANNELS, value)
-
+    fun setAyuSaveEditedChannels(value: Boolean) = BalgramGhostConfig.setAyuSaveEditedChannels(value)
     @JvmStatic
-    fun isAyuSaveEditedBotMessages(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_BOT_MESSAGES, true)
-
+    fun isAyuSaveEditedBotMessages(): Boolean = BalgramGhostConfig.isAyuSaveEditedBotMessages()
     @JvmStatic
-    fun setAyuSaveEditedBotMessages(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_BOT_MESSAGES, value)
-
+    fun setAyuSaveEditedBotMessages(value: Boolean) = BalgramGhostConfig.setAyuSaveEditedBotMessages(value)
     @JvmStatic
-    fun isAyuSaveEditedBotChats(): Boolean = privacyBool(KEY_AYU_SAVE_EDITED_BOT_CHATS, true)
-
+    fun isAyuSaveEditedBotChats(): Boolean = BalgramGhostConfig.isAyuSaveEditedBotChats()
     @JvmStatic
-    fun setAyuSaveEditedBotChats(value: Boolean) = setBoolean(KEY_AYU_SAVE_EDITED_BOT_CHATS, value)
-
+    fun setAyuSaveEditedBotChats(value: Boolean) = BalgramGhostConfig.setAyuSaveEditedBotChats(value)
     @JvmStatic
-    fun getAyuEditedExcludeMode(): Int =
-        if (isInitialized()) getInt(KEY_AYU_EDITED_EXCLUDE_MODE, AYU_MODE_EXCLUDE) else AYU_MODE_EXCLUDE
-
+    fun getAyuEditedExcludeMode(): Int = BalgramGhostConfig.getAyuEditedExcludeMode()
     @JvmStatic
-    fun setAyuEditedExcludeMode(mode: Int) = setInt(KEY_AYU_EDITED_EXCLUDE_MODE, if (mode == AYU_MODE_INCLUDE) AYU_MODE_INCLUDE else AYU_MODE_EXCLUDE)
-
+    fun setAyuEditedExcludeMode(mode: Int) = BalgramGhostConfig.setAyuEditedExcludeMode(mode)
     @JvmStatic
-    fun isAyuSaveInArchived(): Boolean = privacyBool(KEY_AYU_SAVE_IN_ARCHIVED, true)
-
+    fun isAyuSaveInArchived(): Boolean = BalgramGhostConfig.isAyuSaveInArchived()
     @JvmStatic
-    fun setAyuSaveInArchived(value: Boolean) = setBoolean(KEY_AYU_SAVE_IN_ARCHIVED, value)
-
+    fun setAyuSaveInArchived(value: Boolean) = BalgramGhostConfig.setAyuSaveInArchived(value)
     // Media saving
     @JvmStatic
-    fun isAyuSaveMediaPrivate(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PRIVATE, true)
-
+    fun isAyuSaveMediaPrivate(): Boolean = BalgramGhostConfig.isAyuSaveMediaPrivate()
     @JvmStatic
-    fun setAyuSaveMediaPrivate(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE, value)
-
+    fun setAyuSaveMediaPrivate(value: Boolean) = BalgramGhostConfig.setAyuSaveMediaPrivate(value)
     @JvmStatic
-    fun isAyuSaveMediaPublicChannels(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, false)
-
+    fun isAyuSaveMediaPublicChannels(): Boolean = BalgramGhostConfig.isAyuSaveMediaPublicChannels()
     @JvmStatic
-    fun setAyuSaveMediaPublicChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PUBLIC_CHANNELS, value)
-
+    fun setAyuSaveMediaPublicChannels(value: Boolean) = BalgramGhostConfig.setAyuSaveMediaPublicChannels(value)
     @JvmStatic
-    fun isAyuSaveMediaPrivateChannels(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, true)
-
+    fun isAyuSaveMediaPrivateChannels(): Boolean = BalgramGhostConfig.isAyuSaveMediaPrivateChannels()
     @JvmStatic
-    fun setAyuSaveMediaPrivateChannels(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE_CHANNELS, value)
-
+    fun setAyuSaveMediaPrivateChannels(value: Boolean) = BalgramGhostConfig.setAyuSaveMediaPrivateChannels(value)
     @JvmStatic
-    fun isAyuSaveMediaPublicGroups(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, false)
-
+    fun isAyuSaveMediaPublicGroups(): Boolean = BalgramGhostConfig.isAyuSaveMediaPublicGroups()
     @JvmStatic
-    fun setAyuSaveMediaPublicGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PUBLIC_GROUPS, value)
-
+    fun setAyuSaveMediaPublicGroups(value: Boolean) = BalgramGhostConfig.setAyuSaveMediaPublicGroups(value)
     @JvmStatic
-    fun isAyuSaveMediaPrivateGroups(): Boolean = privacyBool(KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, true)
-
+    fun isAyuSaveMediaPrivateGroups(): Boolean = BalgramGhostConfig.isAyuSaveMediaPrivateGroups()
     @JvmStatic
-    fun setAyuSaveMediaPrivateGroups(value: Boolean) = setBoolean(KEY_AYU_SAVE_MEDIA_PRIVATE_GROUPS, value)
-
-    // Exception lists (cached in-memory for lock-free lookups)
-    @Volatile
-    private var deletedExceptionsCache: Set<Long>? = null
-
-    @Volatile
-    private var editedExceptionsCache: Set<Long>? = null
-
-    private fun parseDialogIdSet(raw: String): Set<Long> {
-        if (raw.isBlank()) return emptySet()
-        val result = HashSet<Long>()
-        raw.split(',').forEach { token ->
-            token.trim().toLongOrNull()?.let { result.add(it) }
-        }
-        return result
-    }
-
-    private fun serializeDialogIdSet(ids: Set<Long>): String {
-        return ids.joinToString(",")
-    }
-
+    fun setAyuSaveMediaPrivateGroups(value: Boolean) = BalgramGhostConfig.setAyuSaveMediaPrivateGroups(value)
     @JvmStatic
-    fun getAyuDeletedExceptions(): Set<Long> {
-        if (!isInitialized()) return emptySet()
-        deletedExceptionsCache?.let { return it }
-        return parseDialogIdSet(getString(KEY_AYU_DELETED_EXCEPTIONS, "")).also {
-            deletedExceptionsCache = it
-        }
-    }
-
+    fun getAyuDeletedExceptions(): Set<Long> = BalgramGhostConfig.getAyuDeletedExceptions()
     @JvmStatic
-    fun setAyuDeletedExceptions(ids: Set<Long>) {
-        deletedExceptionsCache = HashSet(ids)
-        setString(KEY_AYU_DELETED_EXCEPTIONS, serializeDialogIdSet(ids))
-    }
-
+    fun setAyuDeletedExceptions(ids: Set<Long>) = BalgramGhostConfig.setAyuDeletedExceptions(ids)
     @JvmStatic
-    fun getAyuEditedExceptions(): Set<Long> {
-        if (!isInitialized()) return emptySet()
-        editedExceptionsCache?.let { return it }
-        return parseDialogIdSet(getString(KEY_AYU_EDITED_EXCEPTIONS, "")).also {
-            editedExceptionsCache = it
-        }
-    }
-
+    fun getAyuEditedExceptions(): Set<Long> = BalgramGhostConfig.getAyuEditedExceptions()
     @JvmStatic
-    fun setAyuEditedExceptions(ids: Set<Long>) {
-        editedExceptionsCache = HashSet(ids)
-        setString(KEY_AYU_EDITED_EXCEPTIONS, serializeDialogIdSet(ids))
-    }
-
+    fun setAyuEditedExceptions(ids: Set<Long>) = BalgramGhostConfig.setAyuEditedExceptions(ids)
     // Deleted appearance
     @JvmStatic
-    fun isAyuReplyDeletedAsQuote(): Boolean = privacyBool(KEY_AYU_REPLY_DELETED_AS_QUOTE, true)
-
+    fun isAyuReplyDeletedAsQuote(): Boolean = BalgramGhostConfig.isAyuReplyDeletedAsQuote()
     @JvmStatic
-    fun setAyuReplyDeletedAsQuote(value: Boolean) = setBoolean(KEY_AYU_REPLY_DELETED_AS_QUOTE, value)
-
+    fun setAyuReplyDeletedAsQuote(value: Boolean) = BalgramGhostConfig.setAyuReplyDeletedAsQuote(value)
     @JvmStatic
-    fun getAyuDeletedAlphaPercent(): Int {
-        val raw = if (isInitialized()) getInt(KEY_AYU_DELETED_ALPHA, DEFAULT_AYU_DELETED_ALPHA) else DEFAULT_AYU_DELETED_ALPHA
-        return raw.coerceIn(30, 100)
-    }
-
+    fun getAyuDeletedAlphaPercent(): Int = BalgramGhostConfig.getAyuDeletedAlphaPercent()
     @JvmStatic
-    fun setAyuDeletedAlphaPercent(percent: Int) = setInt(KEY_AYU_DELETED_ALPHA, percent.coerceIn(30, 100))
-
+    fun setAyuDeletedAlphaPercent(percent: Int) = BalgramGhostConfig.setAyuDeletedAlphaPercent(percent)
     @JvmStatic
-    fun getAyuDeletedAlpha(): Float = getAyuDeletedAlphaPercent() / 100f
-
+    fun getAyuDeletedAlpha(): Float = BalgramGhostConfig.getAyuDeletedAlpha()
     @JvmStatic
-    fun isAyuDeletedIconInsteadOfText(): Boolean =
-        when (getAyuDeletedMarkStyle()) {
-            DeletedMarkStyle.TEXT, DeletedMarkStyle.NONE -> false
-            else -> true
-        }
-
+    fun isAyuDeletedIconInsteadOfText(): Boolean = BalgramGhostConfig.isAyuDeletedIconInsteadOfText()
     @JvmStatic
-    fun setAyuDeletedIconInsteadOfText(value: Boolean) {
-        setAyuDeletedMarkStyle(if (value) DeletedMarkStyle.TRASH else DeletedMarkStyle.TEXT)
-    }
-
+    fun setAyuDeletedIconInsteadOfText(value: Boolean) = BalgramGhostConfig.setAyuDeletedIconInsteadOfText(value)
     @JvmStatic
-    fun getAyuDeletedMarkStyle(): DeletedMarkStyle {
-        if (!isInitialized()) return DeletedMarkStyle.TEXT
-        if (contains(KEY_AYU_DELETED_MARK_STYLE)) {
-            return DeletedMarkStyle.fromKey(getString(KEY_AYU_DELETED_MARK_STYLE, DeletedMarkStyle.TEXT.key))
-        }
-        return if (getBoolean(KEY_AYU_DELETED_ICON_INSTEAD_OF_TEXT, false)) {
-            DeletedMarkStyle.TRASH
-        } else {
-            DeletedMarkStyle.TEXT
-        }
-    }
-
+    fun getAyuDeletedMarkStyle(): DeletedMarkStyle = BalgramGhostConfig.getAyuDeletedMarkStyle()
     @JvmStatic
-    fun setAyuDeletedMarkStyle(style: DeletedMarkStyle) {
-        setString(KEY_AYU_DELETED_MARK_STYLE, style.key)
-        setBoolean(KEY_AYU_DELETED_ICON_INSTEAD_OF_TEXT, style != DeletedMarkStyle.TEXT && style != DeletedMarkStyle.NONE)
-    }
-
+    fun setAyuDeletedMarkStyle(style: DeletedMarkStyle) = BalgramGhostConfig.setAyuDeletedMarkStyle(style)
     @JvmStatic
-    fun getAyuDeletedMarkColor(): Int =
-        if (isInitialized()) getInt(KEY_AYU_DELETED_MARK_COLOR, DEFAULT_AYU_DELETED_MARK_COLOR) else DEFAULT_AYU_DELETED_MARK_COLOR
-
+    fun getAyuDeletedMarkColor(): Int = BalgramGhostConfig.getAyuDeletedMarkColor()
     @JvmStatic
-    fun setAyuDeletedMarkColor(color: Int) = setInt(KEY_AYU_DELETED_MARK_COLOR, color)
-
+    fun setAyuDeletedMarkColor(color: Int) = BalgramGhostConfig.setAyuDeletedMarkColor(color)
     // Activity
     @JvmStatic
-    fun isAyuSaveLastSeen(): Boolean = privacyBool(KEY_AYU_SAVE_LAST_SEEN, true)
-
+    fun isAyuSaveLastSeen(): Boolean = BalgramGhostConfig.isAyuSaveLastSeen()
     @JvmStatic
-    fun setAyuSaveLastSeen(value: Boolean) = setBoolean(KEY_AYU_SAVE_LAST_SEEN, value)
-
+    fun setAyuSaveLastSeen(value: Boolean) = BalgramGhostConfig.setAyuSaveLastSeen(value)
     @JvmStatic
-    fun isAyuSaveReadDate(): Boolean = privacyBool(KEY_AYU_SAVE_READ_DATE, true)
-
+    fun isAyuSaveReadDate(): Boolean = BalgramGhostConfig.isAyuSaveReadDate()
     @JvmStatic
-    fun setAyuSaveReadDate(value: Boolean) = setBoolean(KEY_AYU_SAVE_READ_DATE, value)
-
+    fun setAyuSaveReadDate(value: Boolean) = BalgramGhostConfig.setAyuSaveReadDate(value)
     // Protected chats
     @JvmStatic
-    fun isAyuBypassNoForwards(): Boolean = privacyBool(KEY_AYU_BYPASS_NO_FORWARDS, false)
-
+    fun isAyuBypassNoForwards(): Boolean = BalgramGhostConfig.isAyuBypassNoForwards()
     @JvmStatic
-    fun setAyuBypassNoForwards(value: Boolean) = setBoolean(KEY_AYU_BYPASS_NO_FORWARDS, value)
-
+    fun setAyuBypassNoForwards(value: Boolean) = BalgramGhostConfig.setAyuBypassNoForwards(value)
     // Security
     @JvmStatic
-    fun isAyuHidePhoneNumber(): Boolean = privacyBool(KEY_AYU_HIDE_PHONE_NUMBER, false)
-
+    fun isAyuHidePhoneNumber(): Boolean = BalgramGhostConfig.isAyuHidePhoneNumber()
     @JvmStatic
-    fun setAyuHidePhoneNumber(value: Boolean) = setBoolean(KEY_AYU_HIDE_PHONE_NUMBER, value)
-
+    fun setAyuHidePhoneNumber(value: Boolean) = BalgramGhostConfig.setAyuHidePhoneNumber(value)
     @JvmStatic
-    fun getAyuBotAccount(): Int =
-        if (isInitialized()) getInt(KEY_AYU_BOT_ACCOUNT, DEFAULT_AYU_BOT_ACCOUNT) else DEFAULT_AYU_BOT_ACCOUNT
-
+    fun getAyuBotAccount(): Int = BalgramGhostConfig.getAyuBotAccount()
     @JvmStatic
-    fun setAyuBotAccount(account: Int) = setInt(KEY_AYU_BOT_ACCOUNT, account)
+    fun setAyuBotAccount(account: Int) = BalgramGhostConfig.setAyuBotAccount(account)
 
     // --- Typed Local Pins getters/setters ---
     @JvmStatic
-    fun isLocalPinsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PINS_ENABLED, true) else true
-
+    fun isLocalPinsEnabled(): Boolean = BalgramChatsConfig.isLocalPinsEnabled()
     @JvmStatic
-    fun setLocalPinsEnabled(value: Boolean) = setBoolean(KEY_LOCAL_PINS_ENABLED, value)
-
+    fun setLocalPinsEnabled(value: Boolean) = BalgramChatsConfig.setLocalPinsEnabled(value)
     @JvmStatic
-    fun isLocalPinsBeforeServer(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PINS_BEFORE_SERVER, false) else false
-
+    fun isLocalPinsBeforeServer(): Boolean = BalgramChatsConfig.isLocalPinsBeforeServer()
     @JvmStatic
-    fun setLocalPinsBeforeServer(value: Boolean) = setBoolean(KEY_LOCAL_PINS_BEFORE_SERVER, value)
-
+    fun setLocalPinsBeforeServer(value: Boolean) = BalgramChatsConfig.setLocalPinsBeforeServer(value)
     @JvmStatic
-    fun isLocalPinsShowIcon(): Boolean =
-        if (isInitialized()) getBoolean(KEY_LOCAL_PINS_SHOW_ICON, true) else true
-
+    fun isLocalPinsShowIcon(): Boolean = BalgramChatsConfig.isLocalPinsShowIcon()
     @JvmStatic
-    fun setLocalPinsShowIcon(value: Boolean) = setBoolean(KEY_LOCAL_PINS_SHOW_ICON, value)
+    fun setLocalPinsShowIcon(value: Boolean) = BalgramChatsConfig.setLocalPinsShowIcon(value)
 
     // --- Typed Message Filters getters/setters ---
     @JvmStatic
-    fun isFiltersEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_FILTERS_ENABLED, false) else false
-
+    fun isFiltersEnabled(): Boolean = BalgramChatsConfig.isFiltersEnabled()
     @JvmStatic
-    fun setFiltersEnabled(value: Boolean) = setBoolean(KEY_FILTERS_ENABLED, value)
-
+    fun setFiltersEnabled(value: Boolean) = BalgramChatsConfig.setFiltersEnabled(value)
     @JvmStatic
-    fun getFiltersAction(): Int =
-        if (isInitialized()) getInt(KEY_FILTERS_ACTION, FILTERS_ACTION_COLLAPSE) else FILTERS_ACTION_COLLAPSE
-
+    fun getFiltersAction(): Int = BalgramChatsConfig.getFiltersAction()
     @JvmStatic
-    fun setFiltersAction(action: Int) = setInt(KEY_FILTERS_ACTION, if (action == FILTERS_ACTION_HIDE) FILTERS_ACTION_HIDE else FILTERS_ACTION_COLLAPSE)
-
+    fun setFiltersAction(action: Int) = BalgramChatsConfig.setFiltersAction(action)
     @JvmStatic
-    fun getFiltersScope(): Int {
-        val raw = if (isInitialized()) getInt(KEY_FILTERS_SCOPE, FILTERS_SCOPE_CHANNELS) else FILTERS_SCOPE_CHANNELS
-        return raw.coerceIn(FILTERS_SCOPE_CHANNELS, FILTERS_SCOPE_ALL)
-    }
-
+    fun getFiltersScope(): Int = BalgramChatsConfig.getFiltersScope()
     @JvmStatic
-    fun setFiltersScope(scope: Int) = setInt(KEY_FILTERS_SCOPE, scope.coerceIn(FILTERS_SCOPE_CHANNELS, FILTERS_SCOPE_ALL))
-
+    fun setFiltersScope(scope: Int) = BalgramChatsConfig.setFiltersScope(scope)
     @JvmStatic
-    fun isFiltersHideLinks(): Boolean =
-        if (isInitialized()) getBoolean(KEY_FILTERS_HIDE_LINKS, false) else false
-
+    fun isFiltersHideLinks(): Boolean = BalgramChatsConfig.isFiltersHideLinks()
     @JvmStatic
-    fun setFiltersHideLinks(value: Boolean) = setBoolean(KEY_FILTERS_HIDE_LINKS, value)
-
+    fun setFiltersHideLinks(value: Boolean) = BalgramChatsConfig.setFiltersHideLinks(value)
     @JvmStatic
-    fun isFiltersHideForwards(): Boolean =
-        if (isInitialized()) getBoolean(KEY_FILTERS_HIDE_FORWARDS, false) else false
-
+    fun isFiltersHideForwards(): Boolean = BalgramChatsConfig.isFiltersHideForwards()
     @JvmStatic
-    fun setFiltersHideForwards(value: Boolean) = setBoolean(KEY_FILTERS_HIDE_FORWARDS, value)
-
+    fun setFiltersHideForwards(value: Boolean) = BalgramChatsConfig.setFiltersHideForwards(value)
     @JvmStatic
-    fun getFiltersRulesJson(): String =
-        if (isInitialized()) getString(KEY_FILTERS_RULES_JSON, "[]") else "[]"
-
+    fun getFiltersRulesJson(): String = BalgramChatsConfig.getFiltersRulesJson()
     @JvmStatic
-    fun setFiltersRulesJson(json: String) = setString(KEY_FILTERS_RULES_JSON, json)
+    fun setFiltersRulesJson(json: String) = BalgramChatsConfig.setFiltersRulesJson(json)
 
     // --- Typed GiD ScamBase getters/setters ---
     @JvmStatic
-    fun isGidEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_GID_ENABLED, true) else true
-
+    fun isGidEnabled(): Boolean = BalgramChatsConfig.isGidEnabled()
     @JvmStatic
-    fun setGidEnabled(value: Boolean) = setBoolean(KEY_GID_ENABLED, value)
-
+    fun setGidEnabled(value: Boolean) = BalgramChatsConfig.setGidEnabled(value)
     @JvmStatic
-    fun getGidCacheCount(): Int =
-        if (isInitialized()) getInt(KEY_GID_CACHE_COUNT, 0) else 0
-
+    fun getGidCacheCount(): Int = BalgramChatsConfig.getGidCacheCount()
     @JvmStatic
-    fun setGidCacheCount(count: Int) = setInt(KEY_GID_CACHE_COUNT, count.coerceAtLeast(0))
-
+    fun setGidCacheCount(count: Int) = BalgramChatsConfig.setGidCacheCount(count)
     @JvmStatic
-    fun getGidLastUpdated(): Long =
-        if (isInitialized()) getLong(KEY_GID_LAST_UPDATED, 0L) else 0L
-
+    fun getGidLastUpdated(): Long = BalgramChatsConfig.getGidLastUpdated()
     @JvmStatic
-    fun setGidLastUpdated(timestampMillis: Long) = setLong(KEY_GID_LAST_UPDATED, timestampMillis)
-
+    fun setGidLastUpdated(timestampMillis: Long) = BalgramChatsConfig.setGidLastUpdated(timestampMillis)
     @JvmStatic
-    fun getGidSourceUrl(): String = DEFAULT_GID_URL
-
+    fun getGidSourceUrl(): String = BalgramChatsConfig.getGidSourceUrl()
     @JvmStatic
-    fun isGidUsingDefaultUrl(): Boolean = true
-
+    fun isGidUsingDefaultUrl(): Boolean = BalgramChatsConfig.isGidUsingDefaultUrl()
     @JvmStatic
-    fun setGidSourceUrl(url: String) {
-        // Locked to the built-in official source only.
-        setString(KEY_GID_SOURCE_URL, "")
-    }
-
+    fun setGidSourceUrl(url: String) = BalgramChatsConfig.setGidSourceUrl(url)
     @JvmStatic
-    fun isGidAutoUpdateEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_GID_AUTO_UPDATE, true) else true
-
+    fun isGidAutoUpdateEnabled(): Boolean = BalgramChatsConfig.isGidAutoUpdateEnabled()
     @JvmStatic
-    fun setGidAutoUpdateEnabled(value: Boolean) = setBoolean(KEY_GID_AUTO_UPDATE, value)
-
+    fun setGidAutoUpdateEnabled(value: Boolean) = BalgramChatsConfig.setGidAutoUpdateEnabled(value)
     @JvmStatic
-    fun getGidLastCheck(): Long =
-        if (isInitialized()) getLong(KEY_GID_LAST_CHECK, 0L) else 0L
-
+    fun getGidLastCheck(): Long = BalgramChatsConfig.getGidLastCheck()
     @JvmStatic
-    fun setGidLastCheck(timestampMillis: Long) = setLong(KEY_GID_LAST_CHECK, timestampMillis)
-
+    fun setGidLastCheck(timestampMillis: Long) = BalgramChatsConfig.setGidLastCheck(timestampMillis)
     @JvmStatic
-    fun getGidEtag(): String =
-        if (isInitialized()) getString(KEY_GID_ETAG, "").trim() else ""
-
+    fun getGidEtag(): String = BalgramChatsConfig.getGidEtag()
     @JvmStatic
-    fun setGidEtag(etag: String?) = setString(KEY_GID_ETAG, etag?.trim() ?: "")
-
+    fun setGidEtag(etag: String?) = BalgramChatsConfig.setGidEtag(etag)
     @JvmStatic
-    fun getGidLastStatus(): String =
-        if (isInitialized()) getString(KEY_GID_LAST_STATUS, "").trim() else ""
-
+    fun getGidLastStatus(): String = BalgramChatsConfig.getGidLastStatus()
     @JvmStatic
-    fun setGidLastStatus(status: String) = setString(KEY_GID_LAST_STATUS, status.trim())
+    fun setGidLastStatus(status: String) = BalgramChatsConfig.setGidLastStatus(status)
 
     // --- Typed Stage 3: Appearance & Fonts getters/setters ---
     @JvmStatic
-    fun getDesignStyle(): DesignStyle {
-        val raw = if (isInitialized()) getString(KEY_DESIGN_STYLE, DesignStyle.CLASSIC.key) else DesignStyle.CLASSIC.key
-        return DesignStyle.fromKey(raw)
-    }
-
+    fun getDesignStyle(): DesignStyle = BalgramThemeConfig.getDesignStyle()
     @JvmStatic
-    fun setDesignStyle(style: DesignStyle) = setString(KEY_DESIGN_STYLE, style.key)
-
+    fun setDesignStyle(style: DesignStyle) = BalgramThemeConfig.setDesignStyle(style)
     @JvmStatic
-    fun getPureThemeMode(): PureThemeMode {
-        val raw = if (isInitialized()) getString(KEY_PURE_THEME_MODE, PureThemeMode.SYSTEM.key) else PureThemeMode.SYSTEM.key
-        return PureThemeMode.fromKey(raw)
-    }
-
+    fun getPureThemeMode(): PureThemeMode = BalgramThemeConfig.getPureThemeMode()
     @JvmStatic
-    fun setPureThemeMode(mode: PureThemeMode) = setString(KEY_PURE_THEME_MODE, mode.key)
-
+    fun setPureThemeMode(mode: PureThemeMode) = BalgramThemeConfig.setPureThemeMode(mode)
     @JvmStatic
-    fun getAccentColorOverride(): Int =
-        if (isInitialized()) getInt(KEY_ACCENT_COLOR, 0) else 0
-
+    fun getAccentColorOverride(): Int = BalgramThemeConfig.getAccentColorOverride()
     @JvmStatic
-    fun setAccentColorOverride(color: Int) {
-        val normalized = if (color == 0) 0 else (color or 0xFF000000.toInt())
-        setInt(KEY_ACCENT_COLOR, normalized)
-    }
-
+    fun setAccentColorOverride(color: Int) = BalgramThemeConfig.setAccentColorOverride(color)
     @JvmStatic
-    fun getFontMode(): String {
-        val raw = if (isInitialized()) getString(KEY_FONT_MODE, FONT_MODE_BUILTIN) else FONT_MODE_BUILTIN
-        return when (raw) {
-            FONT_MODE_SYSTEM, FONT_MODE_CUSTOM -> raw
-            else -> FONT_MODE_BUILTIN
-        }
-    }
-
+    fun getFontMode(): String = BalgramThemeConfig.getFontMode()
     @JvmStatic
-    fun setFontMode(mode: String) {
-        val sanitized = when (mode) {
-            FONT_MODE_SYSTEM, FONT_MODE_CUSTOM -> mode
-            else -> FONT_MODE_BUILTIN
-        }
-        setString(KEY_FONT_MODE, sanitized)
-    }
-
+    fun setFontMode(mode: String) = BalgramThemeConfig.setFontMode(mode)
     @JvmStatic
-    fun getCustomFontFamily(): String =
-        if (isInitialized()) getString(KEY_CUSTOM_FONT_FAMILY, "").trim() else ""
-
+    fun getCustomFontFamily(): String = BalgramThemeConfig.getCustomFontFamily()
     @JvmStatic
-    fun setCustomFontFamily(familyId: String) = setString(KEY_CUSTOM_FONT_FAMILY, familyId.trim())
-
+    fun setCustomFontFamily(familyId: String) = BalgramThemeConfig.setCustomFontFamily(familyId)
     /** 0 = Auto normalization, 80..115 = manual percentage scale for custom fonts. */
     @JvmStatic
-    fun getCustomFontScalePercent(): Int {
-        if (!isInitialized()) return 0
-        val raw = getInt(KEY_CUSTOM_FONT_SCALE_PERCENT, 0)
-        return if (raw == 0) 0 else raw.coerceIn(80, 115)
-    }
-
+    fun getCustomFontScalePercent(): Int = BalgramThemeConfig.getCustomFontScalePercent()
     @JvmStatic
-    fun setCustomFontScalePercent(percent: Int) {
-        val sanitized = if (percent <= 0) 0 else percent.coerceIn(80, 115)
-        setInt(KEY_CUSTOM_FONT_SCALE_PERCENT, sanitized)
-    }
-
+    fun setCustomFontScalePercent(percent: Int) = BalgramThemeConfig.setCustomFontScalePercent(percent)
     /** Fallback font for missing glyphs: "system", "builtin", or an installed custom font family ID. */
     @JvmStatic
-    fun getFallbackFont(): String {
-        if (!isInitialized()) return FALLBACK_FONT_SYSTEM
-        return getString(KEY_FALLBACK_FONT, FALLBACK_FONT_SYSTEM).trim().ifEmpty { FALLBACK_FONT_SYSTEM }
-    }
-
+    fun getFallbackFont(): String = BalgramThemeConfig.getFallbackFont()
     @JvmStatic
-    fun setFallbackFont(value: String) {
-        val clean = value.trim().ifEmpty { FALLBACK_FONT_SYSTEM }
-        setString(KEY_FALLBACK_FONT, clean)
-    }
-
+    fun setFallbackFont(value: String) = BalgramThemeConfig.setFallbackFont(value)
     @JvmStatic
-    fun isUnifiedTelegramSettingsStyle(): Boolean =
-        if (isInitialized()) getBoolean(KEY_UNIFIED_TG_SETTINGS_STYLE, true) else true
-
+    fun isUnifiedTelegramSettingsStyle(): Boolean = BalgramThemeConfig.isUnifiedTelegramSettingsStyle()
     @JvmStatic
-    fun setUnifiedTelegramSettingsStyle(value: Boolean) = setBoolean(KEY_UNIFIED_TG_SETTINGS_STYLE, value)
-
+    fun setUnifiedTelegramSettingsStyle(value: Boolean) = BalgramThemeConfig.setUnifiedTelegramSettingsStyle(value)
     @JvmStatic
-    fun getSettingsIconStyle(): SettingsIconStyle {
-        val raw = if (isInitialized()) getString(KEY_SETTINGS_ICON_STYLE, SettingsIconStyle.MINIMAL_ACCENT.key) else SettingsIconStyle.MINIMAL_ACCENT.key
-        return SettingsIconStyle.fromKey(raw)
-    }
-
+    fun getSettingsIconStyle(): SettingsIconStyle = BalgramThemeConfig.getSettingsIconStyle()
     @JvmStatic
-    fun setSettingsIconStyle(style: SettingsIconStyle) = setString(KEY_SETTINGS_ICON_STYLE, style.key)
+    fun setSettingsIconStyle(style: SettingsIconStyle) = BalgramThemeConfig.setSettingsIconStyle(style)
 
     // --- Typed Stage 3.2: Badges (item 10) ---
     @JvmStatic
-    fun isMinimalBadgesEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MINIMAL_BADGES, false) else false
-
+    fun isMinimalBadgesEnabled(): Boolean = BalgramThemeConfig.isMinimalBadgesEnabled()
     @JvmStatic
-    fun setMinimalBadgesEnabled(value: Boolean) = setBoolean(KEY_MINIMAL_BADGES, value)
+    fun setMinimalBadgesEnabled(value: Boolean) = BalgramThemeConfig.setMinimalBadgesEnabled(value)
 
     // --- Typed Stage 3.2: Dialog Separators (item 11) ---
     @JvmStatic
-    fun getDialogDividerStyle(): DialogDividerStyle {
-        val raw = if (isInitialized()) getString(KEY_DIALOG_DIVIDER_STYLE, DialogDividerStyle.DEFAULT.key) else DialogDividerStyle.DEFAULT.key
-        return DialogDividerStyle.fromKey(raw)
-    }
-
+    fun getDialogDividerStyle(): DialogDividerStyle = BalgramThemeConfig.getDialogDividerStyle()
     @JvmStatic
-    fun setDialogDividerStyle(style: DialogDividerStyle) = setString(KEY_DIALOG_DIVIDER_STYLE, style.key)
-
+    fun setDialogDividerStyle(style: DialogDividerStyle) = BalgramThemeConfig.setDialogDividerStyle(style)
     @JvmStatic
-    fun isPinnedChatsSeparatorEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PINNED_CHATS_SEPARATOR, false) else false
-
+    fun isPinnedChatsSeparatorEnabled(): Boolean = BalgramThemeConfig.isPinnedChatsSeparatorEnabled()
     @JvmStatic
-    fun setPinnedChatsSeparatorEnabled(value: Boolean) = setBoolean(KEY_PINNED_CHATS_SEPARATOR, value)
+    fun setPinnedChatsSeparatorEnabled(value: Boolean) = BalgramThemeConfig.setPinnedChatsSeparatorEnabled(value)
 
     // --- Typed Stage 3.2: Background Input (item 13) ---
     @JvmStatic
-    fun getInputBgStyle(): InputBgStyle {
-        val raw = if (isInitialized()) getString(KEY_INPUT_BG_STYLE, InputBgStyle.STOCK.key) else InputBgStyle.STOCK.key
-        return InputBgStyle.fromKey(raw)
-    }
-
+    fun getInputBgStyle(): InputBgStyle = BalgramThemeConfig.getInputBgStyle()
     @JvmStatic
-    fun setInputBgStyle(style: InputBgStyle) = setString(KEY_INPUT_BG_STYLE, style.key)
-
+    fun setInputBgStyle(style: InputBgStyle) = BalgramThemeConfig.setInputBgStyle(style)
     @JvmStatic
-    fun getInputBgAlphaPercent(): Int {
-        val raw = if (isInitialized()) getInt(KEY_INPUT_BG_ALPHA, DEFAULT_INPUT_BG_ALPHA) else DEFAULT_INPUT_BG_ALPHA
-        return raw.coerceIn(0, 100)
-    }
-
+    fun getInputBgAlphaPercent(): Int = BalgramThemeConfig.getInputBgAlphaPercent()
     @JvmStatic
-    fun setInputBgAlphaPercent(percent: Int) = setInt(KEY_INPUT_BG_ALPHA, percent.coerceIn(0, 100))
-
+    fun setInputBgAlphaPercent(percent: Int) = BalgramThemeConfig.setInputBgAlphaPercent(percent)
     @JvmStatic
-    fun getInputBgRadiusDp(): Int {
-        val raw = if (isInitialized()) getInt(KEY_INPUT_BG_RADIUS, DEFAULT_INPUT_BG_RADIUS) else DEFAULT_INPUT_BG_RADIUS
-        return raw.coerceIn(4, 28)
-    }
-
+    fun getInputBgRadiusDp(): Int = BalgramThemeConfig.getInputBgRadiusDp()
     @JvmStatic
-    fun setInputBgRadiusDp(radiusDp: Int) = setInt(KEY_INPUT_BG_RADIUS, radiusDp.coerceIn(4, 28))
-
+    fun setInputBgRadiusDp(radiusDp: Int) = BalgramThemeConfig.setInputBgRadiusDp(radiusDp)
     @JvmStatic
-    fun getInputBgMediaPath(): String =
-        if (isInitialized()) getString(KEY_INPUT_BG_MEDIA_PATH, "").trim() else ""
-
+    fun getInputBgMediaPath(): String = BalgramThemeConfig.getInputBgMediaPath()
     @JvmStatic
-    fun setInputBgMediaPath(path: String) = setString(KEY_INPUT_BG_MEDIA_PATH, path.trim())
-
+    fun setInputBgMediaPath(path: String) = BalgramThemeConfig.setInputBgMediaPath(path)
     @JvmStatic
-    fun isInputBgMediaVideo(): Boolean =
-        if (isInitialized()) getBoolean(KEY_INPUT_BG_MEDIA_IS_VIDEO, false) else false
-
+    fun isInputBgMediaVideo(): Boolean = BalgramThemeConfig.isInputBgMediaVideo()
     @JvmStatic
-    fun setInputBgMediaVideo(isVideo: Boolean) = setBoolean(KEY_INPUT_BG_MEDIA_IS_VIDEO, isVideo)
-
+    fun setInputBgMediaVideo(isVideo: Boolean) = BalgramThemeConfig.setInputBgMediaVideo(isVideo)
     @JvmStatic
-    fun getInputBgDimPercent(): Int {
-        val raw = if (isInitialized()) getInt(KEY_INPUT_BG_DIM_PERCENT, DEFAULT_INPUT_BG_DIM_PERCENT) else DEFAULT_INPUT_BG_DIM_PERCENT
-        return raw.coerceIn(0, 90)
-    }
-
+    fun getInputBgDimPercent(): Int = BalgramThemeConfig.getInputBgDimPercent()
     @JvmStatic
-    fun setInputBgDimPercent(percent: Int) = setInt(KEY_INPUT_BG_DIM_PERCENT, percent.coerceIn(0, 90))
+    fun setInputBgDimPercent(percent: Int) = BalgramThemeConfig.setInputBgDimPercent(percent)
 
     // --- Typed Stage 3.2: Interface Tweaks (item 14) ---
     @JvmStatic
-    fun isHideStoriesPanel(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_STORIES_PANEL, false) else false
-
+    fun isHideStoriesPanel(): Boolean = BalgramThemeConfig.isHideStoriesPanel()
     @JvmStatic
-    fun setHideStoriesPanel(value: Boolean) = setBoolean(KEY_HIDE_STORIES_PANEL, value)
-
+    fun setHideStoriesPanel(value: Boolean) = BalgramThemeConfig.setHideStoriesPanel(value)
     @JvmStatic
-    fun getAvatarRadiusPercent(): Int {
-        val raw = if (isInitialized()) getInt(KEY_AVATAR_RADIUS_PERCENT, DEFAULT_AVATAR_RADIUS_PERCENT) else DEFAULT_AVATAR_RADIUS_PERCENT
-        return raw.coerceIn(0, 100)
-    }
-
+    fun getAvatarRadiusPercent(): Int = BalgramThemeConfig.getAvatarRadiusPercent()
     @JvmStatic
-    fun setAvatarRadiusPercent(percent: Int) = setInt(KEY_AVATAR_RADIUS_PERCENT, percent.coerceIn(0, 100))
-
+    fun setAvatarRadiusPercent(percent: Int) = BalgramThemeConfig.setAvatarRadiusPercent(percent)
     @JvmStatic
-    fun isCompactChatList(): Boolean =
-        if (isInitialized()) getBoolean(KEY_COMPACT_CHAT_LIST, false) else false
-
+    fun isCompactChatList(): Boolean = BalgramThemeConfig.isCompactChatList()
     @JvmStatic
-    fun setCompactChatList(value: Boolean) = setBoolean(KEY_COMPACT_CHAT_LIST, value)
-
+    fun setCompactChatList(value: Boolean) = BalgramThemeConfig.setCompactChatList(value)
     @JvmStatic
-    fun isHideFabButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_FAB_BUTTON, false) else false
-
+    fun isHideFabButton(): Boolean = BalgramThemeConfig.isHideFabButton()
     @JvmStatic
-    fun setHideFabButton(value: Boolean) = setBoolean(KEY_HIDE_FAB_BUTTON, value)
-
+    fun setHideFabButton(value: Boolean) = BalgramThemeConfig.setHideFabButton(value)
     @JvmStatic
-    fun isHideMainCameraButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_MAIN_CAMERA_BUTTON, false) else false
-
+    fun isHideMainCameraButton(): Boolean = BalgramThemeConfig.isHideMainCameraButton()
     @JvmStatic
-    fun setHideMainCameraButton(value: Boolean) = setBoolean(KEY_HIDE_MAIN_CAMERA_BUTTON, value)
-
+    fun setHideMainCameraButton(value: Boolean) = BalgramThemeConfig.setHideMainCameraButton(value)
     @JvmStatic
-    fun isHideAllChatsTab(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_ALL_CHATS_TAB, false) else false
-
+    fun isHideAllChatsTab(): Boolean = BalgramThemeConfig.isHideAllChatsTab()
     @JvmStatic
-    fun setHideAllChatsTab(value: Boolean) = setBoolean(KEY_HIDE_ALL_CHATS_TAB, value)
-
+    fun setHideAllChatsTab(value: Boolean) = BalgramThemeConfig.setHideAllChatsTab(value)
     @JvmStatic
-    fun isHideSettingsPromoHelp(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SETTINGS_PROMO_HELP, false) else false
-
+    fun isHideSettingsPromoHelp(): Boolean = BalgramThemeConfig.isHideSettingsPromoHelp()
     @JvmStatic
-    fun setHideSettingsPromoHelp(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_PROMO_HELP, value)
-
+    fun setHideSettingsPromoHelp(value: Boolean) = BalgramThemeConfig.setHideSettingsPromoHelp(value)
     @JvmStatic
-    fun isHideGiftButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_GIFT_BUTTON, false) else false
-
+    fun isHideGiftButton(): Boolean = BalgramThemeConfig.isHideGiftButton()
     @JvmStatic
-    fun setHideGiftButton(value: Boolean) = setBoolean(KEY_HIDE_GIFT_BUTTON, value)
-
+    fun setHideGiftButton(value: Boolean) = BalgramThemeConfig.setHideGiftButton(value)
     @JvmStatic
-    fun isHideChatCallButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_CHAT_CALL_BUTTON, false) else false
-
+    fun isHideChatCallButton(): Boolean = BalgramThemeConfig.isHideChatCallButton()
     @JvmStatic
-    fun setHideChatCallButton(value: Boolean) = setBoolean(KEY_HIDE_CHAT_CALL_BUTTON, value)
-
+    fun setHideChatCallButton(value: Boolean) = BalgramThemeConfig.setHideChatCallButton(value)
     @JvmStatic
-    fun isAddQuickBalgramButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ADD_QUICK_BALGRAM_BUTTON, false) else false
-
+    fun isAddQuickBalgramButton(): Boolean = BalgramThemeConfig.isAddQuickBalgramButton()
     @JvmStatic
-    fun setAddQuickBalgramButton(value: Boolean) = setBoolean(KEY_ADD_QUICK_BALGRAM_BUTTON, value)
-
+    fun setAddQuickBalgramButton(value: Boolean) = BalgramThemeConfig.setAddQuickBalgramButton(value)
     @JvmStatic
-    fun isAddScrollToFirstButton(): Boolean = true
-
+    fun isAddScrollToFirstButton(): Boolean = BalgramThemeConfig.isAddScrollToFirstButton()
     @JvmStatic
-    fun setAddScrollToFirstButton(@Suppress("UNUSED_PARAMETER") value: Boolean) {
-        setBoolean(KEY_ADD_SCROLL_TO_FIRST_BUTTON, true)
-    }
-
+    fun setAddScrollToFirstButton(@Suppress("UNUSED_PARAMETER") value: Boolean) = BalgramThemeConfig.setAddScrollToFirstButton()
     @JvmStatic
-    fun isAddThemeToggleButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ADD_THEME_TOGGLE_BUTTON, false) else false
-
+    fun isAddThemeToggleButton(): Boolean = BalgramThemeConfig.isAddThemeToggleButton()
     @JvmStatic
-    fun setAddThemeToggleButton(value: Boolean) = setBoolean(KEY_ADD_THEME_TOGGLE_BUTTON, value)
-
+    fun setAddThemeToggleButton(value: Boolean) = BalgramThemeConfig.setAddThemeToggleButton(value)
     @JvmStatic
-    fun isFastCopyIdInProfile(): Boolean = true
-
+    fun isFastCopyIdInProfile(): Boolean = BalgramThemeConfig.isFastCopyIdInProfile()
     @JvmStatic
-    fun setFastCopyIdInProfile(@Suppress("UNUSED_PARAMETER") value: Boolean) {
-        setBoolean(KEY_FAST_COPY_ID_IN_PROFILE, true)
-    }
+    fun setFastCopyIdInProfile(@Suppress("UNUSED_PARAMETER") value: Boolean) = BalgramThemeConfig.setFastCopyIdInProfile()
 
     // --- Typed Interface Elements: Bottom Dock ---
     @JvmStatic
-    fun isDockShowContacts(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_CONTACTS, true) else true
-
+    fun isDockShowContacts(): Boolean = BalgramThemeConfig.isDockShowContacts()
     @JvmStatic
-    fun setDockShowContacts(value: Boolean) = setBoolean(KEY_DOCK_SHOW_CONTACTS, value)
-
+    fun setDockShowContacts(value: Boolean) = BalgramThemeConfig.setDockShowContacts(value)
     @JvmStatic
-    fun isDockShowMusic(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_MUSIC, false) else false
-
+    fun isDockShowMusic(): Boolean = BalgramThemeConfig.isDockShowMusic()
     @JvmStatic
-    fun setDockShowMusic(value: Boolean) = setBoolean(KEY_DOCK_SHOW_MUSIC, value)
-
+    fun setDockShowMusic(value: Boolean) = BalgramThemeConfig.setDockShowMusic(value)
     @JvmStatic
-    fun isDockShowSaved(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_SAVED, false) else false
-
+    fun isDockShowSaved(): Boolean = BalgramThemeConfig.isDockShowSaved()
     @JvmStatic
-    fun setDockShowSaved(value: Boolean) = setBoolean(KEY_DOCK_SHOW_SAVED, value)
-
+    fun setDockShowSaved(value: Boolean) = BalgramThemeConfig.setDockShowSaved(value)
     @JvmStatic
-    fun isDockShowCalls(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_CALLS, false) else false
-
+    fun isDockShowCalls(): Boolean = BalgramThemeConfig.isDockShowCalls()
     @JvmStatic
-    fun setDockShowCalls(value: Boolean) = setBoolean(KEY_DOCK_SHOW_CALLS, value)
-
+    fun setDockShowCalls(value: Boolean) = BalgramThemeConfig.setDockShowCalls(value)
     @JvmStatic
-    fun isDockShowSettings(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_SETTINGS, true) else true
-
+    fun isDockShowSettings(): Boolean = BalgramThemeConfig.isDockShowSettings()
     @JvmStatic
-    fun setDockShowSettings(value: Boolean) = setBoolean(KEY_DOCK_SHOW_SETTINGS, value)
-
+    fun setDockShowSettings(value: Boolean) = BalgramThemeConfig.setDockShowSettings(value)
     @JvmStatic
-    fun isDockShowPure(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_PURE, false) else false
-
+    fun isDockShowPure(): Boolean = BalgramThemeConfig.isDockShowPure()
     @JvmStatic
-    fun setDockShowPure(value: Boolean) = setBoolean(KEY_DOCK_SHOW_PURE, value)
-
+    fun setDockShowPure(value: Boolean) = BalgramThemeConfig.setDockShowPure(value)
     @JvmStatic
-    fun isDockShowProfile(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_SHOW_PROFILE, true) else true
-
+    fun isDockShowProfile(): Boolean = BalgramThemeConfig.isDockShowProfile()
     @JvmStatic
-    fun setDockShowProfile(value: Boolean) = setBoolean(KEY_DOCK_SHOW_PROFILE, value)
-
+    fun setDockShowProfile(value: Boolean) = BalgramThemeConfig.setDockShowProfile(value)
     @JvmStatic
-    fun isDockIconOnly(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_ICON_ONLY, false) else false
-
+    fun isDockIconOnly(): Boolean = BalgramThemeConfig.isDockIconOnly()
     @JvmStatic
-    fun setDockIconOnly(value: Boolean) = setBoolean(KEY_DOCK_ICON_ONLY, value)
-
+    fun setDockIconOnly(value: Boolean) = BalgramThemeConfig.setDockIconOnly(value)
     @JvmStatic
-    fun isDockCompact(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_COMPACT, false) else false
-
+    fun isDockCompact(): Boolean = BalgramThemeConfig.isDockCompact()
     @JvmStatic
-    fun setDockCompact(value: Boolean) = setBoolean(KEY_DOCK_COMPACT, value)
-
+    fun setDockCompact(value: Boolean) = BalgramThemeConfig.setDockCompact(value)
     @JvmStatic
-    fun isMinimalPillHideDockLabels(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MINIMAL_PILL_HIDE_DOCK_LABELS, false) else false
-
+    fun isMinimalPillHideDockLabels(): Boolean = BalgramThemeConfig.isMinimalPillHideDockLabels()
     @JvmStatic
-    fun setMinimalPillHideDockLabels(value: Boolean) = setBoolean(KEY_MINIMAL_PILL_HIDE_DOCK_LABELS, value)
-
+    fun setMinimalPillHideDockLabels(value: Boolean) = BalgramThemeConfig.setMinimalPillHideDockLabels(value)
     @JvmStatic
-    fun isDockKeepVisibleOnScroll(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DOCK_KEEP_VISIBLE_ON_SCROLL, false) else false
-
+    fun isDockKeepVisibleOnScroll(): Boolean = BalgramThemeConfig.isDockKeepVisibleOnScroll()
     @JvmStatic
-    fun setDockKeepVisibleOnScroll(value: Boolean) = setBoolean(KEY_DOCK_KEEP_VISIBLE_ON_SCROLL, value)
-
+    fun setDockKeepVisibleOnScroll(value: Boolean) = BalgramThemeConfig.setDockKeepVisibleOnScroll(value)
     @JvmStatic
-    fun getEmojiGridCols(): Int {
-        if (!isInitialized()) return 0
-        val raw = getInt(KEY_EMOJI_GRID_COLS, 0)
-        return if (raw == 0) 0 else raw.coerceIn(4, 9)
-    }
-
+    fun getEmojiGridCols(): Int = BalgramThemeConfig.getEmojiGridCols()
     @JvmStatic
-    fun setEmojiGridCols(cols: Int) = setInt(KEY_EMOJI_GRID_COLS, if (cols <= 0) 0 else cols.coerceIn(4, 9))
-
+    fun setEmojiGridCols(cols: Int) = BalgramThemeConfig.setEmojiGridCols(cols)
     @JvmStatic
-    fun getStickersGridCols(): Int {
-        if (!isInitialized()) return 0
-        val raw = getInt(KEY_STICKERS_GRID_COLS, 0)
-        return if (raw == 0) 0 else raw.coerceIn(4, 9)
-    }
-
+    fun getStickersGridCols(): Int = BalgramThemeConfig.getStickersGridCols()
     @JvmStatic
-    fun setStickersGridCols(cols: Int) = setInt(KEY_STICKERS_GRID_COLS, if (cols <= 0) 0 else cols.coerceIn(4, 9))
-
+    fun setStickersGridCols(cols: Int) = BalgramThemeConfig.setStickersGridCols(cols)
     @JvmStatic
-    fun getGifsGridCols(): Int {
-        if (!isInitialized()) return 0
-        val raw = getInt(KEY_GIFS_GRID_COLS, 0)
-        return if (raw == 0) 0 else raw.coerceIn(2, 5)
-    }
-
+    fun getGifsGridCols(): Int = BalgramThemeConfig.getGifsGridCols()
     @JvmStatic
-    fun setGifsGridCols(cols: Int) = setInt(KEY_GIFS_GRID_COLS, if (cols <= 0) 0 else cols.coerceIn(2, 5))
+    fun setGifsGridCols(cols: Int) = BalgramThemeConfig.setGifsGridCols(cols)
 
     // --- Typed Interface Elements: Classic Side Drawer ---
     @JvmStatic
-    fun isDrawerShowProfile(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_PROFILE, true) else true
-
+    fun isDrawerShowProfile(): Boolean = BalgramThemeConfig.isDrawerShowProfile()
     @JvmStatic
-    fun setDrawerShowProfile(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_PROFILE, value)
-
+    fun setDrawerShowProfile(value: Boolean) = BalgramThemeConfig.setDrawerShowProfile(value)
     @JvmStatic
-    fun isDrawerShowNewGroup(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_NEW_GROUP, true) else true
-
+    fun isDrawerShowNewGroup(): Boolean = BalgramThemeConfig.isDrawerShowNewGroup()
     @JvmStatic
-    fun setDrawerShowNewGroup(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_NEW_GROUP, value)
-
+    fun setDrawerShowNewGroup(value: Boolean) = BalgramThemeConfig.setDrawerShowNewGroup(value)
     @JvmStatic
-    fun isDrawerShowContacts(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_CONTACTS, true) else true
-
+    fun isDrawerShowContacts(): Boolean = BalgramThemeConfig.isDrawerShowContacts()
     @JvmStatic
-    fun setDrawerShowContacts(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_CONTACTS, value)
-
+    fun setDrawerShowContacts(value: Boolean) = BalgramThemeConfig.setDrawerShowContacts(value)
     @JvmStatic
-    fun isDrawerShowCalls(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_CALLS, true) else true
-
+    fun isDrawerShowCalls(): Boolean = BalgramThemeConfig.isDrawerShowCalls()
     @JvmStatic
-    fun setDrawerShowCalls(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_CALLS, value)
-
+    fun setDrawerShowCalls(value: Boolean) = BalgramThemeConfig.setDrawerShowCalls(value)
     @JvmStatic
-    fun isDrawerShowSaved(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_SAVED, true) else true
-
+    fun isDrawerShowSaved(): Boolean = BalgramThemeConfig.isDrawerShowSaved()
     @JvmStatic
-    fun setDrawerShowSaved(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_SAVED, value)
-
+    fun setDrawerShowSaved(value: Boolean) = BalgramThemeConfig.setDrawerShowSaved(value)
     @JvmStatic
-    fun isDrawerShowSettings(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_SETTINGS, true) else true
-
+    fun isDrawerShowSettings(): Boolean = BalgramThemeConfig.isDrawerShowSettings()
     @JvmStatic
-    fun setDrawerShowSettings(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_SETTINGS, value)
-
+    fun setDrawerShowSettings(value: Boolean) = BalgramThemeConfig.setDrawerShowSettings(value)
     @JvmStatic
-    fun isDrawerShowInvite(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_INVITE, true) else true
-
+    fun isDrawerShowInvite(): Boolean = BalgramThemeConfig.isDrawerShowInvite()
     @JvmStatic
-    fun setDrawerShowInvite(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_INVITE, value)
-
+    fun setDrawerShowInvite(value: Boolean) = BalgramThemeConfig.setDrawerShowInvite(value)
     @JvmStatic
-    fun isDrawerShowFeatures(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_FEATURES, true) else true
-
+    fun isDrawerShowFeatures(): Boolean = BalgramThemeConfig.isDrawerShowFeatures()
     @JvmStatic
-    fun setDrawerShowFeatures(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_FEATURES, value)
-
+    fun setDrawerShowFeatures(value: Boolean) = BalgramThemeConfig.setDrawerShowFeatures(value)
     @JvmStatic
-    fun isDrawerShowBalgram(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_BALGRAM, true) else true
-
+    fun isDrawerShowBalgram(): Boolean = BalgramThemeConfig.isDrawerShowBalgram()
     @JvmStatic
-    fun setDrawerShowBalgram(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_BALGRAM, value)
-
+    fun setDrawerShowBalgram(value: Boolean) = BalgramThemeConfig.setDrawerShowBalgram(value)
     @JvmStatic
-    fun isDrawerShowThemeToggle(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_THEME_TOGGLE, true) else true
-
+    fun isDrawerShowThemeToggle(): Boolean = BalgramThemeConfig.isDrawerShowThemeToggle()
     @JvmStatic
-    fun setDrawerShowThemeToggle(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_THEME_TOGGLE, value)
-
+    fun setDrawerShowThemeToggle(value: Boolean) = BalgramThemeConfig.setDrawerShowThemeToggle(value)
     @JvmStatic
-    fun isDrawerShowAccountSwitch(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DRAWER_SHOW_ACCOUNT_SWITCH, true) else true
-
+    fun isDrawerShowAccountSwitch(): Boolean = BalgramThemeConfig.isDrawerShowAccountSwitch()
     @JvmStatic
-    fun setDrawerShowAccountSwitch(value: Boolean) = setBoolean(KEY_DRAWER_SHOW_ACCOUNT_SWITCH, value)
+    fun setDrawerShowAccountSwitch(value: Boolean) = BalgramThemeConfig.setDrawerShowAccountSwitch(value)
 
     // --- Typed Interface Elements: Dialogs Three-Dots Menu ---
     @JvmStatic
-    fun isMenuAddBalgram(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MENU_ADD_BALGRAM, false) else false
-
+    fun isMenuAddBalgram(): Boolean = BalgramThemeConfig.isMenuAddBalgram()
     @JvmStatic
-    fun setMenuAddBalgram(value: Boolean) = setBoolean(KEY_MENU_ADD_BALGRAM, value)
-
+    fun setMenuAddBalgram(value: Boolean) = BalgramThemeConfig.setMenuAddBalgram(value)
     @JvmStatic
-    fun isMenuAddThemeToggle(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MENU_ADD_THEME_TOGGLE, false) else false
-
+    fun isMenuAddThemeToggle(): Boolean = BalgramThemeConfig.isMenuAddThemeToggle()
     @JvmStatic
-    fun setMenuAddThemeToggle(value: Boolean) = setBoolean(KEY_MENU_ADD_THEME_TOGGLE, value)
-
+    fun setMenuAddThemeToggle(value: Boolean) = BalgramThemeConfig.setMenuAddThemeToggle(value)
     @JvmStatic
-    fun isMenuAddProxyToggle(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MENU_ADD_PROXY_TOGGLE, false) else false
-
+    fun isMenuAddProxyToggle(): Boolean = BalgramThemeConfig.isMenuAddProxyToggle()
     @JvmStatic
-    fun setMenuAddProxyToggle(value: Boolean) = setBoolean(KEY_MENU_ADD_PROXY_TOGGLE, value)
-
+    fun setMenuAddProxyToggle(value: Boolean) = BalgramThemeConfig.setMenuAddProxyToggle(value)
     @JvmStatic
-    fun isMenuAddGhostToggle(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MENU_ADD_GHOST_TOGGLE, false) else false
-
+    fun isMenuAddGhostToggle(): Boolean = BalgramThemeConfig.isMenuAddGhostToggle()
     @JvmStatic
-    fun setMenuAddGhostToggle(value: Boolean) = setBoolean(KEY_MENU_ADD_GHOST_TOGGLE, value)
-
+    fun setMenuAddGhostToggle(value: Boolean) = BalgramThemeConfig.setMenuAddGhostToggle(value)
     @JvmStatic
-    fun isMenuAddSaved(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MENU_ADD_SAVED, false) else false
-
+    fun isMenuAddSaved(): Boolean = BalgramThemeConfig.isMenuAddSaved()
     @JvmStatic
-    fun setMenuAddSaved(value: Boolean) = setBoolean(KEY_MENU_ADD_SAVED, value)
-
+    fun setMenuAddSaved(value: Boolean) = BalgramThemeConfig.setMenuAddSaved(value)
     @JvmStatic
-    fun isMenuAddReadAll(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MENU_ADD_READ_ALL, false) else false
-
+    fun isMenuAddReadAll(): Boolean = BalgramThemeConfig.isMenuAddReadAll()
     @JvmStatic
-    fun setMenuAddReadAll(value: Boolean) = setBoolean(KEY_MENU_ADD_READ_ALL, value)
+    fun setMenuAddReadAll(value: Boolean) = BalgramThemeConfig.setMenuAddReadAll(value)
 
     // --- Typed Interface Elements: Chats & Profiles ---
     @JvmStatic
-    fun isHideEmptyGroupStickers(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_EMPTY_GROUP_STICKERS, false) else false
-
+    fun isHideEmptyGroupStickers(): Boolean = BalgramThemeConfig.isHideEmptyGroupStickers()
     @JvmStatic
-    fun setHideEmptyGroupStickers(value: Boolean) = setBoolean(KEY_HIDE_EMPTY_GROUP_STICKERS, value)
-
+    fun setHideEmptyGroupStickers(value: Boolean) = BalgramThemeConfig.setHideEmptyGroupStickers(value)
     @JvmStatic
-    fun isHideSimilarChannels(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SIMILAR_CHANNELS, false) else false
-
+    fun isHideSimilarChannels(): Boolean = BalgramThemeConfig.isHideSimilarChannels()
     @JvmStatic
-    fun setHideSimilarChannels(value: Boolean) = setBoolean(KEY_HIDE_SIMILAR_CHANNELS, value)
-
+    fun setHideSimilarChannels(value: Boolean) = BalgramThemeConfig.setHideSimilarChannels(value)
     @JvmStatic
-    fun isHideSimilarBots(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SIMILAR_BOTS, false) else false
-
+    fun isHideSimilarBots(): Boolean = BalgramThemeConfig.isHideSimilarBots()
     @JvmStatic
-    fun setHideSimilarBots(value: Boolean) = setBoolean(KEY_HIDE_SIMILAR_BOTS, value)
-
+    fun setHideSimilarBots(value: Boolean) = BalgramThemeConfig.setHideSimilarBots(value)
     @JvmStatic
-    fun isShowGiftId(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SHOW_GIFT_ID, true) else true
-
+    fun isShowGiftId(): Boolean = BalgramThemeConfig.isShowGiftId()
     @JvmStatic
-    fun setShowGiftId(value: Boolean) = setBoolean(KEY_SHOW_GIFT_ID, value)
-
+    fun setShowGiftId(value: Boolean) = BalgramThemeConfig.setShowGiftId(value)
     @JvmStatic
-    fun isPillStackVerticalScroll(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PILL_STACK_VERTICAL_SCROLL, true) else true
-
+    fun isPillStackVerticalScroll(): Boolean = BalgramThemeConfig.isPillStackVerticalScroll()
     @JvmStatic
-    fun setPillStackVerticalScroll(value: Boolean) = setBoolean(KEY_PILL_STACK_VERTICAL_SCROLL, value)
-
+    fun setPillStackVerticalScroll(value: Boolean) = BalgramThemeConfig.setPillStackVerticalScroll(value)
     @JvmStatic
-    fun getPillStackPlacement(): PillStackPlacement =
-        if (isInitialized()) PillStackPlacement.fromKey(getString(KEY_PILL_STACK_PLACEMENT, PillStackPlacement.SEARCH_BAR.key)) else PillStackPlacement.SEARCH_BAR
-
+    fun getPillStackPlacement(): PillStackPlacement = BalgramThemeConfig.getPillStackPlacement()
     @JvmStatic
-    fun setPillStackPlacement(value: PillStackPlacement) = setString(KEY_PILL_STACK_PLACEMENT, value.key)
+    fun setPillStackPlacement(value: PillStackPlacement) = BalgramThemeConfig.setPillStackPlacement(value)
 
     // --- Typed Interface Elements: Built-in Telegram AI ---
     @JvmStatic
-    fun isHideAiEditor(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_AI_EDITOR, false) else false
-
+    fun isHideAiEditor(): Boolean = BalgramThemeConfig.isHideAiEditor()
     @JvmStatic
-    fun setHideAiEditor(value: Boolean) = setBoolean(KEY_HIDE_AI_EDITOR, value)
-
+    fun setHideAiEditor(value: Boolean) = BalgramThemeConfig.setHideAiEditor(value)
     @JvmStatic
-    fun isHideAiSummary(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_AI_SUMMARY, false) else false
-
+    fun isHideAiSummary(): Boolean = BalgramThemeConfig.isHideAiSummary()
     @JvmStatic
-    fun setHideAiSummary(value: Boolean) = setBoolean(KEY_HIDE_AI_SUMMARY, value)
-
+    fun setHideAiSummary(value: Boolean) = BalgramThemeConfig.setHideAiSummary(value)
     @JvmStatic
-    fun isHideAiIvSummary(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_AI_IV_SUMMARY, false) else false
-
+    fun isHideAiIvSummary(): Boolean = BalgramThemeConfig.isHideAiIvSummary()
     @JvmStatic
-    fun setHideAiIvSummary(value: Boolean) = setBoolean(KEY_HIDE_AI_IV_SUMMARY, value)
+    fun setHideAiIvSummary(value: Boolean) = BalgramThemeConfig.setHideAiIvSummary(value)
 
     // --- Typed Interface Elements: Telegram Premium Elements ---
     @JvmStatic
-    fun isHideEmojiStatus(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_EMOJI_STATUS, false) else false
-
+    fun isHideEmojiStatus(): Boolean = BalgramThemeConfig.isHideEmojiStatus()
     @JvmStatic
-    fun setHideEmojiStatus(value: Boolean) = setBoolean(KEY_HIDE_EMOJI_STATUS, value)
-
+    fun setHideEmojiStatus(value: Boolean) = BalgramThemeConfig.setHideEmojiStatus(value)
     @JvmStatic
-    fun isHideAnimatedAvatars(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_ANIMATED_AVATARS, false) else false
-
+    fun isHideAnimatedAvatars(): Boolean = BalgramThemeConfig.isHideAnimatedAvatars()
     @JvmStatic
-    fun setHideAnimatedAvatars(value: Boolean) = setBoolean(KEY_HIDE_ANIMATED_AVATARS, value)
-
+    fun setHideAnimatedAvatars(value: Boolean) = BalgramThemeConfig.setHideAnimatedAvatars(value)
     @JvmStatic
-    fun isHideStarReactions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_STAR_REACTIONS, false) else false
-
+    fun isHideStarReactions(): Boolean = BalgramThemeConfig.isHideStarReactions()
     @JvmStatic
-    fun setHideStarReactions(value: Boolean) = setBoolean(KEY_HIDE_STAR_REACTIONS, value)
-
+    fun setHideStarReactions(value: Boolean) = BalgramThemeConfig.setHideStarReactions(value)
     @JvmStatic
-    fun isHideStickerEffects(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_STICKER_EFFECTS, false) else false
-
+    fun isHideStickerEffects(): Boolean = BalgramThemeConfig.isHideStickerEffects()
     @JvmStatic
-    fun setHideStickerEffects(value: Boolean) = setBoolean(KEY_HIDE_STICKER_EFFECTS, value)
-
+    fun setHideStickerEffects(value: Boolean) = BalgramThemeConfig.setHideStickerEffects(value)
     @JvmStatic
-    fun isHideBoostCounter(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_BOOST_COUNTER, false) else false
-
+    fun isHideBoostCounter(): Boolean = BalgramThemeConfig.isHideBoostCounter()
     @JvmStatic
-    fun setHideBoostCounter(value: Boolean) = setBoolean(KEY_HIDE_BOOST_COUNTER, value)
+    fun setHideBoostCounter(value: Boolean) = BalgramThemeConfig.setHideBoostCounter(value)
 
     // --- Typed Interface Elements: Telegram Settings items (backward-compatible with legacy promo/help flag) ---
-    private fun getSettingsHideWithLegacyPromo(key: String): Boolean {
-        if (!isInitialized()) return false
-        return if (contains(key)) getBoolean(key, false) else getBoolean(KEY_HIDE_SETTINGS_PROMO_HELP, false)
-    }
-
     @JvmStatic
-    fun isHideSettingsPremium(): Boolean = getSettingsHideWithLegacyPromo(KEY_HIDE_SETTINGS_PREMIUM)
-
+    fun isHideSettingsPremium(): Boolean = BalgramThemeConfig.isHideSettingsPremium()
     @JvmStatic
-    fun setHideSettingsPremium(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_PREMIUM, value)
-
+    fun setHideSettingsPremium(value: Boolean) = BalgramThemeConfig.setHideSettingsPremium(value)
     @JvmStatic
-    fun isHideSettingsStarsWallet(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SETTINGS_STARS_WALLET, false) else false
-
+    fun isHideSettingsStarsWallet(): Boolean = BalgramThemeConfig.isHideSettingsStarsWallet()
     @JvmStatic
-    fun setHideSettingsStarsWallet(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_STARS_WALLET, value)
-
+    fun setHideSettingsStarsWallet(value: Boolean) = BalgramThemeConfig.setHideSettingsStarsWallet(value)
     @JvmStatic
-    fun isHideSettingsBusiness(): Boolean = getSettingsHideWithLegacyPromo(KEY_HIDE_SETTINGS_BUSINESS)
-
+    fun isHideSettingsBusiness(): Boolean = BalgramThemeConfig.isHideSettingsBusiness()
     @JvmStatic
-    fun setHideSettingsBusiness(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_BUSINESS, value)
-
+    fun setHideSettingsBusiness(value: Boolean) = BalgramThemeConfig.setHideSettingsBusiness(value)
     @JvmStatic
-    fun isHideSettingsGift(): Boolean = getSettingsHideWithLegacyPromo(KEY_HIDE_SETTINGS_GIFT)
-
+    fun isHideSettingsGift(): Boolean = BalgramThemeConfig.isHideSettingsGift()
     @JvmStatic
-    fun setHideSettingsGift(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_GIFT, value)
-
+    fun setHideSettingsGift(value: Boolean) = BalgramThemeConfig.setHideSettingsGift(value)
     @JvmStatic
-    fun isHideSettingsPower(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SETTINGS_POWER, false) else false
-
+    fun isHideSettingsPower(): Boolean = BalgramThemeConfig.isHideSettingsPower()
     @JvmStatic
-    fun setHideSettingsPower(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_POWER, value)
-
+    fun setHideSettingsPower(value: Boolean) = BalgramThemeConfig.setHideSettingsPower(value)
     @JvmStatic
-    fun isHideSettingsAskQuestion(): Boolean = getSettingsHideWithLegacyPromo(KEY_HIDE_SETTINGS_ASK_QUESTION)
-
+    fun isHideSettingsAskQuestion(): Boolean = BalgramThemeConfig.isHideSettingsAskQuestion()
     @JvmStatic
-    fun setHideSettingsAskQuestion(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_ASK_QUESTION, value)
-
+    fun setHideSettingsAskQuestion(value: Boolean) = BalgramThemeConfig.setHideSettingsAskQuestion(value)
     @JvmStatic
-    fun isHideSettingsFaq(): Boolean = getSettingsHideWithLegacyPromo(KEY_HIDE_SETTINGS_FAQ)
-
+    fun isHideSettingsFaq(): Boolean = BalgramThemeConfig.isHideSettingsFaq()
     @JvmStatic
-    fun setHideSettingsFaq(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_FAQ, value)
-
+    fun setHideSettingsFaq(value: Boolean) = BalgramThemeConfig.setHideSettingsFaq(value)
     @JvmStatic
-    fun isHideSettingsPrivacyPolicy(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SETTINGS_PRIVACY_POLICY, false) else false
-
+    fun isHideSettingsPrivacyPolicy(): Boolean = BalgramThemeConfig.isHideSettingsPrivacyPolicy()
     @JvmStatic
-    fun setHideSettingsPrivacyPolicy(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_PRIVACY_POLICY, value)
-
+    fun setHideSettingsPrivacyPolicy(value: Boolean) = BalgramThemeConfig.setHideSettingsPrivacyPolicy(value)
     @JvmStatic
-    fun isHideSettingsFeatures(): Boolean = getSettingsHideWithLegacyPromo(KEY_HIDE_SETTINGS_FEATURES)
-
+    fun isHideSettingsFeatures(): Boolean = BalgramThemeConfig.isHideSettingsFeatures()
     @JvmStatic
-    fun setHideSettingsFeatures(value: Boolean) = setBoolean(KEY_HIDE_SETTINGS_FEATURES, value)
+    fun setHideSettingsFeatures(value: Boolean) = BalgramThemeConfig.setHideSettingsFeatures(value)
 
     // --- Typed Telegram Sub-Settings Hide getters/setters ---
     @JvmStatic
-    fun isHideSubThemeBanners(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SUB_THEME_BANNERS, false) else false
-
+    fun isHideSubThemeBanners(): Boolean = BalgramThemeConfig.isHideSubThemeBanners()
     @JvmStatic
-    fun setHideSubThemeBanners(value: Boolean) = setBoolean(KEY_HIDE_SUB_THEME_BANNERS, value)
-
+    fun setHideSubThemeBanners(value: Boolean) = BalgramThemeConfig.setHideSubThemeBanners(value)
     @JvmStatic
-    fun isHideSubThemeDuplicates(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SUB_THEME_DUPLICATES, false) else false
-
+    fun isHideSubThemeDuplicates(): Boolean = BalgramThemeConfig.isHideSubThemeDuplicates()
     @JvmStatic
-    fun setHideSubThemeDuplicates(value: Boolean) = setBoolean(KEY_HIDE_SUB_THEME_DUPLICATES, value)
-
+    fun setHideSubThemeDuplicates(value: Boolean) = BalgramThemeConfig.setHideSubThemeDuplicates(value)
     @JvmStatic
-    fun isHideSubLangTranslate(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SUB_LANG_TRANSLATE, false) else false
-
+    fun isHideSubLangTranslate(): Boolean = BalgramThemeConfig.isHideSubLangTranslate()
     @JvmStatic
-    fun setHideSubLangTranslate(value: Boolean) = setBoolean(KEY_HIDE_SUB_LANG_TRANSLATE, value)
-
+    fun setHideSubLangTranslate(value: Boolean) = BalgramThemeConfig.setHideSubLangTranslate(value)
     @JvmStatic
-    fun isHideSubPrivacyPromo(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SUB_PRIVACY_PROMO, false) else false
-
+    fun isHideSubPrivacyPromo(): Boolean = BalgramThemeConfig.isHideSubPrivacyPromo()
     @JvmStatic
-    fun setHideSubPrivacyPromo(value: Boolean) = setBoolean(KEY_HIDE_SUB_PRIVACY_PROMO, value)
-
+    fun setHideSubPrivacyPromo(value: Boolean) = BalgramThemeConfig.setHideSubPrivacyPromo(value)
     @JvmStatic
-    fun isHideSubDataProxy(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SUB_DATA_PROXY, false) else false
-
+    fun isHideSubDataProxy(): Boolean = BalgramThemeConfig.isHideSubDataProxy()
     @JvmStatic
-    fun setHideSubDataProxy(value: Boolean) = setBoolean(KEY_HIDE_SUB_DATA_PROXY, value)
+    fun setHideSubDataProxy(value: Boolean) = BalgramThemeConfig.setHideSubDataProxy(value)
 
     // --- Typed Badges getters/setters ---
     @JvmStatic
-    fun getBadgesRegistryUrl(): String =
-        if (isInitialized()) getString(KEY_BADGES_REGISTRY_URL, "").trim() else ""
-
+    fun getBadgesRegistryUrl(): String = BalgramThemeConfig.getBadgesRegistryUrl()
     @JvmStatic
-    fun setBadgesRegistryUrl(url: String) = setString(KEY_BADGES_REGISTRY_URL, url.trim())
-
+    fun setBadgesRegistryUrl(url: String) = BalgramThemeConfig.setBadgesRegistryUrl(url)
     @JvmStatic
-    fun getBadgesLastUpdated(): Long =
-        if (isInitialized()) getLong(KEY_BADGES_LAST_UPDATED, 0L) else 0L
-
+    fun getBadgesLastUpdated(): Long = BalgramThemeConfig.getBadgesLastUpdated()
     @JvmStatic
-    fun setBadgesLastUpdated(millis: Long) = setLong(KEY_BADGES_LAST_UPDATED, millis)
-
+    fun setBadgesLastUpdated(millis: Long) = BalgramThemeConfig.setBadgesLastUpdated(millis)
     @JvmStatic
-    fun getBadgesLastCheck(): Long =
-        if (isInitialized()) getLong(KEY_BADGES_LAST_CHECK, 0L) else 0L
-
+    fun getBadgesLastCheck(): Long = BalgramThemeConfig.getBadgesLastCheck()
     @JvmStatic
-    fun setBadgesLastCheck(millis: Long) = setLong(KEY_BADGES_LAST_CHECK, millis)
-
+    fun setBadgesLastCheck(millis: Long) = BalgramThemeConfig.setBadgesLastCheck(millis)
     @JvmStatic
-    fun getBadgesLastStatus(): String =
-        if (isInitialized()) getString(KEY_BADGES_LAST_STATUS, "").trim() else ""
-
+    fun getBadgesLastStatus(): String = BalgramThemeConfig.getBadgesLastStatus()
     @JvmStatic
-    fun setBadgesLastStatus(status: String) = setString(KEY_BADGES_LAST_STATUS, status.trim())
-
+    fun setBadgesLastStatus(status: String) = BalgramThemeConfig.setBadgesLastStatus(status)
     @JvmStatic
-    fun getBadgesPreviewKey(): String =
-        if (isInitialized()) getString(KEY_BADGES_PREVIEW_KEY, "").trim() else ""
-
+    fun getBadgesPreviewKey(): String = BalgramThemeConfig.getBadgesPreviewKey()
     @JvmStatic
-    fun setBadgesPreviewKey(key: String) = setString(KEY_BADGES_PREVIEW_KEY, key.trim())
-
+    fun setBadgesPreviewKey(key: String) = BalgramThemeConfig.setBadgesPreviewKey(key)
     @JvmStatic
-    fun getBadgeParticleLocalOverride(): Int =
-        if (isInitialized()) getInt(KEY_BADGE_PARTICLE_LOCAL_OVERRIDE, -1) else -1
-
+    fun getBadgeParticleLocalOverride(): Int = BalgramThemeConfig.getBadgeParticleLocalOverride()
     @JvmStatic
-    fun setBadgeParticleLocalOverride(style: Int) = setInt(KEY_BADGE_PARTICLE_LOCAL_OVERRIDE, style)
-
+    fun setBadgeParticleLocalOverride(style: Int) = BalgramThemeConfig.setBadgeParticleLocalOverride(style)
     @JvmStatic
-    fun isBetaUpdatesEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_BETA_UPDATES_ENABLED, false) else false
-
+    fun isBetaUpdatesEnabled(): Boolean = BalgramThemeConfig.isBetaUpdatesEnabled()
     @JvmStatic
-    fun setBetaUpdatesEnabled(value: Boolean) = setBoolean(KEY_BETA_UPDATES_ENABLED, value)
-
+    fun setBetaUpdatesEnabled(value: Boolean) = BalgramThemeConfig.setBetaUpdatesEnabled(value)
     @JvmStatic
-    fun getLastCloudBackupMs(): Long =
-        if (isInitialized()) getLong(KEY_LAST_CLOUD_BACKUP_MS, 0L) else 0L
-
+    fun getLastCloudBackupMs(): Long = BalgramThemeConfig.getLastCloudBackupMs()
     @JvmStatic
-    fun setLastCloudBackupMs(ms: Long) = setLong(KEY_LAST_CLOUD_BACKUP_MS, ms)
-
+    fun setLastCloudBackupMs(ms: Long) = BalgramThemeConfig.setLastCloudBackupMs(ms)
     @JvmStatic
-    fun getLastCloudBackupSize(): Long =
-        if (isInitialized()) getLong(KEY_LAST_CLOUD_BACKUP_SIZE, 0L) else 0L
-
+    fun getLastCloudBackupSize(): Long = BalgramThemeConfig.getLastCloudBackupSize()
     @JvmStatic
-    fun setLastCloudBackupSize(bytes: Long) = setLong(KEY_LAST_CLOUD_BACKUP_SIZE, bytes)
-
+    fun setLastCloudBackupSize(bytes: Long) = BalgramThemeConfig.setLastCloudBackupSize(bytes)
     @JvmStatic
-    fun getDialogsHeaderTitle(): DialogsHeaderTitle {
-        val raw = if (isInitialized()) getString(KEY_DIALOGS_HEADER_TITLE, DialogsHeaderTitle.TELEGRAM.key) else DialogsHeaderTitle.TELEGRAM.key
-        return DialogsHeaderTitle.fromKey(raw)
-    }
-
+    fun getDialogsHeaderTitle(): DialogsHeaderTitle = BalgramThemeConfig.getDialogsHeaderTitle()
     @JvmStatic
-    fun setDialogsHeaderTitle(title: DialogsHeaderTitle) = setString(KEY_DIALOGS_HEADER_TITLE, title.key)
+    fun setDialogsHeaderTitle(title: DialogsHeaderTitle) = BalgramThemeConfig.setDialogsHeaderTitle(title)
 
     // --- Typed Stage 3.2: Animations & Graphics (item 15) ---
     @JvmStatic
-    fun isAnimScreenTransitions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANIM_SCREEN_TRANSITIONS, true) else true
-
+    fun isAnimScreenTransitions(): Boolean = BalgramThemeConfig.isAnimScreenTransitions()
     @JvmStatic
-    fun setAnimScreenTransitions(value: Boolean) = setBoolean(KEY_ANIM_SCREEN_TRANSITIONS, value)
-
+    fun setAnimScreenTransitions(value: Boolean) = BalgramThemeConfig.setAnimScreenTransitions(value)
     @JvmStatic
-    fun getAnimTransitionType(): ScreenTransitionType {
-        val raw = if (isInitialized()) getString(KEY_ANIM_TRANSITION_TYPE, ScreenTransitionType.STANDARD.key) else ScreenTransitionType.STANDARD.key
-        return ScreenTransitionType.fromKey(raw)
-    }
-
+    fun getAnimTransitionType(): ScreenTransitionType = BalgramThemeConfig.getAnimTransitionType()
     @JvmStatic
-    fun setAnimTransitionType(type: ScreenTransitionType) = setString(KEY_ANIM_TRANSITION_TYPE, type.key)
-
+    fun setAnimTransitionType(type: ScreenTransitionType) = BalgramThemeConfig.setAnimTransitionType(type)
     @JvmStatic
-    fun isAnimMessageAppear(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANIM_MESSAGE_APPEAR, true) else true
-
+    fun isAnimMessageAppear(): Boolean = BalgramThemeConfig.isAnimMessageAppear()
     @JvmStatic
-    fun setAnimMessageAppear(value: Boolean) = setBoolean(KEY_ANIM_MESSAGE_APPEAR, value)
-
+    fun setAnimMessageAppear(value: Boolean) = BalgramThemeConfig.setAnimMessageAppear(value)
     @JvmStatic
-    fun isAnimAutoplayMedia(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANIM_AUTOPLAY_MEDIA, true) else true
-
+    fun isAnimAutoplayMedia(): Boolean = BalgramThemeConfig.isAnimAutoplayMedia()
     @JvmStatic
-    fun setAnimAutoplayMedia(value: Boolean) = setBoolean(KEY_ANIM_AUTOPLAY_MEDIA, value)
-
+    fun setAnimAutoplayMedia(value: Boolean) = BalgramThemeConfig.setAnimAutoplayMedia(value)
     @JvmStatic
-    fun isAnimUiBlur(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANIM_UI_BLUR, true) else true
-
+    fun isAnimUiBlur(): Boolean = BalgramThemeConfig.isAnimUiBlur()
     @JvmStatic
-    fun setAnimUiBlur(value: Boolean) = setBoolean(KEY_ANIM_UI_BLUR, value)
-
+    fun setAnimUiBlur(value: Boolean) = BalgramThemeConfig.setAnimUiBlur(value)
     @JvmStatic
-    fun isAnimSpringScroll(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANIM_SPRING_SCROLL, true) else true
-
+    fun isAnimSpringScroll(): Boolean = BalgramThemeConfig.isAnimSpringScroll()
     @JvmStatic
-    fun setAnimSpringScroll(value: Boolean) = setBoolean(KEY_ANIM_SPRING_SCROLL, value)
-
+    fun setAnimSpringScroll(value: Boolean) = BalgramThemeConfig.setAnimSpringScroll(value)
     @JvmStatic
-    fun isAnimSpringPhysics(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANIM_SPRING_PHYSICS, false) else false
-
+    fun isAnimSpringPhysics(): Boolean = BalgramThemeConfig.isAnimSpringPhysics()
     @JvmStatic
-    fun setAnimSpringPhysics(value: Boolean) = setBoolean(KEY_ANIM_SPRING_PHYSICS, value)
-
+    fun setAnimSpringPhysics(value: Boolean) = BalgramThemeConfig.setAnimSpringPhysics(value)
     @JvmStatic
-    fun isEffectDisableMsgReactions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_EFFECT_DISABLE_MSG_REACTIONS, false) else false
-
+    fun isEffectDisableMsgReactions(): Boolean = BalgramThemeConfig.isEffectDisableMsgReactions()
     @JvmStatic
-    fun setEffectDisableMsgReactions(value: Boolean) = setBoolean(KEY_EFFECT_DISABLE_MSG_REACTIONS, value)
-
+    fun setEffectDisableMsgReactions(value: Boolean) = BalgramThemeConfig.setEffectDisableMsgReactions(value)
     @JvmStatic
-    fun isEffectDisableParticles(): Boolean =
-        if (isInitialized()) getBoolean(KEY_EFFECT_DISABLE_PARTICLES, false) else false
-
+    fun isEffectDisableParticles(): Boolean = BalgramThemeConfig.isEffectDisableParticles()
     @JvmStatic
-    fun setEffectDisableParticles(value: Boolean) = setBoolean(KEY_EFFECT_DISABLE_PARTICLES, value)
-
+    fun setEffectDisableParticles(value: Boolean) = BalgramThemeConfig.setEffectDisableParticles(value)
     @JvmStatic
-    fun isEffectDisableAnimatedBg(): Boolean =
-        if (isInitialized()) getBoolean(KEY_EFFECT_DISABLE_ANIMATED_BG, false) else false
-
+    fun isEffectDisableAnimatedBg(): Boolean = BalgramThemeConfig.isEffectDisableAnimatedBg()
     @JvmStatic
-    fun setEffectDisableAnimatedBg(value: Boolean) = setBoolean(KEY_EFFECT_DISABLE_ANIMATED_BG, value)
-
+    fun setEffectDisableAnimatedBg(value: Boolean) = BalgramThemeConfig.setEffectDisableAnimatedBg(value)
     @JvmStatic
-    fun isEffectDisableParallax(): Boolean =
-        if (isInitialized()) getBoolean(KEY_EFFECT_DISABLE_PARALLAX, false) else false
-
+    fun isEffectDisableParallax(): Boolean = BalgramThemeConfig.isEffectDisableParallax()
     @JvmStatic
-    fun setEffectDisableParallax(value: Boolean) = setBoolean(KEY_EFFECT_DISABLE_PARALLAX, value)
-
+    fun setEffectDisableParallax(value: Boolean) = BalgramThemeConfig.setEffectDisableParallax(value)
     @JvmStatic
-    fun getAnimSpeedPercent(): Int {
-        val raw = if (isInitialized()) getInt(KEY_ANIM_SPEED_PERCENT, DEFAULT_ANIM_SPEED_PERCENT) else DEFAULT_ANIM_SPEED_PERCENT
-        return when (raw) {
-            0, 50, 100, 150 -> raw
-            else -> DEFAULT_ANIM_SPEED_PERCENT
-        }
-    }
-
+    fun getAnimSpeedPercent(): Int = BalgramThemeConfig.getAnimSpeedPercent()
     @JvmStatic
-    fun setAnimSpeedPercent(percent: Int) {
-        val sanitized = when {
-            percent <= 0 -> 0
-            percent <= 75 -> 50
-            percent <= 125 -> 100
-            else -> 150
-        }
-        setInt(KEY_ANIM_SPEED_PERCENT, sanitized)
-    }
+    fun setAnimSpeedPercent(percent: Int) = BalgramThemeConfig.setAnimSpeedPercent(percent)
 
     // --- Typed Stage 3.2: Performance Class Override (item 16) ---
     @JvmStatic
-    fun getPerfClassOverride(): Int {
-        val raw = if (isInitialized()) getInt(KEY_PERF_CLASS_OVERRIDE, PERF_CLASS_AUTO) else PERF_CLASS_AUTO
-        return when (raw) {
-            PERF_CLASS_LOW, PERF_CLASS_AVERAGE, PERF_CLASS_HIGH -> raw
-            else -> PERF_CLASS_AUTO
-        }
-    }
-
+    fun getPerfClassOverride(): Int = BalgramThemeConfig.getPerfClassOverride()
     @JvmStatic
-    fun setPerfClassOverride(perfClass: Int) {
-        val sanitized = when (perfClass) {
-            PERF_CLASS_LOW, PERF_CLASS_AVERAGE, PERF_CLASS_HIGH -> perfClass
-            else -> PERF_CLASS_AUTO
-        }
-        setInt(KEY_PERF_CLASS_OVERRIDE, sanitized)
-    }
+    fun setPerfClassOverride(perfClass: Int) = BalgramThemeConfig.setPerfClassOverride(perfClass)
 
     // --- Typed Stage 4: General Settings getters/setters ---
     @JvmStatic
-    fun isShowTranslateButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SHOW_TRANSLATE_BUTTON, true) else true
-
+    fun isShowTranslateButton(): Boolean = BalgramGeneralConfig.isShowTranslateButton()
     @JvmStatic
-    fun setShowTranslateButton(value: Boolean) = setBoolean(KEY_SHOW_TRANSLATE_BUTTON, value)
-
+    fun setShowTranslateButton(value: Boolean) = BalgramGeneralConfig.setShowTranslateButton(value)
     @JvmStatic
-    fun isTranslateEntireChats(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TRANSLATE_ENTIRE_CHATS, false) else false
-
+    fun isTranslateEntireChats(): Boolean = BalgramGeneralConfig.isTranslateEntireChats()
     @JvmStatic
-    fun setTranslateEntireChats(value: Boolean) = setBoolean(KEY_TRANSLATE_ENTIRE_CHATS, value)
-
+    fun setTranslateEntireChats(value: Boolean) = BalgramGeneralConfig.setTranslateEntireChats(value)
     @JvmStatic
-    fun getTranslateProvider(): TranslateProvider {
-        val raw = if (isInitialized()) getString(KEY_TRANSLATE_PROVIDER, TranslateProvider.TELEGRAM.key) else TranslateProvider.TELEGRAM.key
-        return TranslateProvider.fromKey(raw)
-    }
-
+    fun getTranslateProvider(): TranslateProvider = BalgramGeneralConfig.getTranslateProvider()
     @JvmStatic
-    fun setTranslateProvider(provider: TranslateProvider) = setString(KEY_TRANSLATE_PROVIDER, provider.key)
-
+    fun setTranslateProvider(provider: TranslateProvider) = BalgramGeneralConfig.setTranslateProvider(provider)
     @JvmStatic
-    fun getTranslateTargetLang(): String =
-        if (isInitialized()) getString(KEY_TRANSLATE_TARGET_LANG, "system").ifBlank { "system" } else "system"
-
+    fun getTranslateTargetLang(): String = BalgramGeneralConfig.getTranslateTargetLang()
     @JvmStatic
-    fun setTranslateTargetLang(langCode: String) = setString(KEY_TRANSLATE_TARGET_LANG, langCode.ifBlank { "system" })
-
+    fun setTranslateTargetLang(langCode: String) = BalgramGeneralConfig.setTranslateTargetLang(langCode)
     @JvmStatic
-    fun getTranslateDoNotTranslate(): Set<String> {
-        if (!isInitialized()) return emptySet()
-        val raw = getString(KEY_TRANSLATE_DO_NOT_TRANSLATE, "")
-        if (raw.isBlank()) return emptySet()
-        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-    }
-
+    fun getTranslateDoNotTranslate(): Set<String> = BalgramGeneralConfig.getTranslateDoNotTranslate()
     @JvmStatic
-    fun setTranslateDoNotTranslate(langs: Set<String>) =
-        setString(KEY_TRANSLATE_DO_NOT_TRANSLATE, langs.joinToString(","))
-
+    fun setTranslateDoNotTranslate(langs: Set<String>) = BalgramGeneralConfig.setTranslateDoNotTranslate(langs)
     @JvmStatic
-    fun isTranslateKeepFormatting(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TRANSLATE_KEEP_FORMATTING, true) else true
-
+    fun isTranslateKeepFormatting(): Boolean = BalgramGeneralConfig.isTranslateKeepFormatting()
     @JvmStatic
-    fun setTranslateKeepFormatting(value: Boolean) =
-        setBoolean(KEY_TRANSLATE_KEEP_FORMATTING, value)
-
+    fun setTranslateKeepFormatting(value: Boolean) = BalgramGeneralConfig.setTranslateKeepFormatting(value)
     @JvmStatic
-    fun isSmartInputEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SMART_INPUT_ENABLED, true) else true
-
+    fun isSmartInputEnabled(): Boolean = BalgramGeneralConfig.isSmartInputEnabled()
     @JvmStatic
-    fun setSmartInputEnabled(value: Boolean) =
-        setBoolean(KEY_SMART_INPUT_ENABLED, value)
-
+    fun setSmartInputEnabled(value: Boolean) = BalgramGeneralConfig.setSmartInputEnabled(value)
     @JvmStatic
-    fun isSmartHighlightEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SMART_HIGHLIGHT_ENABLED, true) else true
-
+    fun isSmartHighlightEnabled(): Boolean = BalgramGeneralConfig.isSmartHighlightEnabled()
     @JvmStatic
-    fun setSmartHighlightEnabled(value: Boolean) =
-        setBoolean(KEY_SMART_HIGHLIGHT_ENABLED, value)
-
+    fun setSmartHighlightEnabled(value: Boolean) = BalgramGeneralConfig.setSmartHighlightEnabled(value)
     @JvmStatic
-    fun isCalcMathEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CALC_MATH_ENABLED, true) else true
-
+    fun isCalcMathEnabled(): Boolean = BalgramGeneralConfig.isCalcMathEnabled()
     @JvmStatic
-    fun setCalcMathEnabled(value: Boolean) = setBoolean(KEY_CALC_MATH_ENABLED, value)
-
+    fun setCalcMathEnabled(value: Boolean) = BalgramGeneralConfig.setCalcMathEnabled(value)
     @JvmStatic
-    fun isCalcCurrencyEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CALC_CURRENCY_ENABLED, true) else true
-
+    fun isCalcCurrencyEnabled(): Boolean = BalgramGeneralConfig.isCalcCurrencyEnabled()
     @JvmStatic
-    fun setCalcCurrencyEnabled(value: Boolean) = setBoolean(KEY_CALC_CURRENCY_ENABLED, value)
-
+    fun setCalcCurrencyEnabled(value: Boolean) = BalgramGeneralConfig.setCalcCurrencyEnabled(value)
     @JvmStatic
-    fun isCalcUnitsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CALC_UNITS_ENABLED, true) else true
-
+    fun isCalcUnitsEnabled(): Boolean = BalgramGeneralConfig.isCalcUnitsEnabled()
     @JvmStatic
-    fun setCalcUnitsEnabled(value: Boolean) = setBoolean(KEY_CALC_UNITS_ENABLED, value)
-
+    fun setCalcUnitsEnabled(value: Boolean) = BalgramGeneralConfig.setCalcUnitsEnabled(value)
     @JvmStatic
-    fun isCalcTimezoneEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CALC_TIMEZONE_ENABLED, true) else true
-
+    fun isCalcTimezoneEnabled(): Boolean = BalgramGeneralConfig.isCalcTimezoneEnabled()
     @JvmStatic
-    fun setCalcTimezoneEnabled(value: Boolean) = setBoolean(KEY_CALC_TIMEZONE_ENABLED, value)
-
+    fun setCalcTimezoneEnabled(value: Boolean) = BalgramGeneralConfig.setCalcTimezoneEnabled(value)
     @JvmStatic
-    fun isCalcGroupThousands(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CALC_GROUP_THOUSANDS, true) else true
-
+    fun isCalcGroupThousands(): Boolean = BalgramGeneralConfig.isCalcGroupThousands()
     @JvmStatic
-    fun setCalcGroupThousands(value: Boolean) = setBoolean(KEY_CALC_GROUP_THOUSANDS, value)
-
+    fun setCalcGroupThousands(value: Boolean) = BalgramGeneralConfig.setCalcGroupThousands(value)
     @JvmStatic
-    fun getCalcDecimalFormat(): Int =
-        if (isInitialized()) getInt(KEY_CALC_DECIMAL_FORMAT, CALC_DECIMAL_AUTO).coerceIn(0, 2) else CALC_DECIMAL_AUTO
-
+    fun getCalcDecimalFormat(): Int = BalgramGeneralConfig.getCalcDecimalFormat()
     @JvmStatic
-    fun setCalcDecimalFormat(mode: Int) = setInt(KEY_CALC_DECIMAL_FORMAT, mode.coerceIn(0, 2))
-
+    fun setCalcDecimalFormat(mode: Int) = BalgramGeneralConfig.setCalcDecimalFormat(mode)
     @JvmStatic
-    fun getCalcAngleUnit(): Int =
-        if (isInitialized()) getInt(KEY_CALC_ANGLE_UNIT, CALC_ANGLE_DEGREES).coerceIn(0, 1) else CALC_ANGLE_DEGREES
-
+    fun getCalcAngleUnit(): Int = BalgramGeneralConfig.getCalcAngleUnit()
     @JvmStatic
-    fun setCalcAngleUnit(mode: Int) = setInt(KEY_CALC_ANGLE_UNIT, mode.coerceIn(0, 1))
-
+    fun setCalcAngleUnit(mode: Int) = BalgramGeneralConfig.setCalcAngleUnit(mode)
     @JvmStatic
-    fun getCalcDefaultCurrency(): String =
-        if (isInitialized()) getString(KEY_CALC_DEFAULT_CURRENCY, "auto").ifBlank { "auto" } else "auto"
-
+    fun getCalcDefaultCurrency(): String = BalgramGeneralConfig.getCalcDefaultCurrency()
     @JvmStatic
-    fun setCalcDefaultCurrency(code: String) = setString(KEY_CALC_DEFAULT_CURRENCY, code.ifBlank { "auto" })
-
+    fun setCalcDefaultCurrency(code: String) = BalgramGeneralConfig.setCalcDefaultCurrency(code)
     @JvmStatic
-    fun getCalcUnitSystem(): Int =
-        if (isInitialized()) getInt(KEY_CALC_UNIT_SYSTEM, CALC_UNITS_AUTO).coerceIn(0, 2) else CALC_UNITS_AUTO
-
+    fun getCalcUnitSystem(): Int = BalgramGeneralConfig.getCalcUnitSystem()
     @JvmStatic
-    fun setCalcUnitSystem(mode: Int) = setInt(KEY_CALC_UNIT_SYSTEM, mode.coerceIn(0, 2))
-
+    fun setCalcUnitSystem(mode: Int) = BalgramGeneralConfig.setCalcUnitSystem(mode)
     @JvmStatic
-    fun isDisableNumberRounding(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DISABLE_NUMBER_ROUNDING, false) else false
-
+    fun isDisableNumberRounding(): Boolean = BalgramGeneralConfig.isDisableNumberRounding()
     @JvmStatic
-    fun setDisableNumberRounding(value: Boolean) = setBoolean(KEY_DISABLE_NUMBER_ROUNDING, value)
-
+    fun setDisableNumberRounding(value: Boolean) = BalgramGeneralConfig.setDisableNumberRounding(value)
     @JvmStatic
-    fun isFormatTimeWithSeconds(): Boolean =
-        if (isInitialized()) getBoolean(KEY_FORMAT_TIME_WITH_SECONDS, false) else false
-
+    fun isFormatTimeWithSeconds(): Boolean = BalgramGeneralConfig.isFormatTimeWithSeconds()
     @JvmStatic
-    fun setFormatTimeWithSeconds(value: Boolean) = setBoolean(KEY_FORMAT_TIME_WITH_SECONDS, value)
-
+    fun setFormatTimeWithSeconds(value: Boolean) = BalgramGeneralConfig.setFormatTimeWithSeconds(value)
     @JvmStatic
-    fun isInAppVibrationEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_IN_APP_VIBRATION, true) else true
-
+    fun isInAppVibrationEnabled(): Boolean = BalgramGeneralConfig.isInAppVibrationEnabled()
     @JvmStatic
-    fun setInAppVibrationEnabled(value: Boolean) = setBoolean(KEY_IN_APP_VIBRATION, value)
-
+    fun setInAppVibrationEnabled(value: Boolean) = BalgramGeneralConfig.setInAppVibrationEnabled(value)
     @JvmStatic
-    fun isDisableNotificationDelay(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DISABLE_NOTIFICATION_DELAY, false) else false
-
+    fun isDisableNotificationDelay(): Boolean = BalgramGeneralConfig.isDisableNotificationDelay()
     @JvmStatic
-    fun setDisableNotificationDelay(value: Boolean) = setBoolean(KEY_DISABLE_NOTIFICATION_DELAY, value)
-
+    fun setDisableNotificationDelay(value: Boolean) = BalgramGeneralConfig.setDisableNotificationDelay(value)
     @JvmStatic
-    fun isZalgoFilterEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ZALGO_FILTER, false) else false
-
+    fun isZalgoFilterEnabled(): Boolean = BalgramGeneralConfig.isZalgoFilterEnabled()
     @JvmStatic
-    fun setZalgoFilterEnabled(value: Boolean) = setBoolean(KEY_ZALGO_FILTER, value)
-
+    fun setZalgoFilterEnabled(value: Boolean) = BalgramGeneralConfig.setZalgoFilterEnabled(value)
     @JvmStatic
-    fun getDownloadSpeedBoost(): Int =
-        if (isInitialized()) getInt(KEY_DOWNLOAD_SPEED_BOOST, SPEED_BOOST_OFF).coerceIn(0, 2) else SPEED_BOOST_OFF
-
+    fun getDownloadSpeedBoost(): Int = BalgramGeneralConfig.getDownloadSpeedBoost()
     @JvmStatic
-    fun setDownloadSpeedBoost(level: Int) = setInt(KEY_DOWNLOAD_SPEED_BOOST, level.coerceIn(0, 2))
-
+    fun setDownloadSpeedBoost(level: Int) = BalgramGeneralConfig.setDownloadSpeedBoost(level)
     @JvmStatic
-    fun isUploadSpeedBoost(): Boolean =
-        if (isInitialized()) getBoolean(KEY_UPLOAD_SPEED_BOOST, false) else false
-
+    fun isUploadSpeedBoost(): Boolean = BalgramGeneralConfig.isUploadSpeedBoost()
     @JvmStatic
-    fun setUploadSpeedBoost(value: Boolean) = setBoolean(KEY_UPLOAD_SPEED_BOOST, value)
-
+    fun setUploadSpeedBoost(value: Boolean) = BalgramGeneralConfig.setUploadSpeedBoost(value)
     @JvmStatic
-    fun getSaveFolderName(): String {
-        val raw = if (isInitialized()) getString(KEY_SAVE_FOLDER_NAME, DEFAULT_SAVE_FOLDER_NAME).trim() else DEFAULT_SAVE_FOLDER_NAME
-        return raw.ifEmpty { DEFAULT_SAVE_FOLDER_NAME }
-    }
-
+    fun getSaveFolderName(): String = BalgramGeneralConfig.getSaveFolderName()
     @JvmStatic
-    fun setSaveFolderName(name: String) {
-        val sanitized = name.trim().replace(Regex("[\\\\/:*?\"<>|]"), "").ifEmpty { DEFAULT_SAVE_FOLDER_NAME }
-        setString(KEY_SAVE_FOLDER_NAME, sanitized)
-    }
-
+    fun setSaveFolderName(name: String) = BalgramGeneralConfig.setSaveFolderName(name)
     @JvmStatic
-    fun isRelativeOnlineTime(): Boolean =
-        if (isInitialized()) getBoolean(KEY_RELATIVE_ONLINE_TIME, false) else false
-
+    fun isRelativeOnlineTime(): Boolean = BalgramGeneralConfig.isRelativeOnlineTime()
     @JvmStatic
-    fun setRelativeOnlineTime(value: Boolean) = setBoolean(KEY_RELATIVE_ONLINE_TIME, value)
-
+    fun setRelativeOnlineTime(value: Boolean) = BalgramGeneralConfig.setRelativeOnlineTime(value)
     @JvmStatic
-    fun getDefaultProfileTab(): ProfileTab {
-        val idx = if (isInitialized()) getInt(KEY_DEFAULT_PROFILE_TAB, 0) else 0
-        return ProfileTab.fromIndex(idx)
-    }
-
+    fun getDefaultProfileTab(): ProfileTab = BalgramGeneralConfig.getDefaultProfileTab()
     @JvmStatic
-    fun setDefaultProfileTab(tab: ProfileTab) = setInt(KEY_DEFAULT_PROFILE_TAB, tab.index)
-
+    fun setDefaultProfileTab(tab: ProfileTab) = BalgramGeneralConfig.setDefaultProfileTab(tab)
     @JvmStatic
-    fun getShowIdAndDcMode(): Int =
-        if (isInitialized()) getInt(KEY_SHOW_ID_AND_DC, ID_DC_OFF).coerceIn(0, 2) else ID_DC_OFF
-
+    fun getShowIdAndDcMode(): Int = BalgramGeneralConfig.getShowIdAndDcMode()
     @JvmStatic
-    fun setShowIdAndDcMode(mode: Int) = setInt(KEY_SHOW_ID_AND_DC, mode.coerceIn(0, 2))
-
+    fun setShowIdAndDcMode(mode: Int) = BalgramGeneralConfig.setShowIdAndDcMode(mode)
     @JvmStatic
-    fun isHideArchive(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_ARCHIVE, false) else false
-
+    fun isHideArchive(): Boolean = BalgramGeneralConfig.isHideArchive()
     @JvmStatic
-    fun setHideArchive(value: Boolean) = setBoolean(KEY_HIDE_ARCHIVE, value)
-
+    fun setHideArchive(value: Boolean) = BalgramGeneralConfig.setHideArchive(value)
     @JvmStatic
-    fun isOpenArchiveOnPull(): Boolean =
-        if (isInitialized()) getBoolean(KEY_OPEN_ARCHIVE_ON_PULL, true) else true
-
+    fun isOpenArchiveOnPull(): Boolean = BalgramGeneralConfig.isOpenArchiveOnPull()
     @JvmStatic
-    fun setOpenArchiveOnPull(value: Boolean) = setBoolean(KEY_OPEN_ARCHIVE_ON_PULL, value)
-
+    fun setOpenArchiveOnPull(value: Boolean) = BalgramGeneralConfig.setOpenArchiveOnPull(value)
     @JvmStatic
-    fun isDisableUnarchiveSwipe(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DISABLE_UNARCHIVE_SWIPE, false) else false
-
+    fun isDisableUnarchiveSwipe(): Boolean = BalgramGeneralConfig.isDisableUnarchiveSwipe()
     @JvmStatic
-    fun setDisableUnarchiveSwipe(value: Boolean) = setBoolean(KEY_DISABLE_UNARCHIVE_SWIPE, value)
-
+    fun setDisableUnarchiveSwipe(value: Boolean) = BalgramGeneralConfig.setDisableUnarchiveSwipe(value)
     // Confirm actions
     @JvmStatic
-    fun isConfirmCalls(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CONFIRM_CALLS, false) else false
-
+    fun isConfirmCalls(): Boolean = BalgramGeneralConfig.isConfirmCalls()
     @JvmStatic
-    fun setConfirmCalls(value: Boolean) = setBoolean(KEY_CONFIRM_CALLS, value)
-
+    fun setConfirmCalls(value: Boolean) = BalgramGeneralConfig.setConfirmCalls(value)
     @JvmStatic
-    fun isConfirmSendStickers(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CONFIRM_SEND_STICKERS, false) else false
-
+    fun isConfirmSendStickers(): Boolean = BalgramGeneralConfig.isConfirmSendStickers()
     @JvmStatic
-    fun setConfirmSendStickers(value: Boolean) = setBoolean(KEY_CONFIRM_SEND_STICKERS, value)
-
+    fun setConfirmSendStickers(value: Boolean) = BalgramGeneralConfig.setConfirmSendStickers(value)
     @JvmStatic
-    fun isConfirmSendGifs(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CONFIRM_SEND_GIFS, false) else false
-
+    fun isConfirmSendGifs(): Boolean = BalgramGeneralConfig.isConfirmSendGifs()
     @JvmStatic
-    fun setConfirmSendGifs(value: Boolean) = setBoolean(KEY_CONFIRM_SEND_GIFS, value)
-
+    fun setConfirmSendGifs(value: Boolean) = BalgramGeneralConfig.setConfirmSendGifs(value)
     @JvmStatic
-    fun isConfirmSendVoiceVideo(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CONFIRM_SEND_VOICE_VIDEO, false) else false
-
+    fun isConfirmSendVoiceVideo(): Boolean = BalgramGeneralConfig.isConfirmSendVoiceVideo()
     @JvmStatic
-    fun setConfirmSendVoiceVideo(value: Boolean) = setBoolean(KEY_CONFIRM_SEND_VOICE_VIDEO, value)
-
+    fun setConfirmSendVoiceVideo(value: Boolean) = BalgramGeneralConfig.setConfirmSendVoiceVideo(value)
     @JvmStatic
-    fun isConfirmOpenLinks(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CONFIRM_OPEN_LINKS, false) else false
-
+    fun isConfirmOpenLinks(): Boolean = BalgramGeneralConfig.isConfirmOpenLinks()
     @JvmStatic
-    fun setConfirmOpenLinks(value: Boolean) = setBoolean(KEY_CONFIRM_OPEN_LINKS, value)
+    fun setConfirmOpenLinks(value: Boolean) = BalgramGeneralConfig.setConfirmOpenLinks(value)
 
     // --- Typed Stage 4: Chats & Media getters/setters ---
     @JvmStatic
-    fun getStickerSizeDp(): Int =
-        if (isInitialized()) getInt(KEY_STICKER_SIZE_DP, DEFAULT_STICKER_SIZE_DP).coerceIn(100, 220) else DEFAULT_STICKER_SIZE_DP
-
+    fun getStickerSizeDp(): Int = BalgramMediaConfig.getStickerSizeDp()
     @JvmStatic
-    fun setStickerSizeDp(sizeDp: Int) = setInt(KEY_STICKER_SIZE_DP, sizeDp.coerceIn(100, 220))
-
+    fun setStickerSizeDp(sizeDp: Int) = BalgramMediaConfig.setStickerSizeDp(sizeDp)
     @JvmStatic
-    fun getStickerShape(): Int =
-        if (isInitialized()) getInt(KEY_STICKER_SHAPE, STICKER_SHAPE_DEFAULT).coerceIn(0, 2) else STICKER_SHAPE_DEFAULT
-
+    fun getStickerShape(): Int = BalgramMediaConfig.getStickerShape()
     @JvmStatic
-    fun setStickerShape(shape: Int) = setInt(KEY_STICKER_SHAPE, shape.coerceIn(0, 2))
-
+    fun setStickerShape(shape: Int) = BalgramMediaConfig.setStickerShape(shape)
     @JvmStatic
-    fun isStickerShowTime(): Boolean =
-        if (isInitialized()) getBoolean(KEY_STICKER_SHOW_TIME, true) else true
-
+    fun isStickerShowTime(): Boolean = BalgramMediaConfig.isStickerShowTime()
     @JvmStatic
-    fun setStickerShowTime(value: Boolean) = setBoolean(KEY_STICKER_SHOW_TIME, value)
-
+    fun setStickerShowTime(value: Boolean) = BalgramMediaConfig.setStickerShowTime(value)
     @JvmStatic
-    fun isUnlimitedRecentStickers(): Boolean =
-        if (isInitialized()) getBoolean(KEY_UNLIMITED_RECENT_STICKERS, false) else false
-
+    fun isUnlimitedRecentStickers(): Boolean = BalgramMediaConfig.isUnlimitedRecentStickers()
     @JvmStatic
-    fun setUnlimitedRecentStickers(value: Boolean) = setBoolean(KEY_UNLIMITED_RECENT_STICKERS, value)
-
+    fun setUnlimitedRecentStickers(value: Boolean) = BalgramMediaConfig.setUnlimitedRecentStickers(value)
     @JvmStatic
-    fun isHideReactions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_REACTIONS, false) else false
-
+    fun isHideReactions(): Boolean = BalgramChatsConfig.isHideReactions()
     @JvmStatic
-    fun setHideReactions(value: Boolean) = setBoolean(KEY_HIDE_REACTIONS, value)
-
+    fun setHideReactions(value: Boolean) = BalgramChatsConfig.setHideReactions(value)
     @JvmStatic
-    fun getDoubleTapIncoming(): DoubleTapAction {
-        val raw = if (isInitialized()) getString(KEY_DOUBLE_TAP_INCOMING, DoubleTapAction.REACTION.key) else DoubleTapAction.REACTION.key
-        return DoubleTapAction.fromKey(raw)
-    }
-
+    fun getDoubleTapIncoming(): DoubleTapAction = BalgramChatsConfig.getDoubleTapIncoming()
     @JvmStatic
-    fun setDoubleTapIncoming(action: DoubleTapAction) = setString(KEY_DOUBLE_TAP_INCOMING, action.key)
-
+    fun setDoubleTapIncoming(action: DoubleTapAction) = BalgramChatsConfig.setDoubleTapIncoming(action)
     @JvmStatic
-    fun getDoubleTapOutgoing(): DoubleTapAction {
-        val raw = if (isInitialized()) getString(KEY_DOUBLE_TAP_OUTGOING, DoubleTapAction.REACTION.key) else DoubleTapAction.REACTION.key
-        return DoubleTapAction.fromKey(raw)
-    }
-
+    fun getDoubleTapOutgoing(): DoubleTapAction = BalgramChatsConfig.getDoubleTapOutgoing()
     @JvmStatic
-    fun setDoubleTapOutgoing(action: DoubleTapAction) = setString(KEY_DOUBLE_TAP_OUTGOING, action.key)
-
+    fun setDoubleTapOutgoing(action: DoubleTapAction) = BalgramChatsConfig.setDoubleTapOutgoing(action)
     @JvmStatic
-    fun getSwipeAction(): SwipeAction {
-        val first = getSwipeEnabledActions().firstOrNull()
-        if (first != null) return first
-        val raw = if (isInitialized()) getString(KEY_SWIPE_ACTION, SwipeAction.REPLY.key) else SwipeAction.REPLY.key
-        return SwipeAction.fromKey(raw)
-    }
-
+    fun getSwipeAction(): SwipeAction = BalgramChatsConfig.getSwipeAction()
     @JvmStatic
-    fun setSwipeAction(action: SwipeAction) {
-        setString(KEY_SWIPE_ACTION, action.key)
-        val enabled = getSwipeEnabledActions().toMutableList()
-        enabled.remove(action)
-        enabled.add(0, action)
-        val disabled = getSwipeDisabledActions().filter { it != action }
-        setSwipeActionsLists(enabled, disabled)
-    }
-
+    fun setSwipeAction(action: SwipeAction) = BalgramChatsConfig.setSwipeAction(action)
     @JvmStatic
-    fun isSwipeLoop(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SWIPE_LOOP, false) else false
-
+    fun isSwipeLoop(): Boolean = BalgramChatsConfig.isSwipeLoop()
     @JvmStatic
-    fun setSwipeLoop(value: Boolean) = setBoolean(KEY_SWIPE_LOOP, value)
-
+    fun setSwipeLoop(value: Boolean) = BalgramChatsConfig.setSwipeLoop(value)
     @JvmStatic
-    fun isSwipeReverseScroll(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SWIPE_REVERSE_SCROLL, false) else false
-
+    fun isSwipeReverseScroll(): Boolean = BalgramChatsConfig.isSwipeReverseScroll()
     @JvmStatic
-    fun setSwipeReverseScroll(value: Boolean) = setBoolean(KEY_SWIPE_REVERSE_SCROLL, value)
-
-    private fun parseSwipeList(raw: String): List<SwipeAction> {
-        if (raw.isBlank()) return emptyList()
-        val seen = LinkedHashSet<SwipeAction>()
-        raw.split(',').forEach { token ->
-            val t = token.trim()
-            if (t.isNotEmpty()) {
-                val match = SwipeAction.values().firstOrNull { it.key == t }
-                if (match != null) seen.add(match)
-            }
-        }
-        return seen.toList()
-    }
-
+    fun setSwipeReverseScroll(value: Boolean) = BalgramChatsConfig.setSwipeReverseScroll(value)
     @JvmStatic
-    fun getSwipeEnabledActions(): List<SwipeAction> {
-        if (!isInitialized()) return parseSwipeList(DEFAULT_SWIPE_ENABLED)
-        if (!contains(KEY_SWIPE_ENABLED_ACTIONS)) {
-            return parseSwipeList(DEFAULT_SWIPE_ENABLED)
-        }
-        return parseSwipeList(getString(KEY_SWIPE_ENABLED_ACTIONS, DEFAULT_SWIPE_ENABLED))
-    }
-
+    fun getSwipeEnabledActions(): List<SwipeAction> = BalgramChatsConfig.getSwipeEnabledActions()
     @JvmStatic
-    fun getSwipeDisabledActions(): List<SwipeAction> {
-        val enabledSet = getSwipeEnabledActions().toSet()
-        val saved = if (isInitialized() && contains(KEY_SWIPE_DISABLED_ACTIONS)) {
-            parseSwipeList(getString(KEY_SWIPE_DISABLED_ACTIONS, DEFAULT_SWIPE_DISABLED))
-        } else {
-            parseSwipeList(DEFAULT_SWIPE_DISABLED)
-        }
-        val out = ArrayList<SwipeAction>()
-        for (a in saved) {
-            if (a !in enabledSet && a !in out) out.add(a)
-        }
-        for (a in SwipeAction.values()) {
-            if (a !in enabledSet && a !in out) out.add(a)
-        }
-        return out
-    }
-
+    fun getSwipeDisabledActions(): List<SwipeAction> = BalgramChatsConfig.getSwipeDisabledActions()
     @JvmStatic
-    fun setSwipeActionsLists(enabled: List<SwipeAction>, disabled: List<SwipeAction>) {
-        val cleanEnabled = enabled.distinct()
-        val enabledSet = cleanEnabled.toSet()
-        val cleanDisabled = disabled.filter { it !in enabledSet }.distinct().toMutableList()
-        for (a in SwipeAction.values()) {
-            if (a !in enabledSet && a !in cleanDisabled) cleanDisabled.add(a)
-        }
-        setString(KEY_SWIPE_ENABLED_ACTIONS, cleanEnabled.joinToString(",") { it.key })
-        setString(KEY_SWIPE_DISABLED_ACTIONS, cleanDisabled.joinToString(",") { it.key })
-        cleanEnabled.firstOrNull()?.let { setString(KEY_SWIPE_ACTION, it.key) }
-    }
-
+    fun setSwipeActionsLists(enabled: List<SwipeAction>, disabled: List<SwipeAction>) = BalgramChatsConfig.setSwipeActionsLists(enabled, disabled)
     @JvmStatic
-    fun getPrimarySwipeAction(): SwipeAction? = getSwipeEnabledActions().firstOrNull()
+    fun getPrimarySwipeAction(): SwipeAction? = BalgramChatsConfig.getPrimarySwipeAction()
 
     // --- Message menu settings ---
     @JvmStatic
-    fun getMessageMenuStyle(): MessageMenuStyle {
-        val raw = if (isInitialized()) getString(KEY_MSG_MENU_STYLE, MessageMenuStyle.GLASS.key) else MessageMenuStyle.GLASS.key
-        return MessageMenuStyle.fromKey(raw)
-    }
-
+    fun getMessageMenuStyle(): MessageMenuStyle = BalgramChatsConfig.getMessageMenuStyle()
     @JvmStatic
-    fun setMessageMenuStyle(style: MessageMenuStyle) = setString(KEY_MSG_MENU_STYLE, style.key)
-
+    fun setMessageMenuStyle(style: MessageMenuStyle) = BalgramChatsConfig.setMessageMenuStyle(style)
     @JvmStatic
-    fun isMsgMenuLiftMessage(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_LIFT_MESSAGE, true) else true
-
+    fun isMsgMenuLiftMessage(): Boolean = BalgramChatsConfig.isMsgMenuLiftMessage()
     @JvmStatic
-    fun setMsgMenuLiftMessage(value: Boolean) = setBoolean(KEY_MSG_MENU_LIFT_MESSAGE, value)
-
+    fun setMsgMenuLiftMessage(value: Boolean) = BalgramChatsConfig.setMsgMenuLiftMessage(value)
     @JvmStatic
-    fun isMsgMenuGroupActions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_GROUP_ACTIONS, true) else true
-
+    fun isMsgMenuGroupActions(): Boolean = BalgramChatsConfig.isMsgMenuGroupActions()
     @JvmStatic
-    fun setMsgMenuGroupActions(value: Boolean) = setBoolean(KEY_MSG_MENU_GROUP_ACTIONS, value)
-
+    fun setMsgMenuGroupActions(value: Boolean) = BalgramChatsConfig.setMsgMenuGroupActions(value)
     @JvmStatic
-    fun isMsgMenuTts(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_TTS, true) else true
-
+    fun isMsgMenuTts(): Boolean = BalgramChatsConfig.isMsgMenuTts()
     @JvmStatic
-    fun setMsgMenuTts(value: Boolean) = setBoolean(KEY_MSG_MENU_TTS, value)
-
+    fun setMsgMenuTts(value: Boolean) = BalgramChatsConfig.setMsgMenuTts(value)
     @JvmStatic
-    fun isMsgMenuStt(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_STT, true) else true
-
+    fun isMsgMenuStt(): Boolean = BalgramChatsConfig.isMsgMenuStt()
     @JvmStatic
-    fun setMsgMenuStt(value: Boolean) = setBoolean(KEY_MSG_MENU_STT, value)
-
+    fun setMsgMenuStt(value: Boolean) = BalgramChatsConfig.setMsgMenuStt(value)
     @JvmStatic
-    fun isMsgMenuAi(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_AI, true) else true
-
+    fun isMsgMenuAi(): Boolean = BalgramChatsConfig.isMsgMenuAi()
     @JvmStatic
-    fun setMsgMenuAi(value: Boolean) = setBoolean(KEY_MSG_MENU_AI, value)
-
+    fun setMsgMenuAi(value: Boolean) = BalgramChatsConfig.setMsgMenuAi(value)
     @JvmStatic
-    fun isMsgMenuTranslate(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_TRANSLATE, true) else true
-
+    fun isMsgMenuTranslate(): Boolean = BalgramChatsConfig.isMsgMenuTranslate()
     @JvmStatic
-    fun setMsgMenuTranslate(value: Boolean) = setBoolean(KEY_MSG_MENU_TRANSLATE, value)
-
+    fun setMsgMenuTranslate(value: Boolean) = BalgramChatsConfig.setMsgMenuTranslate(value)
     @JvmStatic
-    fun isMsgMenuPin(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_PIN, true) else true
-
+    fun isMsgMenuPin(): Boolean = BalgramChatsConfig.isMsgMenuPin()
     @JvmStatic
-    fun setMsgMenuPin(value: Boolean) = setBoolean(KEY_MSG_MENU_PIN, value)
-
+    fun setMsgMenuPin(value: Boolean) = BalgramChatsConfig.setMsgMenuPin(value)
     @JvmStatic
-    fun isMsgMenuCopyLink(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_COPY_LINK, true) else true
-
+    fun isMsgMenuCopyLink(): Boolean = BalgramChatsConfig.isMsgMenuCopyLink()
     @JvmStatic
-    fun setMsgMenuCopyLink(value: Boolean) = setBoolean(KEY_MSG_MENU_COPY_LINK, value)
-
+    fun setMsgMenuCopyLink(value: Boolean) = BalgramChatsConfig.setMsgMenuCopyLink(value)
     @JvmStatic
-    fun isMsgMenuCopyPhoto(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_COPY_PHOTO, true) else true
-
+    fun isMsgMenuCopyPhoto(): Boolean = BalgramMediaConfig.isMsgMenuCopyPhoto()
     @JvmStatic
-    fun setMsgMenuCopyPhoto(value: Boolean) = setBoolean(KEY_MSG_MENU_COPY_PHOTO, value)
-
+    fun setMsgMenuCopyPhoto(value: Boolean) = BalgramMediaConfig.setMsgMenuCopyPhoto(value)
     @JvmStatic
-    fun isMsgMenuSave(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_SAVE, true) else true
-
+    fun isMsgMenuSave(): Boolean = BalgramChatsConfig.isMsgMenuSave()
     @JvmStatic
-    fun setMsgMenuSave(value: Boolean) = setBoolean(KEY_MSG_MENU_SAVE, value)
-
+    fun setMsgMenuSave(value: Boolean) = BalgramChatsConfig.setMsgMenuSave(value)
     @JvmStatic
-    fun isMsgMenuRepeat(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_REPEAT, true) else true
-
+    fun isMsgMenuRepeat(): Boolean = BalgramChatsConfig.isMsgMenuRepeat()
     @JvmStatic
-    fun setMsgMenuRepeat(value: Boolean) = setBoolean(KEY_MSG_MENU_REPEAT, value)
-
+    fun setMsgMenuRepeat(value: Boolean) = BalgramChatsConfig.setMsgMenuRepeat(value)
     @JvmStatic
-    fun isMsgMenuClear(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_CLEAR, true) else true
-
+    fun isMsgMenuClear(): Boolean = BalgramChatsConfig.isMsgMenuClear()
     @JvmStatic
-    fun setMsgMenuClear(value: Boolean) = setBoolean(KEY_MSG_MENU_CLEAR, value)
-
+    fun setMsgMenuClear(value: Boolean) = BalgramChatsConfig.setMsgMenuClear(value)
     @JvmStatic
-    fun isMsgMenuHistory(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_HISTORY, true) else true
-
+    fun isMsgMenuHistory(): Boolean = BalgramChatsConfig.isMsgMenuHistory()
     @JvmStatic
-    fun setMsgMenuHistory(value: Boolean) = setBoolean(KEY_MSG_MENU_HISTORY, value)
-
+    fun setMsgMenuHistory(value: Boolean) = BalgramChatsConfig.setMsgMenuHistory(value)
     @JvmStatic
-    fun isMsgMenuReport(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_REPORT, true) else true
-
+    fun isMsgMenuReport(): Boolean = BalgramChatsConfig.isMsgMenuReport()
     @JvmStatic
-    fun setMsgMenuReport(value: Boolean) = setBoolean(KEY_MSG_MENU_REPORT, value)
-
+    fun setMsgMenuReport(value: Boolean) = BalgramChatsConfig.setMsgMenuReport(value)
     @JvmStatic
-    fun isMsgMenuDetails(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MSG_MENU_DETAILS, true) else true
-
+    fun isMsgMenuDetails(): Boolean = BalgramChatsConfig.isMsgMenuDetails()
     @JvmStatic
-    fun setMsgMenuDetails(value: Boolean) = setBoolean(KEY_MSG_MENU_DETAILS, value)
-
+    fun setMsgMenuDetails(value: Boolean) = BalgramChatsConfig.setMsgMenuDetails(value)
     @JvmStatic
-    fun isUnlimitedSelectionEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_UNLIMITED_SELECTION, true) else true
-
+    fun isUnlimitedSelectionEnabled(): Boolean = BalgramMediaConfig.isUnlimitedSelectionEnabled()
     @JvmStatic
-    fun setUnlimitedSelectionEnabled(value: Boolean) = setBoolean(KEY_UNLIMITED_SELECTION, value)
-
+    fun setUnlimitedSelectionEnabled(value: Boolean) = BalgramMediaConfig.setUnlimitedSelectionEnabled(value)
     @JvmStatic
-    fun isRemoveMessageTail(): Boolean =
-        if (isInitialized()) getBoolean(KEY_REMOVE_MESSAGE_TAIL, false) else false
-
+    fun isRemoveMessageTail(): Boolean = BalgramMediaConfig.isRemoveMessageTail()
     @JvmStatic
-    fun setRemoveMessageTail(value: Boolean) = setBoolean(KEY_REMOVE_MESSAGE_TAIL, value)
-
+    fun setRemoveMessageTail(value: Boolean) = BalgramMediaConfig.setRemoveMessageTail(value)
     @JvmStatic
-    fun isEditedAsIcon(): Boolean =
-        if (isInitialized()) getBoolean(KEY_EDITED_AS_ICON, false) else false
-
+    fun isEditedAsIcon(): Boolean = BalgramMediaConfig.isEditedAsIcon()
     @JvmStatic
-    fun setEditedAsIcon(value: Boolean) = setBoolean(KEY_EDITED_AS_ICON, value)
-
+    fun setEditedAsIcon(value: Boolean) = BalgramMediaConfig.setEditedAsIcon(value)
     @JvmStatic
-    fun isShowOnlineIndicator(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SHOW_ONLINE_INDICATOR, false) else false
-
+    fun isShowOnlineIndicator(): Boolean = BalgramMediaConfig.isShowOnlineIndicator()
     @JvmStatic
-    fun setShowOnlineIndicator(value: Boolean) = setBoolean(KEY_SHOW_ONLINE_INDICATOR, value)
-
+    fun setShowOnlineIndicator(value: Boolean) = BalgramMediaConfig.setShowOnlineIndicator(value)
     @JvmStatic
-    fun isShowForwardCount(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SHOW_FORWARD_COUNT, false) else false
-
+    fun isShowForwardCount(): Boolean = BalgramChatsConfig.isShowForwardCount()
     @JvmStatic
-    fun setShowForwardCount(value: Boolean) = setBoolean(KEY_SHOW_FORWARD_COUNT, value)
-
+    fun setShowForwardCount(value: Boolean) = BalgramChatsConfig.setShowForwardCount(value)
     @JvmStatic
-    fun isHideShareButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SHARE_BUTTON, false) else false
-
+    fun isHideShareButton(): Boolean = BalgramMediaConfig.isHideShareButton()
     @JvmStatic
-    fun setHideShareButton(value: Boolean) = setBoolean(KEY_HIDE_SHARE_BUTTON, value)
-
+    fun setHideShareButton(value: Boolean) = BalgramMediaConfig.setHideShareButton(value)
     @JvmStatic
-    fun isPollResultsBeforeVote(): Boolean =
-        if (isInitialized()) getBoolean(KEY_POLL_RESULTS_BEFORE_VOTE, false) else false
-
+    fun isPollResultsBeforeVote(): Boolean = BalgramMediaConfig.isPollResultsBeforeVote()
     @JvmStatic
-    fun setPollResultsBeforeVote(value: Boolean) = setBoolean(KEY_POLL_RESULTS_BEFORE_VOTE, value)
-
+    fun setPollResultsBeforeVote(value: Boolean) = BalgramMediaConfig.setPollResultsBeforeVote(value)
     @JvmStatic
-    fun isWideChannelPosts(): Boolean =
-        if (isInitialized()) getBoolean(KEY_WIDE_CHANNEL_POSTS, false) else false
-
+    fun isWideChannelPosts(): Boolean = BalgramChatsConfig.isWideChannelPosts()
     @JvmStatic
-    fun setWideChannelPosts(value: Boolean) = setBoolean(KEY_WIDE_CHANNEL_POSTS, value)
-
+    fun setWideChannelPosts(value: Boolean) = BalgramChatsConfig.setWideChannelPosts(value)
     @JvmStatic
-    fun isHideKeyboardOnScroll(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_KEYBOARD_ON_SCROLL, false) else false
-
+    fun isHideKeyboardOnScroll(): Boolean = BalgramMediaConfig.isHideKeyboardOnScroll()
     @JvmStatic
-    fun setHideKeyboardOnScroll(value: Boolean) = setBoolean(KEY_HIDE_KEYBOARD_ON_SCROLL, value)
-
+    fun setHideKeyboardOnScroll(value: Boolean) = BalgramMediaConfig.setHideKeyboardOnScroll(value)
     @JvmStatic
-    fun isInteractiveKeyboardScrollEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_INTERACTIVE_KEYBOARD_SCROLL, true) else true
-
+    fun isInteractiveKeyboardScrollEnabled(): Boolean = BalgramMediaConfig.isInteractiveKeyboardScrollEnabled()
     @JvmStatic
-    fun setInteractiveKeyboardScrollEnabled(value: Boolean) = setBoolean(KEY_INTERACTIVE_KEYBOARD_SCROLL, value)
-
+    fun setInteractiveKeyboardScrollEnabled(value: Boolean) = BalgramMediaConfig.setInteractiveKeyboardScrollEnabled(value)
     @JvmStatic
-    fun isQuickAdminActions(): Boolean =
-        if (isInitialized()) getBoolean(KEY_QUICK_ADMIN_ACTIONS, false) else false
-
+    fun isQuickAdminActions(): Boolean = BalgramMediaConfig.isQuickAdminActions()
     @JvmStatic
-    fun setQuickAdminActions(value: Boolean) = setBoolean(KEY_QUICK_ADMIN_ACTIONS, value)
-
+    fun setQuickAdminActions(value: Boolean) = BalgramMediaConfig.setQuickAdminActions(value)
     @JvmStatic
-    fun isHideGreetingSticker(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_GREETING_STICKER, false) else false
-
+    fun isHideGreetingSticker(): Boolean = BalgramMediaConfig.isHideGreetingSticker()
     @JvmStatic
-    fun setHideGreetingSticker(value: Boolean) = setBoolean(KEY_HIDE_GREETING_STICKER, value)
-
+    fun setHideGreetingSticker(value: Boolean) = BalgramMediaConfig.setHideGreetingSticker(value)
     @JvmStatic
-    fun isCommaAfterMention(): Boolean =
-        if (isInitialized()) getBoolean(KEY_COMMA_AFTER_MENTION, true) else true
-
+    fun isCommaAfterMention(): Boolean = BalgramMediaConfig.isCommaAfterMention()
     @JvmStatic
-    fun setCommaAfterMention(value: Boolean) = setBoolean(KEY_COMMA_AFTER_MENTION, value)
-
+    fun setCommaAfterMention(value: Boolean) = BalgramMediaConfig.setCommaAfterMention(value)
     @JvmStatic
-    fun isHideSendAsButton(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SEND_AS_BUTTON, false) else false
-
+    fun isHideSendAsButton(): Boolean = BalgramMediaConfig.isHideSendAsButton()
     @JvmStatic
-    fun setHideSendAsButton(value: Boolean) = setBoolean(KEY_HIDE_SEND_AS_BUTTON, value)
-
+    fun setHideSendAsButton(value: Boolean) = BalgramMediaConfig.setHideSendAsButton(value)
     // Camera, Photo & Video
     @JvmStatic
-    fun isUseCameraX(): Boolean =
-        if (isInitialized()) getBoolean(KEY_USE_CAMERAX, false) else false
-
+    fun isUseCameraX(): Boolean = BalgramMediaConfig.isUseCameraX()
     @JvmStatic
-    fun setUseCameraX(value: Boolean) = setBoolean(KEY_USE_CAMERAX, value)
-
+    fun setUseCameraX(value: Boolean) = BalgramMediaConfig.setUseCameraX(value)
     @JvmStatic
-    fun getVideoMsgCamera(): VideoMsgCamera {
-        val raw = if (isInitialized()) getString(KEY_VIDEO_MSG_CAMERA, VideoMsgCamera.FRONT.key) else VideoMsgCamera.FRONT.key
-        return VideoMsgCamera.fromKey(raw)
-    }
-
+    fun getVideoMsgCamera(): VideoMsgCamera = BalgramMediaConfig.getVideoMsgCamera()
     @JvmStatic
-    fun setVideoMsgCamera(camera: VideoMsgCamera) = setString(KEY_VIDEO_MSG_CAMERA, camera.key)
-
+    fun setVideoMsgCamera(camera: VideoMsgCamera) = BalgramMediaConfig.setVideoMsgCamera(camera)
     @JvmStatic
-    fun isRememberLastCamera(): Boolean =
-        if (isInitialized()) getBoolean(KEY_REMEMBER_LAST_CAMERA, false) else false
-
+    fun isRememberLastCamera(): Boolean = BalgramMediaConfig.isRememberLastCamera()
     @JvmStatic
-    fun setRememberLastCamera(value: Boolean) = setBoolean(KEY_REMEMBER_LAST_CAMERA, value)
-
+    fun setRememberLastCamera(value: Boolean) = BalgramMediaConfig.setRememberLastCamera(value)
     @JvmStatic
-    fun isShowZoomSlider(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SHOW_ZOOM_SLIDER, true) else true
-
+    fun isShowZoomSlider(): Boolean = BalgramMediaConfig.isShowZoomSlider()
     @JvmStatic
-    fun setShowZoomSlider(value: Boolean) = setBoolean(KEY_SHOW_ZOOM_SLIDER, value)
-
+    fun setShowZoomSlider(value: Boolean) = BalgramMediaConfig.setShowZoomSlider(value)
     @JvmStatic
-    fun isStaticZoom(): Boolean =
-        if (isInitialized()) getBoolean(KEY_STATIC_ZOOM, false) else false
-
+    fun isStaticZoom(): Boolean = BalgramMediaConfig.isStaticZoom()
     @JvmStatic
-    fun setStaticZoom(value: Boolean) = setBoolean(KEY_STATIC_ZOOM, value)
-
+    fun setStaticZoom(value: Boolean) = BalgramMediaConfig.setStaticZoom(value)
     @JvmStatic
-    fun isAlwaysSendHd(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ALWAYS_SEND_HD, false) else false
-
+    fun isAlwaysSendHd(): Boolean = BalgramMediaConfig.isAlwaysSendHd()
     @JvmStatic
-    fun setAlwaysSendHd(value: Boolean) = setBoolean(KEY_ALWAYS_SEND_HD, value)
-
+    fun setAlwaysSendHd(value: Boolean) = BalgramMediaConfig.setAlwaysSendHd(value)
     @JvmStatic
-    fun isHideCameraTile(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_CAMERA_TILE, false) else false
-
+    fun isHideCameraTile(): Boolean = BalgramMediaConfig.isHideCameraTile()
     @JvmStatic
-    fun setHideCameraTile(value: Boolean) = setBoolean(KEY_HIDE_CAMERA_TILE, value)
-
+    fun setHideCameraTile(value: Boolean) = BalgramMediaConfig.setHideCameraTile(value)
     @JvmStatic
-    fun getDoubleTapSeekSeconds(): Int {
-        val raw = if (isInitialized()) getInt(KEY_DOUBLE_TAP_SEEK_SECONDS, DEFAULT_DOUBLE_TAP_SEEK_SECONDS) else DEFAULT_DOUBLE_TAP_SEEK_SECONDS
-        return when (raw) {
-            5, 10, 15 -> raw
-            else -> DEFAULT_DOUBLE_TAP_SEEK_SECONDS
-        }
-    }
-
+    fun getDoubleTapSeekSeconds(): Int = BalgramMediaConfig.getDoubleTapSeekSeconds()
     @JvmStatic
-    fun setDoubleTapSeekSeconds(seconds: Int) {
-        val s = when {
-            seconds <= 7 -> 5
-            seconds <= 12 -> 10
-            else -> 15
-        }
-        setInt(KEY_DOUBLE_TAP_SEEK_SECONDS, s)
-    }
-
+    fun setDoubleTapSeekSeconds(seconds: Int) = BalgramMediaConfig.setDoubleTapSeekSeconds(seconds)
     @JvmStatic
-    fun isPreferOriginalQuality(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PREFER_ORIGINAL_QUALITY, false) else false
-
+    fun isPreferOriginalQuality(): Boolean = BalgramMediaConfig.isPreferOriginalQuality()
     @JvmStatic
-    fun setPreferOriginalQuality(value: Boolean) = setBoolean(KEY_PREFER_ORIGINAL_QUALITY, value)
-
+    fun setPreferOriginalQuality(value: Boolean) = BalgramMediaConfig.setPreferOriginalQuality(value)
     @JvmStatic
-    fun isPipOnSwipe(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PIP_ON_SWIPE, false) else false
-
+    fun isPipOnSwipe(): Boolean = BalgramChatsConfig.isPipOnSwipe()
     @JvmStatic
-    fun setPipOnSwipe(value: Boolean) = setBoolean(KEY_PIP_ON_SWIPE, value)
-
+    fun setPipOnSwipe(value: Boolean) = BalgramChatsConfig.setPipOnSwipe(value)
     @JvmStatic
-    fun isUnmuteWithVolume(): Boolean =
-        if (isInitialized()) getBoolean(KEY_UNMUTE_WITH_VOLUME, true) else true
-
+    fun isUnmuteWithVolume(): Boolean = BalgramMediaConfig.isUnmuteWithVolume()
     @JvmStatic
-    fun setUnmuteWithVolume(value: Boolean) = setBoolean(KEY_UNMUTE_WITH_VOLUME, value)
-
+    fun setUnmuteWithVolume(value: Boolean) = BalgramMediaConfig.setUnmuteWithVolume(value)
     @JvmStatic
-    fun isVideoAutoPause(): Boolean =
-        isVideoAutoPauseChat() || isVideoAutoPauseBackground() || isVideoAutoPausePip()
-
+    fun isVideoAutoPause(): Boolean = BalgramMediaConfig.isVideoAutoPause()
     @JvmStatic
-    fun setVideoAutoPause(value: Boolean) {
-        setBoolean(KEY_VIDEO_AUTO_PAUSE, value)
-        setBoolean(KEY_VIDEO_AUTO_PAUSE_CHAT, value)
-    }
-
+    fun setVideoAutoPause(value: Boolean) = BalgramMediaConfig.setVideoAutoPause(value)
     @JvmStatic
-    fun isVideoAutoPauseChat(): Boolean =
-        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE_CHAT, getBoolean(KEY_VIDEO_AUTO_PAUSE, true)) else true
-
+    fun isVideoAutoPauseChat(): Boolean = BalgramMediaConfig.isVideoAutoPauseChat()
     @JvmStatic
-    fun setVideoAutoPauseChat(value: Boolean) {
-        setBoolean(KEY_VIDEO_AUTO_PAUSE_CHAT, value)
-        setBoolean(KEY_VIDEO_AUTO_PAUSE, value)
-    }
-
+    fun setVideoAutoPauseChat(value: Boolean) = BalgramMediaConfig.setVideoAutoPauseChat(value)
     @JvmStatic
-    fun isVideoAutoPauseBackground(): Boolean =
-        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE_BACKGROUND, false) else false
-
+    fun isVideoAutoPauseBackground(): Boolean = BalgramMediaConfig.isVideoAutoPauseBackground()
     @JvmStatic
-    fun setVideoAutoPauseBackground(value: Boolean) = setBoolean(KEY_VIDEO_AUTO_PAUSE_BACKGROUND, value)
-
+    fun setVideoAutoPauseBackground(value: Boolean) = BalgramMediaConfig.setVideoAutoPauseBackground(value)
     @JvmStatic
-    fun isVideoAutoPausePip(): Boolean =
-        if (isInitialized()) getBoolean(KEY_VIDEO_AUTO_PAUSE_PIP, false) else false
-
+    fun isVideoAutoPausePip(): Boolean = BalgramMediaConfig.isVideoAutoPausePip()
     @JvmStatic
-    fun setVideoAutoPausePip(value: Boolean) = setBoolean(KEY_VIDEO_AUTO_PAUSE_PIP, value)
+    fun setVideoAutoPausePip(value: Boolean) = BalgramMediaConfig.setVideoAutoPausePip(value)
 
     // --- Typed Stage 4: Extra Appearance / Interface Tweaks ---
     @JvmStatic
-    fun isUnifiedCornerRadius(): Boolean =
-        if (isInitialized()) getBoolean(KEY_UNIFIED_CORNER_RADIUS, false) else false
-
+    fun isUnifiedCornerRadius(): Boolean = BalgramThemeConfig.isUnifiedCornerRadius()
     @JvmStatic
-    fun setUnifiedCornerRadius(value: Boolean) = setBoolean(KEY_UNIFIED_CORNER_RADIUS, value)
-
+    fun setUnifiedCornerRadius(value: Boolean) = BalgramThemeConfig.setUnifiedCornerRadius(value)
     @JvmStatic
-    fun isCenterTitle(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CENTER_TITLE, false) else false
-
+    fun isCenterTitle(): Boolean = BalgramThemeConfig.isCenterTitle()
     @JvmStatic
-    fun setCenterTitle(value: Boolean) = setBoolean(KEY_CENTER_TITLE, value)
-
+    fun setCenterTitle(value: Boolean) = BalgramThemeConfig.setCenterTitle(value)
     @JvmStatic
-    fun isHideSearchBar(): Boolean =
-        if (isInitialized()) getBoolean(KEY_HIDE_SEARCH_BAR, false) else false
-
+    fun isHideSearchBar(): Boolean = BalgramThemeConfig.isHideSearchBar()
     @JvmStatic
-    fun setHideSearchBar(value: Boolean) = setBoolean(KEY_HIDE_SEARCH_BAR, value)
-
+    fun setHideSearchBar(value: Boolean) = BalgramThemeConfig.setHideSearchBar(value)
     @JvmStatic
-    fun isMiniSenderAvatars(): Boolean =
-        if (isInitialized()) getBoolean(KEY_MINI_SENDER_AVATARS, false) else false
-
+    fun isMiniSenderAvatars(): Boolean = BalgramThemeConfig.isMiniSenderAvatars()
     @JvmStatic
-    fun setMiniSenderAvatars(value: Boolean) = setBoolean(KEY_MINI_SENDER_AVATARS, value)
-
+    fun setMiniSenderAvatars(value: Boolean) = BalgramThemeConfig.setMiniSenderAvatars(value)
     @JvmStatic
-    fun getFolderTitlesStyle(): Int =
-        if (isInitialized()) getInt(KEY_FOLDER_TITLES_STYLE, FOLDER_TITLES_ICON_AND_TEXT).coerceIn(0, 2) else FOLDER_TITLES_ICON_AND_TEXT
-
+    fun getFolderTitlesStyle(): Int = BalgramThemeConfig.getFolderTitlesStyle()
     @JvmStatic
-    fun setFolderTitlesStyle(style: Int) = setInt(KEY_FOLDER_TITLES_STYLE, style.coerceIn(0, 2))
-
+    fun setFolderTitlesStyle(style: Int) = BalgramThemeConfig.setFolderTitlesStyle(style)
     @JvmStatic
-    fun isShowFolderCounters(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SHOW_FOLDER_COUNTERS, true) else true
-
+    fun isShowFolderCounters(): Boolean = BalgramThemeConfig.isShowFolderCounters()
     @JvmStatic
-    fun setShowFolderCounters(value: Boolean) = setBoolean(KEY_SHOW_FOLDER_COUNTERS, value)
-
+    fun setShowFolderCounters(value: Boolean) = BalgramThemeConfig.setShowFolderCounters(value)
     @JvmStatic
-    fun getSectionCornerRadiusDp(): Int =
-        if (isInitialized()) getInt(KEY_SECTION_CORNER_RADIUS_DP, DEFAULT_SECTION_CORNER_RADIUS_DP).coerceIn(0, 28) else DEFAULT_SECTION_CORNER_RADIUS_DP
-
+    fun getSectionCornerRadiusDp(): Int = BalgramThemeConfig.getSectionCornerRadiusDp()
     @JvmStatic
-    fun setSectionCornerRadiusDp(radiusDp: Int) = setInt(KEY_SECTION_CORNER_RADIUS_DP, radiusDp.coerceIn(0, 28))
-
+    fun setSectionCornerRadiusDp(radiusDp: Int) = BalgramThemeConfig.setSectionCornerRadiusDp(radiusDp)
     @JvmStatic
-    fun isSystemEmoji(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SYSTEM_EMOJI, false) else false
-
+    fun isSystemEmoji(): Boolean = BalgramThemeConfig.isSystemEmoji()
     @JvmStatic
-    fun setSystemEmoji(value: Boolean) = setBoolean(KEY_SYSTEM_EMOJI, value)
-
+    fun setSystemEmoji(value: Boolean) = BalgramThemeConfig.setSystemEmoji(value)
     @JvmStatic
-    fun isPerChatThemes(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PER_CHAT_THEMES, true) else true
-
+    fun isPerChatThemes(): Boolean = BalgramThemeConfig.isPerChatThemes()
     @JvmStatic
-    fun setPerChatThemes(value: Boolean) = setBoolean(KEY_PER_CHAT_THEMES, value)
+    fun setPerChatThemes(value: Boolean) = BalgramThemeConfig.setPerChatThemes(value)
 
     // --- Typed Stage 4: Privacy ---
     @JvmStatic
-    fun isHideBotsInBlocked(): Boolean = privacyBool(KEY_HIDE_BOTS_IN_BLOCKED, false)
-
+    fun isHideBotsInBlocked(): Boolean = BalgramAiSecurityConfig.isHideBotsInBlocked()
     @JvmStatic
-    fun setHideBotsInBlocked(value: Boolean) = setBoolean(KEY_HIDE_BOTS_IN_BLOCKED, value)
+    fun setHideBotsInBlocked(value: Boolean) = BalgramAiSecurityConfig.setHideBotsInBlocked(value)
 
     // --- Typed Stage 5.1: AI Assistant ---
     @JvmStatic
-    fun isAiEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_ENABLED, false) else false
-
+    fun isAiEnabled(): Boolean = BalgramAiSecurityConfig.isAiEnabled()
     @JvmStatic
-    fun setAiEnabled(value: Boolean) = setBoolean(KEY_AI_ENABLED, value)
-
+    fun setAiEnabled(value: Boolean) = BalgramAiSecurityConfig.setAiEnabled(value)
     @JvmStatic
-    fun getAiProvider(): AiProvider =
-        if (isInitialized()) AiProvider.fromKey(getString(KEY_AI_PROVIDER, AiProvider.OPENAI_COMPAT.key)) else AiProvider.OPENAI_COMPAT
-
+    fun getAiProvider(): AiProvider = BalgramAiSecurityConfig.getAiProvider()
     @JvmStatic
-    fun setAiProvider(provider: AiProvider) = setString(KEY_AI_PROVIDER, provider.key)
-
+    fun setAiProvider(provider: AiProvider) = BalgramAiSecurityConfig.setAiProvider(provider)
     @JvmStatic
-    fun getAiPreset(): AiPreset =
-        if (isInitialized()) AiPreset.fromKey(getString(KEY_AI_PRESET, AiPreset.OPENAI.key)) else AiPreset.OPENAI
-
+    fun getAiPreset(): AiPreset = BalgramAiSecurityConfig.getAiPreset()
     @JvmStatic
-    fun setAiPreset(preset: AiPreset) = setString(KEY_AI_PRESET, preset.key)
-
+    fun setAiPreset(preset: AiPreset) = BalgramAiSecurityConfig.setAiPreset(preset)
     @JvmStatic
-    fun getAiBaseUrl(): String {
-        val fallback = getAiPreset().defaultBaseUrl.ifEmpty { AiPreset.OPENAI.defaultBaseUrl }
-        val raw = if (isInitialized()) getString(KEY_AI_BASE_URL, fallback).trim() else fallback
-        return raw.ifEmpty { fallback }
-    }
-
+    fun getAiBaseUrl(): String = BalgramAiSecurityConfig.getAiBaseUrl()
     @JvmStatic
-    fun setAiBaseUrl(value: String) = setString(KEY_AI_BASE_URL, value.trim())
-
+    fun setAiBaseUrl(value: String) = BalgramAiSecurityConfig.setAiBaseUrl(value)
     @JvmStatic
-    fun getAiApiKey(): String = getSecretValue(KEY_AI_API_KEY)
-
+    fun getAiApiKey(): String = BalgramAiSecurityConfig.getAiApiKey()
     @JvmStatic
-    fun setAiApiKey(value: String) = setSecretValue(KEY_AI_API_KEY, value)
-
+    fun setAiApiKey(value: String) = BalgramAiSecurityConfig.setAiApiKey(value)
     @JvmStatic
-    fun getAiModel(): String {
-        val fallback = getAiPreset().defaultModel
-        val raw = if (isInitialized()) getString(KEY_AI_MODEL, fallback).trim() else fallback
-        return raw.ifEmpty { fallback }
-    }
-
+    fun getAiModel(): String = BalgramAiSecurityConfig.getAiModel()
     @JvmStatic
-    fun setAiModel(value: String) = setString(KEY_AI_MODEL, value.trim())
-
+    fun setAiModel(value: String) = BalgramAiSecurityConfig.setAiModel(value)
     @JvmStatic
-    fun getAiSystemPrompt(): String {
-        val raw = if (isInitialized()) getString(KEY_AI_SYSTEM_PROMPT, DEFAULT_AI_SYSTEM_PROMPT) else DEFAULT_AI_SYSTEM_PROMPT
-        return raw.ifBlank { DEFAULT_AI_SYSTEM_PROMPT }
-    }
-
+    fun getAiSystemPrompt(): String = BalgramAiSecurityConfig.getAiSystemPrompt()
     @JvmStatic
-    fun setAiSystemPrompt(value: String) =
-        setString(KEY_AI_SYSTEM_PROMPT, value.trim().ifEmpty { DEFAULT_AI_SYSTEM_PROMPT })
-
+    fun setAiSystemPrompt(value: String) = BalgramAiSecurityConfig.setAiSystemPrompt(value)
     @JvmStatic
-    fun getAiTemperaturePercent(): Int =
-        if (isInitialized()) getInt(KEY_AI_TEMPERATURE_PERCENT, DEFAULT_AI_TEMPERATURE_PERCENT).coerceIn(0, 200) else DEFAULT_AI_TEMPERATURE_PERCENT
-
+    fun getAiTemperaturePercent(): Int = BalgramAiSecurityConfig.getAiTemperaturePercent()
     @JvmStatic
-    fun setAiTemperaturePercent(value: Int) = setInt(KEY_AI_TEMPERATURE_PERCENT, value.coerceIn(0, 200))
-
+    fun setAiTemperaturePercent(value: Int) = BalgramAiSecurityConfig.setAiTemperaturePercent(value)
     @JvmStatic
-    fun getAiTemperature(): Float = getAiTemperaturePercent() / 100f
-
+    fun getAiTemperature(): Float = BalgramAiSecurityConfig.getAiTemperature()
     @JvmStatic
-    fun getAiServicesJson(): String {
-        if (!isInitialized()) return ""
-        val raw = getString(KEY_AI_SERVICES_JSON, "")
-        val ctx = appContext
-        return if (ctx != null) hydrateAiServiceKeys(ctx, raw) else raw
-    }
-
+    fun getAiServicesJson(): String = BalgramAiSecurityConfig.getAiServicesJson()
     @JvmStatic
-    fun setAiServicesJson(json: String) {
-        val ctx = appContext
-        val sanitized = if (ctx != null) (stripAndStoreAiServiceKeys(ctx, json) ?: json) else json
-        setString(KEY_AI_SERVICES_JSON, sanitized)
-    }
-
+    fun setAiServicesJson(json: String) = BalgramAiSecurityConfig.setAiServicesJson(json)
     @JvmStatic
-    fun getAiActiveServiceId(): String =
-        if (isInitialized()) getString(KEY_AI_ACTIVE_SERVICE_ID, "") else ""
-
+    fun getAiActiveServiceId(): String = BalgramAiSecurityConfig.getAiActiveServiceId()
     @JvmStatic
-    fun setAiActiveServiceId(id: String) = setString(KEY_AI_ACTIVE_SERVICE_ID, id.trim())
-
+    fun setAiActiveServiceId(id: String) = BalgramAiSecurityConfig.setAiActiveServiceId(id)
     @JvmStatic
-    fun isAiAutoRetryParams(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_AUTO_RETRY_PARAMS, true) else true
-
+    fun isAiAutoRetryParams(): Boolean = BalgramAiSecurityConfig.isAiAutoRetryParams()
     @JvmStatic
-    fun setAiAutoRetryParams(value: Boolean) = setBoolean(KEY_AI_AUTO_RETRY_PARAMS, value)
-
+    fun setAiAutoRetryParams(value: Boolean) = BalgramAiSecurityConfig.setAiAutoRetryParams(value)
     @JvmStatic
-    fun getAiRolesJson(): String =
-        if (isInitialized()) getString(KEY_AI_ROLES_JSON, "") else ""
-
+    fun getAiRolesJson(): String = BalgramAiSecurityConfig.getAiRolesJson()
     @JvmStatic
-    fun setAiRolesJson(json: String) = setString(KEY_AI_ROLES_JSON, json)
-
+    fun setAiRolesJson(json: String) = BalgramAiSecurityConfig.setAiRolesJson(json)
     @JvmStatic
-    fun getAiActiveRoleId(): String =
-        if (isInitialized()) getString(KEY_AI_ACTIVE_ROLE_ID, "assistant").ifBlank { "assistant" } else "assistant"
-
+    fun getAiActiveRoleId(): String = BalgramAiSecurityConfig.getAiActiveRoleId()
     @JvmStatic
-    fun setAiActiveRoleId(id: String) = setString(KEY_AI_ACTIVE_ROLE_ID, id.trim().ifBlank { "assistant" })
-
+    fun setAiActiveRoleId(id: String) = BalgramAiSecurityConfig.setAiActiveRoleId(id)
     @JvmStatic
-    fun getAiHistoryLimit(): Int =
-        if (isInitialized()) getInt(KEY_AI_HISTORY_LIMIT, 10).coerceIn(0, 20) else 10
-
+    fun getAiHistoryLimit(): Int = BalgramAiSecurityConfig.getAiHistoryLimit()
     @JvmStatic
-    fun setAiHistoryLimit(limit: Int) = setInt(KEY_AI_HISTORY_LIMIT, limit.coerceIn(0, 20))
-
+    fun setAiHistoryLimit(limit: Int) = BalgramAiSecurityConfig.setAiHistoryLimit(limit)
     @JvmStatic
-    fun isAiTgEditorEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_TG_EDITOR_ENABLED, false) else false
-
+    fun isAiTgEditorEnabled(): Boolean = BalgramAiSecurityConfig.isAiTgEditorEnabled()
     @JvmStatic
-    fun setAiTgEditorEnabled(value: Boolean) = setBoolean(KEY_AI_TG_EDITOR_ENABLED, value)
-
+    fun setAiTgEditorEnabled(value: Boolean) = BalgramAiSecurityConfig.setAiTgEditorEnabled(value)
     @JvmStatic
-    fun isAiTgSummaryEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_TG_SUMMARY_ENABLED, false) else false
-
+    fun isAiTgSummaryEnabled(): Boolean = BalgramAiSecurityConfig.isAiTgSummaryEnabled()
     @JvmStatic
-    fun setAiTgSummaryEnabled(value: Boolean) = setBoolean(KEY_AI_TG_SUMMARY_ENABLED, value)
-
+    fun setAiTgSummaryEnabled(value: Boolean) = BalgramAiSecurityConfig.setAiTgSummaryEnabled(value)
     @JvmStatic
-    fun isAiStreaming(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_STREAMING, true) else true
-
+    fun isAiStreaming(): Boolean = BalgramAiSecurityConfig.isAiStreaming()
     @JvmStatic
-    fun setAiStreaming(value: Boolean) = setBoolean(KEY_AI_STREAMING, value)
-
+    fun setAiStreaming(value: Boolean) = BalgramAiSecurityConfig.setAiStreaming(value)
     @JvmStatic
-    fun isAiResponseOnly(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_RESPONSE_ONLY, false) else false
-
+    fun isAiResponseOnly(): Boolean = BalgramAiSecurityConfig.isAiResponseOnly()
     @JvmStatic
-    fun setAiResponseOnly(value: Boolean) = setBoolean(KEY_AI_RESPONSE_ONLY, value)
-
+    fun setAiResponseOnly(value: Boolean) = BalgramAiSecurityConfig.setAiResponseOnly(value)
     @JvmStatic
-    fun isAiReplyAsQuote(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AI_REPLY_AS_QUOTE, true) else true
-
+    fun isAiReplyAsQuote(): Boolean = BalgramAiSecurityConfig.isAiReplyAsQuote()
     @JvmStatic
-    fun setAiReplyAsQuote(value: Boolean) = setBoolean(KEY_AI_REPLY_AS_QUOTE, value)
+    fun setAiReplyAsQuote(value: Boolean) = BalgramAiSecurityConfig.setAiReplyAsQuote(value)
 
     // --- Typed Stage 5.2: Speech (STT & TTS) ---
     @JvmStatic
-    fun isSttEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_STT_ENABLED, false) else false
-
+    fun isSttEnabled(): Boolean = BalgramAiSecurityConfig.isSttEnabled()
     @JvmStatic
-    fun setSttEnabled(value: Boolean) = setBoolean(KEY_STT_ENABLED, value)
-
+    fun setSttEnabled(value: Boolean) = BalgramAiSecurityConfig.setSttEnabled(value)
     @JvmStatic
-    fun getSttEngine(): SttEngine =
-        if (isInitialized()) SttEngine.fromKey(getString(KEY_STT_ENGINE, SttEngine.GROQ.key)) else SttEngine.GROQ
-
+    fun getSttEngine(): SttEngine = BalgramAiSecurityConfig.getSttEngine()
     @JvmStatic
-    fun setSttEngine(engine: SttEngine) = setString(KEY_STT_ENGINE, engine.key)
-
+    fun setSttEngine(engine: SttEngine) = BalgramAiSecurityConfig.setSttEngine(engine)
     @JvmStatic
-    fun getSttGroqApiKey(): String = getSecretValue(KEY_STT_GROQ_API_KEY)
-
+    fun getSttGroqApiKey(): String = BalgramAiSecurityConfig.getSttGroqApiKey()
     @JvmStatic
-    fun setSttGroqApiKey(key: String) = setSecretValue(KEY_STT_GROQ_API_KEY, key)
-
+    fun setSttGroqApiKey(key: String) = BalgramAiSecurityConfig.setSttGroqApiKey(key)
     @JvmStatic
-    fun getSttGroqModel(): SttGroqModel =
-        if (isInitialized()) SttGroqModel.fromId(getString(KEY_STT_GROQ_MODEL, SttGroqModel.TURBO.id)) else SttGroqModel.TURBO
-
+    fun getSttGroqModel(): SttGroqModel = BalgramAiSecurityConfig.getSttGroqModel()
     @JvmStatic
-    fun setSttGroqModel(model: SttGroqModel) = setString(KEY_STT_GROQ_MODEL, model.id)
-
+    fun setSttGroqModel(model: SttGroqModel) = BalgramAiSecurityConfig.setSttGroqModel(model)
     @JvmStatic
-    fun getSttLanguage(): SttLanguage =
-        if (isInitialized()) SttLanguage.fromCode(getString(KEY_STT_LANGUAGE, SttLanguage.AUTO.code)) else SttLanguage.AUTO
-
+    fun getSttLanguage(): SttLanguage = BalgramAiSecurityConfig.getSttLanguage()
     @JvmStatic
-    fun setSttLanguage(language: SttLanguage) = setString(KEY_STT_LANGUAGE, language.code)
-
+    fun setSttLanguage(language: SttLanguage) = BalgramAiSecurityConfig.setSttLanguage(language)
     @JvmStatic
-    fun getSttLocalModelPath(): String =
-        if (isInitialized()) getString(KEY_STT_LOCAL_MODEL_PATH, "").trim() else ""
-
+    fun getSttLocalModelPath(): String = BalgramAiSecurityConfig.getSttLocalModelPath()
     @JvmStatic
-    fun setSttLocalModelPath(path: String) = setString(KEY_STT_LOCAL_MODEL_PATH, path.trim())
-
+    fun setSttLocalModelPath(path: String) = BalgramAiSecurityConfig.setSttLocalModelPath(path)
     @JvmStatic
-    fun getSttLocalModelName(): String =
-        if (isInitialized()) getString(KEY_STT_LOCAL_MODEL_NAME, "").trim() else ""
-
+    fun getSttLocalModelName(): String = BalgramAiSecurityConfig.getSttLocalModelName()
     @JvmStatic
-    fun setSttLocalModelName(name: String) = setString(KEY_STT_LOCAL_MODEL_NAME, name.trim())
-
+    fun setSttLocalModelName(name: String) = BalgramAiSecurityConfig.setSttLocalModelName(name)
     @JvmStatic
-    fun isTtsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TTS_ENABLED, false) else false
-
+    fun isTtsEnabled(): Boolean = BalgramAiSecurityConfig.isTtsEnabled()
     @JvmStatic
-    fun setTtsEnabled(value: Boolean) = setBoolean(KEY_TTS_ENABLED, value)
-
+    fun setTtsEnabled(value: Boolean) = BalgramAiSecurityConfig.setTtsEnabled(value)
     @JvmStatic
-    fun getTtsVoiceName(): String =
-        if (isInitialized()) getString(KEY_TTS_VOICE_NAME, "").trim() else ""
-
+    fun getTtsVoiceName(): String = BalgramAiSecurityConfig.getTtsVoiceName()
     @JvmStatic
-    fun setTtsVoiceName(name: String) = setString(KEY_TTS_VOICE_NAME, name.trim())
-
+    fun setTtsVoiceName(name: String) = BalgramAiSecurityConfig.setTtsVoiceName(name)
     @JvmStatic
-    fun getTtsSpeechRatePercent(): Int =
-        if (isInitialized()) getInt(KEY_TTS_SPEECH_RATE_PERCENT, DEFAULT_TTS_RATE_PERCENT).coerceIn(50, 200) else DEFAULT_TTS_RATE_PERCENT
-
+    fun getTtsSpeechRatePercent(): Int = BalgramAiSecurityConfig.getTtsSpeechRatePercent()
     @JvmStatic
-    fun setTtsSpeechRatePercent(percent: Int) = setInt(KEY_TTS_SPEECH_RATE_PERCENT, percent.coerceIn(50, 200))
-
+    fun setTtsSpeechRatePercent(percent: Int) = BalgramAiSecurityConfig.setTtsSpeechRatePercent(percent)
     @JvmStatic
-    fun getTtsSpeechRate(): Float = getTtsSpeechRatePercent() / 100f
-
+    fun getTtsSpeechRate(): Float = BalgramAiSecurityConfig.getTtsSpeechRate()
     @JvmStatic
-    fun getTtsPitchPercent(): Int =
-        if (isInitialized()) getInt(KEY_TTS_PITCH_PERCENT, DEFAULT_TTS_PITCH_PERCENT).coerceIn(50, 150) else DEFAULT_TTS_PITCH_PERCENT
-
+    fun getTtsPitchPercent(): Int = BalgramAiSecurityConfig.getTtsPitchPercent()
     @JvmStatic
-    fun setTtsPitchPercent(percent: Int) = setInt(KEY_TTS_PITCH_PERCENT, percent.coerceIn(50, 150))
-
+    fun setTtsPitchPercent(percent: Int) = BalgramAiSecurityConfig.setTtsPitchPercent(percent)
     @JvmStatic
-    fun getTtsPitch(): Float = getTtsPitchPercent() / 100f
+    fun getTtsPitch(): Float = BalgramAiSecurityConfig.getTtsPitch()
 
     // --- Independent Ad Hiding ---
     @JvmStatic
-    fun isHideAdsEnabled(): Boolean =
-        if (isInitialized()) {
-            when {
-                contains(KEY_HIDE_ADS) -> getBoolean(KEY_HIDE_ADS, false)
-                contains(KEY_LOCAL_PREMIUM_HIDE_ADS) -> getBoolean(KEY_LOCAL_PREMIUM_HIDE_ADS, false)
-                else -> false
-            }
-        } else {
-            false
-        }
-
+    fun isHideAdsEnabled(): Boolean = BalgramGeneralConfig.isHideAdsEnabled()
     @JvmStatic
-    fun setHideAdsEnabled(value: Boolean) {
-        setBoolean(KEY_HIDE_ADS, value)
-    }
+    fun setHideAdsEnabled(value: Boolean) = BalgramGeneralConfig.setHideAdsEnabled(value)
 
     // --- Legacy Local Premium (removed — safe no-ops for backward compatibility) ---
     @JvmStatic
-    fun isLocalPremiumEnabled(): Boolean = false
-
+    fun isLocalPremiumEnabled(): Boolean = BalgramGeneralConfig.isLocalPremiumEnabled()
     @JvmStatic
-    fun setLocalPremiumEnabled(value: Boolean) {
-        // Removed: no-op to preserve backward compatibility with legacy callers/backups.
-    }
-
+    fun setLocalPremiumEnabled(value: Boolean) = BalgramGeneralConfig.setLocalPremiumEnabled(value)
     @JvmStatic
-    fun isLocalPremiumHideAds(): Boolean = isHideAdsEnabled()
-
+    fun isLocalPremiumHideAds(): Boolean = BalgramGeneralConfig.isLocalPremiumHideAds()
     @JvmStatic
-    fun setLocalPremiumHideAds(value: Boolean) = setHideAdsEnabled(value)
-
+    fun setLocalPremiumHideAds(value: Boolean) = BalgramGeneralConfig.setLocalPremiumHideAds(value)
     @JvmStatic
-    fun isLocalPremiumUnlockIcons(): Boolean = true
-
+    fun isLocalPremiumUnlockIcons(): Boolean = BalgramGeneralConfig.isLocalPremiumUnlockIcons()
     @JvmStatic
-    fun setLocalPremiumUnlockIcons(value: Boolean) { }
-
+    fun setLocalPremiumUnlockIcons(value: Boolean) = BalgramGeneralConfig.setLocalPremiumUnlockIcons(value)
     @JvmStatic
-    fun isLocalPremiumEmojiStatus(): Boolean = false
-
+    fun isLocalPremiumEmojiStatus(): Boolean = BalgramGeneralConfig.isLocalPremiumEmojiStatus()
     @JvmStatic
-    fun setLocalPremiumEmojiStatus(value: Boolean) { }
-
+    fun setLocalPremiumEmojiStatus(value: Boolean) = BalgramGeneralConfig.setLocalPremiumEmojiStatus(value)
     @JvmStatic
-    fun isLocalPremiumEmoji(): Boolean = false
-
+    fun isLocalPremiumEmoji(): Boolean = BalgramGeneralConfig.isLocalPremiumEmoji()
     @JvmStatic
-    fun setLocalPremiumEmoji(value: Boolean) { }
-
+    fun setLocalPremiumEmoji(value: Boolean) = BalgramGeneralConfig.setLocalPremiumEmoji(value)
     @JvmStatic
-    fun isLocalPremiumHidePromo(): Boolean = false
-
+    fun isLocalPremiumHidePromo(): Boolean = BalgramGeneralConfig.isLocalPremiumHidePromo()
     @JvmStatic
-    fun setLocalPremiumHidePromo(value: Boolean) { }
-
+    fun setLocalPremiumHidePromo(value: Boolean) = BalgramGeneralConfig.setLocalPremiumHidePromo(value)
     @JvmStatic
-    fun isLocalPremiumRemoveUiLimits(): Boolean = false
-
+    fun isLocalPremiumRemoveUiLimits(): Boolean = BalgramGeneralConfig.isLocalPremiumRemoveUiLimits()
     @JvmStatic
-    fun setLocalPremiumRemoveUiLimits(value: Boolean) { }
-
+    fun setLocalPremiumRemoveUiLimits(value: Boolean) = BalgramGeneralConfig.setLocalPremiumRemoveUiLimits(value)
     @JvmStatic
-    fun isLocalPremiumBadge(): Boolean = false
-
+    fun isLocalPremiumBadge(): Boolean = BalgramGeneralConfig.isLocalPremiumBadge()
     @JvmStatic
-    fun setLocalPremiumBadge(value: Boolean) { }
-
+    fun setLocalPremiumBadge(value: Boolean) = BalgramGeneralConfig.setLocalPremiumBadge(value)
     @JvmStatic
-    fun getLocalPremiumStatusDocId(): Long = 0L
-
+    fun getLocalPremiumStatusDocId(): Long = BalgramGeneralConfig.getLocalPremiumStatusDocId()
     @JvmStatic
-    fun setLocalPremiumStatusDocId(docId: Long) { }
-
+    fun setLocalPremiumStatusDocId(docId: Long) = BalgramGeneralConfig.setLocalPremiumStatusDocId(docId)
     @JvmStatic
-    fun getLocalPremiumNameColorId(): Int = -1
-
+    fun getLocalPremiumNameColorId(): Int = BalgramGeneralConfig.getLocalPremiumNameColorId()
     @JvmStatic
-    fun setLocalPremiumNameColorId(colorId: Int) { }
-
+    fun setLocalPremiumNameColorId(colorId: Int) = BalgramGeneralConfig.setLocalPremiumNameColorId(colorId)
     @JvmStatic
-    fun getLocalPremiumNameEmojiId(): Long = 0L
-
+    fun getLocalPremiumNameEmojiId(): Long = BalgramGeneralConfig.getLocalPremiumNameEmojiId()
     @JvmStatic
-    fun setLocalPremiumNameEmojiId(emojiId: Long) { }
-
+    fun setLocalPremiumNameEmojiId(emojiId: Long) = BalgramGeneralConfig.setLocalPremiumNameEmojiId(emojiId)
     @JvmStatic
-    fun getLocalPremiumProfileColorId(): Int = -1
-
+    fun getLocalPremiumProfileColorId(): Int = BalgramGeneralConfig.getLocalPremiumProfileColorId()
     @JvmStatic
-    fun setLocalPremiumProfileColorId(colorId: Int) { }
-
+    fun setLocalPremiumProfileColorId(colorId: Int) = BalgramGeneralConfig.setLocalPremiumProfileColorId(colorId)
     @JvmStatic
-    fun getLocalPremiumProfileEmojiId(): Long = 0L
-
+    fun getLocalPremiumProfileEmojiId(): Long = BalgramGeneralConfig.getLocalPremiumProfileEmojiId()
     @JvmStatic
-    fun setLocalPremiumProfileEmojiId(emojiId: Long) { }
+    fun setLocalPremiumProfileEmojiId(emojiId: Long) = BalgramGeneralConfig.setLocalPremiumProfileEmojiId(emojiId)
 
     // --- Typed Stage 6: Analytics & Crashlogs ---
     @JvmStatic
-    fun isAnalyticsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ANALYTICS_ENABLED, false) else false
-
+    fun isAnalyticsEnabled(): Boolean = BalgramAiSecurityConfig.isAnalyticsEnabled()
     @JvmStatic
-    fun setAnalyticsEnabled(value: Boolean) = setBoolean(KEY_ANALYTICS_ENABLED, value)
-
+    fun setAnalyticsEnabled(value: Boolean) = BalgramAiSecurityConfig.setAnalyticsEnabled(value)
     @JvmStatic
-    fun isTelemetryConsentShown(): Boolean =
-        if (isInitialized()) getBoolean(KEY_TELEMETRY_CONSENT_SHOWN, false) else false
-
+    fun isTelemetryConsentShown(): Boolean = BalgramAiSecurityConfig.isTelemetryConsentShown()
     @JvmStatic
-    fun setTelemetryConsentShown(value: Boolean) = setBoolean(KEY_TELEMETRY_CONSENT_SHOWN, value)
+    fun setTelemetryConsentShown(value: Boolean) = BalgramAiSecurityConfig.setTelemetryConsentShown(value)
 
     // --- Typed Stage 2: Ayu DB encryption & retention TTL ---
     @JvmStatic
-    fun isAyuDbEncryptionEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_AYU_DB_ENCRYPTION_ENABLED, false) else false
-
+    fun isAyuDbEncryptionEnabled(): Boolean = BalgramGhostConfig.isAyuDbEncryptionEnabled()
     @JvmStatic
-    fun setAyuDbEncryptionEnabled(value: Boolean) = setBoolean(KEY_AYU_DB_ENCRYPTION_ENABLED, value)
-
+    fun setAyuDbEncryptionEnabled(value: Boolean) = BalgramGhostConfig.setAyuDbEncryptionEnabled(value)
     @JvmStatic
-    fun getAyuRetentionDays(): Int =
-        if (isInitialized()) getInt(KEY_AYU_RETENTION_DAYS, DEFAULT_AYU_RETENTION_DAYS).coerceIn(0, 3650) else DEFAULT_AYU_RETENTION_DAYS
-
+    fun getAyuRetentionDays(): Int = BalgramGhostConfig.getAyuRetentionDays()
     @JvmStatic
-    fun setAyuRetentionDays(days: Int) = setInt(KEY_AYU_RETENTION_DAYS, days.coerceIn(0, 3650))
-
+    fun setAyuRetentionDays(days: Int) = BalgramGhostConfig.setAyuRetentionDays(days)
     @JvmStatic
-    fun getAyuLastPruneMs(): Long =
-        if (isInitialized()) getLong(KEY_AYU_LAST_PRUNE_MS, 0L) else 0L
-
+    fun getAyuLastPruneMs(): Long = BalgramGhostConfig.getAyuLastPruneMs()
     @JvmStatic
-    fun setAyuLastPruneMs(timestampMs: Long) = setLong(KEY_AYU_LAST_PRUNE_MS, timestampMs.coerceAtLeast(0L))
-
+    fun setAyuLastPruneMs(timestampMs: Long) = BalgramGhostConfig.setAyuLastPruneMs(timestampMs)
     @JvmStatic
-    fun getAnalyticsInstallId(): String =
-        if (isInitialized()) getString(KEY_ANALYTICS_INSTALL_ID, "") else ""
-
+    fun getAnalyticsInstallId(): String = BalgramAiSecurityConfig.getAnalyticsInstallId()
     @JvmStatic
-    fun setAnalyticsInstallId(value: String) = setString(KEY_ANALYTICS_INSTALL_ID, value.trim())
-
+    fun setAnalyticsInstallId(value: String) = BalgramAiSecurityConfig.setAnalyticsInstallId(value)
     @JvmStatic
-    fun getAnalyticsLastAppStart(): Long =
-        if (isInitialized()) getLong(KEY_ANALYTICS_LAST_APP_START, 0L) else 0L
-
+    fun getAnalyticsLastAppStart(): Long = BalgramAiSecurityConfig.getAnalyticsLastAppStart()
     @JvmStatic
-    fun setAnalyticsLastAppStart(timestampMs: Long) = setLong(KEY_ANALYTICS_LAST_APP_START, timestampMs)
-
+    fun setAnalyticsLastAppStart(timestampMs: Long) = BalgramAiSecurityConfig.setAnalyticsLastAppStart(timestampMs)
     @JvmStatic
-    fun getAnalyticsLastSentDate(): String =
-        if (isInitialized()) getString(KEY_ANALYTICS_LAST_SENT_DATE, "") else ""
-
+    fun getAnalyticsLastSentDate(): String = BalgramAiSecurityConfig.getAnalyticsLastSentDate()
     @JvmStatic
-    fun setAnalyticsLastSentDate(utcDate: String) = setString(KEY_ANALYTICS_LAST_SENT_DATE, utcDate)
-
+    fun setAnalyticsLastSentDate(utcDate: String) = BalgramAiSecurityConfig.setAnalyticsLastSentDate(utcDate)
     @JvmStatic
-    fun getAnalyticsLastAttemptMs(): Long =
-        if (isInitialized()) getLong(KEY_ANALYTICS_LAST_ATTEMPT_MS, 0L) else 0L
-
+    fun getAnalyticsLastAttemptMs(): Long = BalgramAiSecurityConfig.getAnalyticsLastAttemptMs()
     @JvmStatic
-    fun setAnalyticsLastAttemptMs(timestampMs: Long) = setLong(KEY_ANALYTICS_LAST_ATTEMPT_MS, timestampMs)
-
+    fun setAnalyticsLastAttemptMs(timestampMs: Long) = BalgramAiSecurityConfig.setAnalyticsLastAttemptMs(timestampMs)
     @JvmStatic
-    fun getAnalyticsLastError(): String =
-        if (isInitialized()) getString(KEY_ANALYTICS_LAST_ERROR, "") else ""
-
+    fun getAnalyticsLastError(): String = BalgramAiSecurityConfig.getAnalyticsLastError()
     @JvmStatic
-    fun setAnalyticsLastError(error: String) = setString(KEY_ANALYTICS_LAST_ERROR, error)
-
+    fun setAnalyticsLastError(error: String) = BalgramAiSecurityConfig.setAnalyticsLastError(error)
     @JvmStatic
-    fun getAnalyticsLastSource(): String =
-        if (isInitialized()) getString(KEY_ANALYTICS_LAST_SOURCE, "") else ""
-
+    fun getAnalyticsLastSource(): String = BalgramAiSecurityConfig.getAnalyticsLastSource()
     @JvmStatic
-    fun setAnalyticsLastSource(source: String) = setString(KEY_ANALYTICS_LAST_SOURCE, source)
+    fun setAnalyticsLastSource(source: String) = BalgramAiSecurityConfig.setAnalyticsLastSource(source)
 
     // --- Noise suppression ---
     @JvmStatic
-    fun isNoiseSuppressionEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_NOISE_SUPPRESSION_ENABLED, false) else false
-
+    fun isNoiseSuppressionEnabled(): Boolean = BalgramMediaConfig.isNoiseSuppressionEnabled()
     @JvmStatic
-    fun setNoiseSuppressionEnabled(enabled: Boolean) = setBoolean(KEY_NOISE_SUPPRESSION_ENABLED, enabled)
-
+    fun setNoiseSuppressionEnabled(enabled: Boolean) = BalgramMediaConfig.setNoiseSuppressionEnabled(enabled)
     @JvmStatic
-    fun getNoiseSuppressionLevel(): NoiseSuppressionLevel =
-        if (isInitialized()) {
-            NoiseSuppressionLevel.fromKey(getString(KEY_NOISE_SUPPRESSION_LEVEL, NoiseSuppressionLevel.MEDIUM.key))
-        } else {
-            NoiseSuppressionLevel.MEDIUM
-        }
-
+    fun getNoiseSuppressionLevel(): NoiseSuppressionLevel = BalgramMediaConfig.getNoiseSuppressionLevel()
     @JvmStatic
-    fun setNoiseSuppressionLevel(level: NoiseSuppressionLevel) =
-        setString(KEY_NOISE_SUPPRESSION_LEVEL, level.key)
-
+    fun setNoiseSuppressionLevel(level: NoiseSuppressionLevel) = BalgramMediaConfig.setNoiseSuppressionLevel(level)
     @JvmStatic
-    fun getNoiseSuppressionStrengthPercent(): Int = getNoiseSuppressionLevel().strengthPercent
+    fun getNoiseSuppressionStrengthPercent(): Int = BalgramMediaConfig.getNoiseSuppressionStrengthPercent()
 
     // --- Round video front-camera screen flash ---
     @JvmStatic
-    fun isRoundVideoFlashEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ROUND_VIDEO_FLASH_ENABLED, false) else false
-
+    fun isRoundVideoFlashEnabled(): Boolean = BalgramMediaConfig.isRoundVideoFlashEnabled()
     @JvmStatic
-    fun setRoundVideoFlashEnabled(enabled: Boolean) = setBoolean(KEY_ROUND_VIDEO_FLASH_ENABLED, enabled)
-
+    fun setRoundVideoFlashEnabled(enabled: Boolean) = BalgramMediaConfig.setRoundVideoFlashEnabled(enabled)
     @JvmStatic
-    fun getRoundVideoFlashColor(): RoundVideoFlashColor =
-        if (isInitialized()) {
-            RoundVideoFlashColor.fromKey(getString(KEY_ROUND_VIDEO_FLASH_COLOR, RoundVideoFlashColor.WHITE.key))
-        } else {
-            RoundVideoFlashColor.WHITE
-        }
-
+    fun getRoundVideoFlashColor(): RoundVideoFlashColor = BalgramMediaConfig.getRoundVideoFlashColor()
     @JvmStatic
-    fun setRoundVideoFlashColor(color: RoundVideoFlashColor) {
-        setString(KEY_ROUND_VIDEO_FLASH_COLOR, color.key)
-        setBoolean(KEY_ROUND_VIDEO_FLASH_USE_CUSTOM, false)
-    }
-
+    fun setRoundVideoFlashColor(color: RoundVideoFlashColor) = BalgramMediaConfig.setRoundVideoFlashColor(color)
     @JvmStatic
-    fun isRoundVideoFlashUseCustom(): Boolean =
-        if (isInitialized()) getBoolean(KEY_ROUND_VIDEO_FLASH_USE_CUSTOM, false) else false
-
+    fun isRoundVideoFlashUseCustom(): Boolean = BalgramMediaConfig.isRoundVideoFlashUseCustom()
     @JvmStatic
-    fun getRoundVideoFlashCustomColor(): Int =
-        if (isInitialized()) getInt(KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR, 0xFFFF4D9E.toInt()) else 0xFFFF4D9E.toInt()
-
+    fun getRoundVideoFlashCustomColor(): Int = BalgramMediaConfig.getRoundVideoFlashCustomColor()
     @JvmStatic
-    fun setRoundVideoFlashCustomColor(argb: Int) {
-        setInt(KEY_ROUND_VIDEO_FLASH_CUSTOM_COLOR, argb or 0xFF000000.toInt())
-        setBoolean(KEY_ROUND_VIDEO_FLASH_USE_CUSTOM, true)
-    }
-
+    fun setRoundVideoFlashCustomColor(argb: Int) = BalgramMediaConfig.setRoundVideoFlashCustomColor(argb)
     @JvmStatic
-    fun getRoundVideoFlashEffectiveColor(): Int =
-        if (isRoundVideoFlashUseCustom()) {
-            getRoundVideoFlashCustomColor() or 0xFF000000.toInt()
-        } else {
-            getRoundVideoFlashColor().colorArgb or 0xFF000000.toInt()
-        }
-
+    fun getRoundVideoFlashEffectiveColor(): Int = BalgramMediaConfig.getRoundVideoFlashEffectiveColor()
     @JvmStatic
-    fun isNoticeDismissed(noticeId: String): Boolean {
-        if (!isInitialized() || noticeId.isBlank()) return false
-        val raw = getString(KEY_DISMISSED_NOTICE_IDS, "")
-        if (raw.isBlank()) return false
-        return raw.split('\n').contains(noticeId.trim())
-    }
-
+    fun isNoticeDismissed(noticeId: String): Boolean = BalgramMediaConfig.isNoticeDismissed(noticeId)
     @JvmStatic
-    fun dismissNoticeId(noticeId: String) {
-        if (!isInitialized() || noticeId.isBlank()) return
-        val cur = getString(KEY_DISMISSED_NOTICE_IDS, "")
-            .split('\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toMutableSet()
-        cur.add(noticeId.trim())
-        // Keep last 50 dismissed IDs
-        val trimmed = if (cur.size > 50) cur.toList().takeLast(50) else cur.toList()
-        setString(KEY_DISMISSED_NOTICE_IDS, trimmed.joinToString("\n"))
-    }
-
+    fun dismissNoticeId(noticeId: String) = BalgramMediaConfig.dismissNoticeId(noticeId)
     @JvmStatic
-    fun getAnalyticsLastStatus(): String =
-        if (isInitialized()) getString(KEY_ANALYTICS_LAST_STATUS, "") else ""
-
+    fun getAnalyticsLastStatus(): String = BalgramAiSecurityConfig.getAnalyticsLastStatus()
     @JvmStatic
-    fun setAnalyticsLastStatus(status: String) = setString(KEY_ANALYTICS_LAST_STATUS, status)
-
+    fun setAnalyticsLastStatus(status: String) = BalgramAiSecurityConfig.setAnalyticsLastStatus(status)
     @JvmStatic
-    fun isCrashUploadEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_CRASH_UPLOAD_ENABLED, false) else false
-
+    fun isCrashUploadEnabled(): Boolean = BalgramAiSecurityConfig.isCrashUploadEnabled()
     @JvmStatic
-    fun setCrashUploadEnabled(value: Boolean) = setBoolean(KEY_CRASH_UPLOAD_ENABLED, value)
-
+    fun setCrashUploadEnabled(value: Boolean) = BalgramAiSecurityConfig.setCrashUploadEnabled(value)
     @JvmStatic
-    fun getCrashLastSentFile(): String =
-        if (isInitialized()) getString(KEY_CRASH_LAST_SENT_FILE, "") else ""
-
+    fun getCrashLastSentFile(): String = BalgramAiSecurityConfig.getCrashLastSentFile()
     @JvmStatic
-    fun setCrashLastSentFile(fileName: String) = setString(KEY_CRASH_LAST_SENT_FILE, fileName.trim())
+    fun setCrashLastSentFile(fileName: String) = BalgramAiSecurityConfig.setCrashLastSentFile(fileName)
 
     // --- Typed Run B: Advanced Music Player ---
     @JvmStatic
-    fun isPlayerAdaptiveBg(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PLAYER_ADAPTIVE_BG, true) else true
-
+    fun isPlayerAdaptiveBg(): Boolean = BalgramPlayerConfig.isPlayerAdaptiveBg()
     @JvmStatic
-    fun setPlayerAdaptiveBg(value: Boolean) = setBoolean(KEY_PLAYER_ADAPTIVE_BG, value)
-
+    fun setPlayerAdaptiveBg(value: Boolean) = BalgramPlayerConfig.setPlayerAdaptiveBg(value)
     @JvmStatic
-    fun isPlayerQuickBar(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PLAYER_QUICK_BAR, true) else true
-
+    fun isPlayerQuickBar(): Boolean = BalgramPlayerConfig.isPlayerQuickBar()
     @JvmStatic
-    fun setPlayerQuickBar(value: Boolean) = setBoolean(KEY_PLAYER_QUICK_BAR, value)
-
+    fun setPlayerQuickBar(value: Boolean) = BalgramPlayerConfig.setPlayerQuickBar(value)
     @JvmStatic
-    fun isPlayerSaveLongPos(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PLAYER_SAVE_LONG_POS, true) else true
-
+    fun isPlayerSaveLongPos(): Boolean = BalgramPlayerConfig.isPlayerSaveLongPos()
     @JvmStatic
-    fun setPlayerSaveLongPos(value: Boolean) = setBoolean(KEY_PLAYER_SAVE_LONG_POS, value)
-
+    fun setPlayerSaveLongPos(value: Boolean) = BalgramPlayerConfig.setPlayerSaveLongPos(value)
     @JvmStatic
-    fun getPlayerLongPosThresholdMin(): Int =
-        if (isInitialized()) getInt(KEY_PLAYER_LONG_POS_THRESHOLD_MIN, 10).coerceIn(1, 30) else 10
-
+    fun getPlayerLongPosThresholdMin(): Int = BalgramPlayerConfig.getPlayerLongPosThresholdMin()
     @JvmStatic
-    fun setPlayerLongPosThresholdMin(minutes: Int) =
-        setInt(KEY_PLAYER_LONG_POS_THRESHOLD_MIN, minutes.coerceIn(1, 30))
-
+    fun setPlayerLongPosThresholdMin(minutes: Int) = BalgramPlayerConfig.setPlayerLongPosThresholdMin(minutes)
     @JvmStatic
-    fun isPlayerRecapTracking(): Boolean =
-        if (isInitialized()) getBoolean(KEY_PLAYER_RECAP_TRACKING, true) else true
-
+    fun isPlayerRecapTracking(): Boolean = BalgramPlayerConfig.isPlayerRecapTracking()
     @JvmStatic
-    fun setPlayerRecapTracking(value: Boolean) = setBoolean(KEY_PLAYER_RECAP_TRACKING, value)
-
+    fun setPlayerRecapTracking(value: Boolean) = BalgramPlayerConfig.setPlayerRecapTracking(value)
     @JvmStatic
-    fun isDynamicMusicPlayerEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_DYNAMIC_MUSIC_PLAYER, true) else true
-
+    fun isDynamicMusicPlayerEnabled(): Boolean = BalgramPlayerConfig.isDynamicMusicPlayerEnabled()
     @JvmStatic
-    fun setDynamicMusicPlayerEnabled(value: Boolean) = setBoolean(KEY_DYNAMIC_MUSIC_PLAYER, value)
+    fun setDynamicMusicPlayerEnabled(value: Boolean) = BalgramPlayerConfig.setDynamicMusicPlayerEnabled(value)
 
     // --- Typed Run B: Wallet Card Customization ---
     @JvmStatic
-    fun getWalletCardCustomJson(): String =
-        if (isInitialized()) getString(KEY_WALLET_CARD_CUSTOM_JSON, "") else ""
-
+    fun getWalletCardCustomJson(): String = BalgramThemeConfig.getWalletCardCustomJson()
     @JvmStatic
-    fun setWalletCardCustomJson(json: String) = setString(KEY_WALLET_CARD_CUSTOM_JSON, json)
+    fun setWalletCardCustomJson(json: String) = BalgramThemeConfig.setWalletCardCustomJson(json)
 
     // --- Legacy Local Telegram Business (removed — safe no-ops) ---
     @JvmStatic
-    fun isLocalBusinessEnabled(): Boolean = false
-
+    fun isLocalBusinessEnabled(): Boolean = BalgramGeneralConfig.isLocalBusinessEnabled()
     @JvmStatic
-    fun setLocalBusinessEnabled(value: Boolean) { }
-
+    fun setLocalBusinessEnabled(value: Boolean) = BalgramGeneralConfig.setLocalBusinessEnabled(value)
     @JvmStatic
-    fun getLocalBusinessDataJson(): String = ""
-
+    fun getLocalBusinessDataJson(): String = BalgramGeneralConfig.getLocalBusinessDataJson()
     @JvmStatic
-    fun setLocalBusinessDataJson(json: String) { }
-
+    fun setLocalBusinessDataJson(json: String) = BalgramGeneralConfig.setLocalBusinessDataJson(json)
     @JvmStatic
-    fun getLocalBusinessStateJson(): String = ""
-
+    fun getLocalBusinessStateJson(): String = BalgramGeneralConfig.getLocalBusinessStateJson()
     @JvmStatic
-    fun setLocalBusinessStateJson(json: String) { }
+    fun setLocalBusinessStateJson(json: String) = BalgramGeneralConfig.setLocalBusinessStateJson(json)
 
     // --- Typed Element Ordering (Dock, Drawer, Dialogs Menu / Header) ---
-    private fun normalizeOrder(raw: String, defaults: List<String>): List<String> {
-        if (raw.isBlank()) return defaults
-        val allowed = defaults.toHashSet()
-        val result = ArrayList<String>(defaults.size)
-        val seen = HashSet<String>(defaults.size)
-        for (part in raw.split(',')) {
-            val key = part.trim()
-            if (key.isNotEmpty() && allowed.contains(key) && seen.add(key)) {
-                result.add(key)
-            }
-        }
-        for (def in defaults) {
-            if (seen.add(def)) {
-                result.add(def)
-            }
-        }
-        return result
-    }
-
     @JvmStatic
-    fun getDockOrderCsv(): String =
-        if (isInitialized()) getString(KEY_DOCK_ORDER, DEFAULT_DOCK_ORDER.joinToString(","))
-        else DEFAULT_DOCK_ORDER.joinToString(",")
-
+    fun getDockOrderCsv(): String = BalgramThemeConfig.getDockOrderCsv()
     @JvmStatic
-    fun getDockOrder(): List<String> = normalizeOrder(getDockOrderCsv(), DEFAULT_DOCK_ORDER)
-
+    fun getDockOrder(): List<String> = BalgramThemeConfig.getDockOrder()
     @JvmStatic
-    fun setDockOrder(keys: List<String>) {
-        val norm = normalizeOrder(keys.joinToString(","), DEFAULT_DOCK_ORDER)
-        setString(KEY_DOCK_ORDER, norm.joinToString(","))
-    }
-
+    fun setDockOrder(keys: List<String>) = BalgramThemeConfig.setDockOrder(keys)
     @JvmStatic
-    fun resetDockOrder() = setString(KEY_DOCK_ORDER, DEFAULT_DOCK_ORDER.joinToString(","))
-
+    fun resetDockOrder() = BalgramThemeConfig.resetDockOrder()
     @JvmStatic
-    fun getDrawerOrderCsv(): String =
-        if (isInitialized()) getString(KEY_DRAWER_ORDER, DEFAULT_DRAWER_ORDER.joinToString(","))
-        else DEFAULT_DRAWER_ORDER.joinToString(",")
-
+    fun getDrawerOrderCsv(): String = BalgramThemeConfig.getDrawerOrderCsv()
     @JvmStatic
-    fun getDrawerOrder(): List<String> = normalizeOrder(getDrawerOrderCsv(), DEFAULT_DRAWER_ORDER)
-
+    fun getDrawerOrder(): List<String> = BalgramThemeConfig.getDrawerOrder()
     @JvmStatic
-    fun setDrawerOrder(keys: List<String>) {
-        val norm = normalizeOrder(keys.joinToString(","), DEFAULT_DRAWER_ORDER)
-        setString(KEY_DRAWER_ORDER, norm.joinToString(","))
-    }
-
+    fun setDrawerOrder(keys: List<String>) = BalgramThemeConfig.setDrawerOrder(keys)
     @JvmStatic
-    fun resetDrawerOrder() = setString(KEY_DRAWER_ORDER, DEFAULT_DRAWER_ORDER.joinToString(","))
-
+    fun resetDrawerOrder() = BalgramThemeConfig.resetDrawerOrder()
     @JvmStatic
-    fun getDialogsMenuOrderCsv(): String =
-        if (isInitialized()) getString(KEY_DIALOGS_MENU_ORDER, DEFAULT_DIALOGS_MENU_ORDER.joinToString(","))
-        else DEFAULT_DIALOGS_MENU_ORDER.joinToString(",")
-
+    fun getDialogsMenuOrderCsv(): String = BalgramThemeConfig.getDialogsMenuOrderCsv()
     @JvmStatic
-    fun getDialogsMenuOrder(): List<String> =
-        normalizeOrder(getDialogsMenuOrderCsv(), DEFAULT_DIALOGS_MENU_ORDER)
-
+    fun getDialogsMenuOrder(): List<String> = BalgramThemeConfig.getDialogsMenuOrder()
     @JvmStatic
-    fun setDialogsMenuOrder(keys: List<String>) {
-        val norm = normalizeOrder(keys.joinToString(","), DEFAULT_DIALOGS_MENU_ORDER)
-        setString(KEY_DIALOGS_MENU_ORDER, norm.joinToString(","))
-    }
-
+    fun setDialogsMenuOrder(keys: List<String>) = BalgramThemeConfig.setDialogsMenuOrder(keys)
     @JvmStatic
-    fun resetDialogsMenuOrder() =
-        setString(KEY_DIALOGS_MENU_ORDER, DEFAULT_DIALOGS_MENU_ORDER.joinToString(","))
+    fun resetDialogsMenuOrder() = BalgramThemeConfig.resetDialogsMenuOrder()
 
     // --- Typed No Referral ---
     @JvmStatic
-    fun isNoRefHighlightEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_NOREF_HIGHLIGHT_ENABLED, false) else false
-
+    fun isNoRefHighlightEnabled(): Boolean = BalgramChatsConfig.isNoRefHighlightEnabled()
     @JvmStatic
-    fun setNoRefHighlightEnabled(value: Boolean) = setBoolean(KEY_NOREF_HIGHLIGHT_ENABLED, value)
-
+    fun setNoRefHighlightEnabled(value: Boolean) = BalgramChatsConfig.setNoRefHighlightEnabled(value)
     @JvmStatic
-    fun getNoRefHighlightColor(): Int =
-        if (isInitialized()) getInt(KEY_NOREF_HIGHLIGHT_COLOR, DEFAULT_NOREF_HIGHLIGHT_COLOR)
-        else DEFAULT_NOREF_HIGHLIGHT_COLOR
-
+    fun getNoRefHighlightColor(): Int = BalgramChatsConfig.getNoRefHighlightColor()
     @JvmStatic
-    fun setNoRefHighlightColor(color: Int) = setInt(KEY_NOREF_HIGHLIGHT_COLOR, color)
-
+    fun setNoRefHighlightColor(color: Int) = BalgramChatsConfig.setNoRefHighlightColor(color)
     @JvmStatic
-    fun isNoRefAskOnOpen(): Boolean =
-        if (isInitialized()) getBoolean(KEY_NOREF_ASK_ON_OPEN, true) else true
-
+    fun isNoRefAskOnOpen(): Boolean = BalgramChatsConfig.isNoRefAskOnOpen()
     @JvmStatic
-    fun setNoRefAskOnOpen(value: Boolean) = setBoolean(KEY_NOREF_ASK_ON_OPEN, value)
-
+    fun setNoRefAskOnOpen(value: Boolean) = BalgramChatsConfig.setNoRefAskOnOpen(value)
     @JvmStatic
-    fun isNoRefOpenBotWithoutRef(): Boolean =
-        if (isInitialized()) getBoolean(KEY_NOREF_OPEN_BOT_WITHOUT_REF, true) else true
-
+    fun isNoRefOpenBotWithoutRef(): Boolean = BalgramChatsConfig.isNoRefOpenBotWithoutRef()
     @JvmStatic
-    fun setNoRefOpenBotWithoutRef(value: Boolean) = setBoolean(KEY_NOREF_OPEN_BOT_WITHOUT_REF, value)
-
+    fun setNoRefOpenBotWithoutRef(value: Boolean) = BalgramChatsConfig.setNoRefOpenBotWithoutRef(value)
     @JvmStatic
-    fun isNoRefOnlySelectedChats(): Boolean =
-        if (isInitialized()) getBoolean(KEY_NOREF_ONLY_SELECTED_CHATS, false) else false
-
+    fun isNoRefOnlySelectedChats(): Boolean = BalgramChatsConfig.isNoRefOnlySelectedChats()
     @JvmStatic
-    fun setNoRefOnlySelectedChats(value: Boolean) = setBoolean(KEY_NOREF_ONLY_SELECTED_CHATS, value)
-
+    fun setNoRefOnlySelectedChats(value: Boolean) = BalgramChatsConfig.setNoRefOnlySelectedChats(value)
     @JvmStatic
-    fun getNoRefChatIds(): String =
-        if (isInitialized()) getString(KEY_NOREF_CHAT_IDS, "") else ""
-
+    fun getNoRefChatIds(): String = BalgramChatsConfig.getNoRefChatIds()
     @JvmStatic
-    fun setNoRefChatIds(csv: String) = setString(KEY_NOREF_CHAT_IDS, csv.trim())
+    fun setNoRefChatIds(csv: String) = BalgramChatsConfig.setNoRefChatIds(csv)
 
     // --- Typed Seasonal & Holiday decorations ---
     @JvmStatic
-    fun isSeasonalDecorationsEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SEASONAL_DECORATIONS_ENABLED, true) else true
-
+    fun isSeasonalDecorationsEnabled(): Boolean = BalgramThemeConfig.isSeasonalDecorationsEnabled()
     @JvmStatic
-    fun setSeasonalDecorationsEnabled(enabled: Boolean) =
-        setBooleanCommit(KEY_SEASONAL_DECORATIONS_ENABLED, enabled)
-
+    fun setSeasonalDecorationsEnabled(enabled: Boolean) = BalgramThemeConfig.setSeasonalDecorationsEnabled(enabled)
     @JvmStatic
-    fun hasSeasonalCache(): Boolean =
-        isInitialized() && contains(KEY_SEASONAL_MODE) && getString(KEY_SEASONAL_MODE, "").isNotBlank()
-
+    fun hasSeasonalCache(): Boolean = BalgramThemeConfig.hasSeasonalCache()
     @JvmStatic
-    fun getSeasonalMode(): String =
-        if (isInitialized()) getString(KEY_SEASONAL_MODE, "auto").ifBlank { "auto" } else "auto"
-
+    fun getSeasonalMode(): String = BalgramThemeConfig.getSeasonalMode()
     @JvmStatic
-    fun getSeasonalTheme(): String =
-        if (isInitialized()) getString(KEY_SEASONAL_THEME, "none").ifBlank { "none" } else "none"
-
+    fun getSeasonalTheme(): String = BalgramThemeConfig.getSeasonalTheme()
     @JvmStatic
-    fun getSeasonalResolvedTheme(): String =
-        if (isInitialized()) getString(KEY_SEASONAL_RESOLVED_THEME, "") else ""
-
+    fun getSeasonalResolvedTheme(): String = BalgramThemeConfig.getSeasonalResolvedTheme()
     @JvmStatic
-    fun getSeasonalLastSyncMs(): Long =
-        if (isInitialized()) getLong(KEY_SEASONAL_LAST_SYNC_MS, 0L) else 0L
-
+    fun getSeasonalLastSyncMs(): Long = BalgramThemeConfig.getSeasonalLastSyncMs()
     @JvmStatic
-    fun setSeasonalCache(mode: String, theme: String, resolvedTheme: String, syncTimeMs: Long) {
-        if (!isInitialized()) return
-        requirePrefs().edit()
-            .putString(KEY_SEASONAL_MODE, mode.trim().lowercase())
-            .putString(KEY_SEASONAL_THEME, theme.trim().lowercase())
-            .putString(KEY_SEASONAL_RESOLVED_THEME, resolvedTheme.trim().lowercase())
-            .putLong(KEY_SEASONAL_LAST_SYNC_MS, syncTimeMs)
-            .commit()
-        notifyChanged(KEY_SEASONAL_RESOLVED_THEME)
-    }
+    fun setSeasonalCache(mode: String, theme: String, resolvedTheme: String, syncTimeMs: Long) = BalgramThemeConfig.setSeasonalCache(mode, theme, resolvedTheme, syncTimeMs)
 
     // --- Typed Global Icon Packs ---
     @JvmStatic
-    fun getIconPackId(): String =
-        if (isInitialized()) getString(KEY_ICON_PACK_ID, DEFAULT_ICON_PACK_ID).trim().ifEmpty { DEFAULT_ICON_PACK_ID } else DEFAULT_ICON_PACK_ID
-
+    fun getIconPackId(): String = BalgramThemeConfig.getIconPackId()
     @JvmStatic
-    fun setIconPackId(packId: String) =
-        setStringCommit(KEY_ICON_PACK_ID, packId.trim().lowercase().ifEmpty { DEFAULT_ICON_PACK_ID })
-
+    fun setIconPackId(packId: String) = BalgramThemeConfig.setIconPackId(packId)
     @JvmStatic
-    fun isSeasonalIconsSyncEnabled(): Boolean =
-        if (isInitialized()) getBoolean(KEY_SEASONAL_ICONS_SYNC, true) else true
-
+    fun isSeasonalIconsSyncEnabled(): Boolean = BalgramThemeConfig.isSeasonalIconsSyncEnabled()
     @JvmStatic
-    fun setSeasonalIconsSyncEnabled(enabled: Boolean) =
-        setBooleanCommit(KEY_SEASONAL_ICONS_SYNC, enabled)
+    fun setSeasonalIconsSyncEnabled(enabled: Boolean) = BalgramThemeConfig.setSeasonalIconsSyncEnabled(enabled)
 }
