@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  balGram Pure resource shrinker guardrails (complements existing raw/tg_keep.xml).
+  Protects resources resolved dynamically via Resources.getIdentifier(...) in
+  BalgramIconPackManager and alternate launcher icon aliases, plus security/backup XMLs
+  and referenced raw assets when release/standalone builds run with shrinkResources=true
+  and android.r8.optimizedResourceShrinking=true.
+
+  Verify on a release/standalone APK build before shipping (needs-device-verify).
+-->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/bgip_*,@drawable/ic_launcher_balgram_*,@mipmap/ic_launcher_balgram_*,@xml/backup_rules,@xml/data_extraction_rules,@xml/network_security_config,@raw/info,@raw/error,@raw/ic_delete,@raw/ic_download,@raw/saved_messages,@raw/default_pattern"
+    tools:keep="@drawable/bgip_*,@drawable/bgip_sl_*,@drawable/bgip_sb_*,@drawable/bgip_pm_*,@drawable/bgip_ios_*,@drawable/bgip_mr_*,@drawable/bgip_sg_*,@drawable/bgip_sea_*,@mipmap/ic_launcher_balgram_*,@drawable/ic_launcher_balgram_*,@drawable/ic_fg_balgram_*,@drawable/ic_bg_balgram_*,@drawable/ic_mono_balgram_pure,@xml/backup_rules,@xml/data_extraction_rules,@xml/network_security_config,@raw/info,@raw/error,@raw/ic_delete,@raw/ic_download,@raw/saved_messages,@raw/default_pattern"
     tools:shrinkMode="safe" />

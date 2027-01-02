@@ -1,0 +1,39 @@
+# CODEOWNERS template for balGram Pure
+# Replace @oworg0 with GitHub teams (e.g., @oworg0/android-core) as collaborators join.
+# Lines matched later in this file take precedence over earlier patterns.
+
+# Default owner
+*                                                   @oworg0
+
+# Custom balGram Pure code
+/TMessagesProj/src/main/java/com/balgram/pure/      @oworg0
+
+# Upstream Telegram hooks — require extra care for 13.5.0+ rebases
+/TMessagesProj/src/main/java/org/telegram/          @oworg0
+/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java               @oworg0
+/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java            @oworg0
+/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java  @oworg0
+/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java      @oworg0
+/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java   @oworg0
+/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java             @oworg0
+/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BaseFragment.java     @oworg0
+/TMessagesProj/src/main/java/org/telegram/messenger/SharedConfig.java        @oworg0
+
+# Shrinker & resource guardrails
+/TMessagesProj/src/main/res/raw/keep.xml            @oworg0
+/TMessagesProj/src/main/res/raw/tg_keep.xml         @oworg0
+/TMessagesProj/proguard-rules.pro                   @oworg0
+
+# Native / CMake / Submodules
+/TMessagesProj/jni/                                 @oworg0
+/.gitmodules                                        @oworg0
+
+# Build configuration, CI, tooling & security policy
+/.github/                                           @oworg0
+/Tools/                                             @oworg0
+/gradle.properties                                  @oworg0
+/build.gradle                                       @oworg0
+/TMessagesProj/build.gradle                         @oworg0
+/TMessagesProj_App/build.gradle                     @oworg0
+/SECURITY.md                                        @oworg0
+/docs/                                              @oworg0

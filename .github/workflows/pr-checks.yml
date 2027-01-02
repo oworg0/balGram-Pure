@@ -1,0 +1,284 @@
+name: PR Static Checks & Guardrails
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_gradle_placeholders:
+        description: 'Run unverified Gradle/NDK placeholder checks (fails until submodules/SDK are verified)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Static Guardrails (No NDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check --quiet pyyaml
+
+      - name: Validate YAML syntax
+        run: |
+          python - <<'PY'
+          import pathlib, sys, yaml
+
+          targets = sorted(
+              list(pathlib.Path(".github").rglob("*.yml"))
+              + list(pathlib.Path(".github").rglob("*.yaml"))
+          )
+          if not targets:
+              print("No YAML files found under .github/", file=sys.stderr)
+              sys.exit(1)
+
+          for path in targets:
+              with path.open("r", encoding="utf-8") as fh:
+                  yaml.safe_load(fh)
+              print(f"YAML OK: {path}")
+          PY
+
+      - name: Validate JSON syntax
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys
+
+          files = subprocess.check_output(["git", "ls-files", "*.json"], text=True).splitlines()
+          errors = []
+          for path in files:
+              try:
+                  with open(path, "r", encoding="utf-8-sig") as fh:
+                      json.load(fh)
+              except Exception as exc:
+                  errors.append(f"{path}: {exc}")
+
+          if errors:
+              for err in errors:
+                  print(f"JSON ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+          print(f"JSON OK: validated {len(files)} tracked files")
+          PY
+
+      - name: Validate Python syntax & update_scambase self-test
+        run: |
+          python - <<'PY'
+          import py_compile, subprocess, sys
+
+          files = subprocess.check_output(["git", "ls-files", "*.py"], text=True).splitlines()
+          for path in files:
+              py_compile.compile(path, doraise=True)
+              print(f"PY OK: {path}")
+          PY
+          python Tools/update_scambase.py --self-test
+
+      - name: Validate keep.xml and icon pack coverage
+        run: |
+          python - <<'PY'
+          import fnmatch, pathlib, re, sys
+          import xml.etree.ElementTree as ET
+
+          keep_files = [
+              pathlib.Path("TMessagesProj/src/main/res/raw/keep.xml"),
+              pathlib.Path("TMessagesProj/src/main/res/raw/tg_keep.xml"),
+          ]
+          patterns = []
+          tools_keep_attr = "{http://schemas.android.com/tools}keep"
+
+          for kp in keep_files:
+              if not kp.is_file():
+                  print(f"MISSING: {kp}", file=sys.stderr)
+                  sys.exit(1)
+              root = ET.parse(kp).getroot()
+              raw_keep = root.attrib.get(tools_keep_attr, "")
+              if kp.name == "keep.xml" and not raw_keep.strip():
+                  print(f"ERROR: {kp} has empty tools:keep", file=sys.stderr)
+                  sys.exit(1)
+              for item in raw_keep.split(","):
+                  item = item.strip()
+                  if item:
+                      patterns.append(item)
+              print(f"XML OK: {kp}")
+
+          drawable_patterns = [p.split("/", 1)[1] for p in patterns if p.startswith("@drawable/")]
+          required_prefixes = ["bgip_sl_", "bgip_sb_", "bgip_pm_", "bgip_ios_", "bgip_mr_", "bgip_sg_", "bgip_sea_"]
+          bgip_files = sorted(pathlib.Path("TMessagesProj/src/main/res").glob("drawable*/bgip_*"))
+          if not bgip_files:
+              print("WARNING: No bgip_* drawables found")
+              sys.exit(0)
+
+          uncovered = []
+          for f in bgip_files:
+              name = f.name.split(".", 1)[0]
+              if not any(fnmatch.fnmatchcase(name, pat) for pat in drawable_patterns):
+                  uncovered.append(str(f))
+
+          missing_prefixes = [
+              pfx for pfx in required_prefixes
+              if not any(fnmatch.fnmatchcase(pfx + "sample", pat) for pat in drawable_patterns)
+          ]
+          if missing_prefixes or uncovered:
+              if missing_prefixes:
+                  print(f"ERROR: keep.xml missing prefixes: {missing_prefixes}", file=sys.stderr)
+              if uncovered:
+                  print(f"ERROR: {len(uncovered)} bgip_* drawables not matched by keep.xml", file=sys.stderr)
+                  for item in uncovered[:20]:
+                      print(f"  - {item}", file=sys.stderr)
+              sys.exit(1)
+          print(f"KEEP OK: {len(bgip_files)} bgip_* drawables covered by tools:keep")
+          PY
+
+      - name: TLRPC import report (non-blocking)
+        run: |
+          {
+            echo "### \`com.balgram.pure\` files importing \`org.telegram.tgnet.TLRPC\`"
+            echo ""
+            FILES=$(git grep -l 'import org\.telegram\.tgnet\.TLRPC' TMessagesProj/src/main/java/com/balgram/pure/ || true)
+            COUNT=$(printf '%s\n' "$FILES" | sed '/^$/d' | wc -l | tr -d ' ')
+            echo "Total files: \`$COUNT\`"
+            echo ""
+            if [ "$COUNT" -gt 0 ]; then
+              printf '%s\n' "$FILES" | sed 's/^/- `/; s/$/`/'
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hook inventory count check (non-blocking)
+        run: |
+          ACTUAL=$(git grep -l 'com\.balgram\.pure' TMessagesProj/src/main/java/org/telegram/ | wc -l | tr -d ' ')
+          echo "Hooked org.telegram.* files referencing com.balgram.pure: $ACTUAL"
+          {
+            echo "### Upstream hook surface"
+            echo "- \`TMessagesProj/src/main/java/org/telegram/**\` files referencing \`com.balgram.pure\`: \`$ACTUAL\`"
+            echo "- Reference inventory: \`docs/hooks-inventory-13.5.0.md\` (baseline target: \`129\`)"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ACTUAL" != "129" ]; then
+            echo "::warning::Hooked org.telegram.* file count changed ($ACTUAL != 129). Update docs/hooks-inventory-13.5.0.md."
+          fi
+
+      - name: Secrets & logging grep check
+        run: |
+          python - <<'PY'
+          import os, pathlib, re, subprocess, sys
+
+          high_conf_rules = [
+              ("private_key_block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
+              ("github_token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b")),
+              ("github_pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{82}\b")),
+              ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+              ("telegram_bot_token", re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")),
+          ]
+          warn_secret_rules = [
+              ("hardcoded_api_key_const", re.compile(r"(?:API_KEY|SECRET_KEY|BOT_TOKEN|ACCESS_TOKEN)\s*=\s*\"[^\"]{8,}\"")),
+          ]
+          pref_key_decl_re = re.compile(r"^\s*(?:const\s+val|val|static\s+final\s+String|public\s+static\s+final\s+String)\s+KEY_")
+          logging_rules = [
+              ("android_util_log", re.compile(r"\b(?:android\.util\.)?Log\.[dvwie]\s*\(")),
+              ("file_log", re.compile(r"\bFileLog\.(?:[deiw]|fatal)\s*\(")),
+              ("println", re.compile(r"\b(?:println|System\.out\.print)")),
+          ]
+
+          scan_roots = ["TMessagesProj/src/main/java/com/balgram/pure", "Tools", ".github"]
+          files = subprocess.check_output(["git", "ls-files", "--", *scan_roots], text=True).splitlines()
+
+          high_hits = []
+          warn_hits = []
+          log_hits = []
+
+          for rel in files:
+              p = pathlib.Path(rel)
+              if not p.is_file() or p.suffix in {".html", ".png", ".webp", ".jpg"}:
+                  continue
+              if rel == ".github/workflows/pr-checks.yml":
+                  continue
+              text = p.read_text(encoding="utf-8", errors="replace")
+              for lineno, line in enumerate(text.splitlines(), 1):
+                  for name, pat in high_conf_rules:
+                      if pat.search(line):
+                          high_hits.append((rel, lineno, name))
+                  if not pref_key_decl_re.search(line):
+                      for name, pat in warn_secret_rules:
+                          if pat.search(line):
+                              warn_hits.append((rel, lineno, name))
+                  if rel.startswith("TMessagesProj/src/main/java/com/balgram/pure/"):
+                      for name, pat in logging_rules:
+                          if pat.search(line):
+                              log_hits.append((rel, lineno, name))
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as s:
+                  s.write("### Secrets & logging scan (values redacted)\n")
+                  s.write(f"- High-confidence secret hits: `{len(high_hits)}`\n")
+                  s.write(f"- Generic API key literal warnings: `{len(warn_hits)}`\n")
+                  s.write(f"- Logging calls in `com.balgram.pure`: `{len(log_hits)}`\n")
+                  for rel, ln, rule in warn_hits[:20]:
+                      s.write(f"  - WARNING `{rule}` at `{rel}:{ln}`\n")
+                  s.write("\n")
+
+          for rel, ln, rule in warn_hits:
+              print(f"::warning file={rel},line={ln}::Potential hardcoded credential ({rule}); value redacted.")
+          for rel, ln, rule in high_hits:
+              print(f"::error file={rel},line={ln}::High-confidence secret detected ({rule}); value redacted.", file=sys.stderr)
+
+          print(f"Scan complete: high_secrets={len(high_hits)}, key_warnings={len(warn_hits)}, log_calls={len(log_hits)}")
+          if high_hits:
+              sys.exit(1)
+          PY
+
+  # Intentionally skipped on PRs so CI never claims green Gradle/Lint/NDK builds
+  # before submodules, signing/API keys, and device testing are verified.
+  unit-tests-placeholder:
+    name: Unit Tests (placeholder — needs verification)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gradle_placeholders == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Placeholder guard
+        run: |
+          echo "::warning::Unit tests require initialized submodules/Android SDK verification (needs-device-verify)."
+          echo "Target task: ./gradlew :TMessagesProj:testDebugUnitTest --no-daemon"
+          exit 1
+
+  android-lint-placeholder:
+    name: Android Lint (placeholder — needs verification)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gradle_placeholders == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Placeholder guard
+        run: |
+          echo "::warning::Android Lint is not yet verified in PR CI (needs-device-verify)."
+          echo "Target task: ./gradlew :TMessagesProj:lintDebug --no-daemon"
+          exit 1
+
+  arm64-build-placeholder:
+    name: Build arm64 APK (placeholder — needs NDK & device verify)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gradle_placeholders == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Placeholder guard
+        run: |
+          echo "::warning::arm64 NDK build is deferred to .github/workflows/build.yml / local PC (needs-device-verify)."
+          echo "Target task: ./gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon"
+          exit 1
