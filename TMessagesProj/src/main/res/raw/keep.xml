@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/bgip_*,@drawable/ic_launcher_balgram_*,@mipmap/ic_launcher_balgram_*,@xml/backup_rules,@xml/data_extraction_rules,@xml/network_security_config,@raw/info,@raw/error,@raw/ic_delete,@raw/ic_download,@raw/saved_messages,@raw/default_pattern"
+    tools:shrinkMode="safe" />

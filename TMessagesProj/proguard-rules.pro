@@ -125,6 +125,9 @@
 -keep class com.balgram.pure.deeplink.** { *; }
 -keep class com.balgram.pure.i18n.** { *; }
 -keep class com.balgram.pure.icons.** { *; }
+-keep class com.balgram.pure.core.** { *; }
+-keep class com.balgram.pure.security.** { *; }
+-keep class com.balgram.pure.tier.** { *; }
 -keep class com.balgram.pure.utils.** { *; }
 -keep class com.balgram.pure.ui.** { *; }
 -keepclassmembers class com.balgram.pure.** {

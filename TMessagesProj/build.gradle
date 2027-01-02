@@ -46,6 +46,8 @@ configurations.all {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    // Debug-only leak detection (zero footprint in release/standalone builds).
+    debugImplementation 'com.squareup.leakcanary:leakcanary-android:2.14'
     implementation 'androidx.core:core:1.16.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.vectordrawable:vectordrawable:1.2.0'

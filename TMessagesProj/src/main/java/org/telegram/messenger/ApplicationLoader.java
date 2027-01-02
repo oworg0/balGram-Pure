@@ -204,16 +204,7 @@ public class ApplicationLoader extends Application {
         applicationInited = true;
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
-        com.balgram.pure.data.ayu.AyuMessageManager.init(applicationContext);
-        com.balgram.pure.data.pins.LocalPinsManager.init(applicationContext);
-        com.balgram.pure.ui.theme.PureThemeManager.init();
-        com.balgram.pure.ui.fonts.PureFontManager.init(applicationContext);
-        Utilities.globalQueue.postRunnable(() -> {
-            com.balgram.pure.seasonal.SeasonalThemeManager.init(applicationContext);
-            com.balgram.pure.icons.BalgramIconPackManager.init(applicationContext);
-            com.balgram.pure.data.gid.GidScamBaseManager.init(applicationContext);
-            com.balgram.pure.badges.BalgramBadgeManager.init(applicationContext);
-        });
+        com.balgram.pure.core.BalgramLifecycleHooks.initPostNative(applicationContext);
 
         try {
             LocaleController.getInstance(); //TODO improve
@@ -361,14 +352,7 @@ public class ApplicationLoader extends Application {
             applicationContext = getApplicationContext();
         }
         if (applicationContext != null) {
-            com.balgram.pure.config.BalgramConfig.init(applicationContext);
-            com.balgram.pure.crash.BalgramCrashHandler.install(applicationContext);
-            TgWsProxyManager.init(applicationContext);
-            final Context appCtx = applicationContext;
-            Utilities.globalQueue.postRunnable(() -> {
-                com.balgram.pure.crash.BalgramCrashHandler.sendPendingCrashLogAsync(appCtx);
-                com.balgram.pure.analytics.BalgramAnalyticsManager.scheduleAndCheckDailyStats(appCtx, com.balgram.pure.analytics.BalgramAnalyticsManager.SOURCE_LAUNCH);
-            });
+            com.balgram.pure.core.BalgramLifecycleHooks.initEarly(applicationContext);
         }
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
