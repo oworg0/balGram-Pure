@@ -185,7 +185,8 @@ public final class TgWsProxyEngine {
 
     public static boolean start(String ip, int port) {
         synchronized (lifecycleLock) {
-            if (isRunning() && boundIp.equals(ip) && (boundPort == port || port == 0)) {
+            String normalizedIp = (ip != null && !ip.trim().isEmpty()) ? ip.trim() : "127.0.0.1";
+            if (isRunning() && (boundIp.equals(normalizedIp) || ("localhost".equalsIgnoreCase(normalizedIp) && "127.0.0.1".equals(boundIp))) && (boundPort == port || port == 0)) {
                 return true;
             }
             stopLocked();
@@ -195,9 +196,13 @@ public final class TgWsProxyEngine {
             try {
                 InetAddress bindAddr;
                 try {
-                    bindAddr = (ip != null && !ip.trim().isEmpty())
-                            ? InetAddress.getByName(ip.trim())
-                            : InetAddress.getLoopbackAddress();
+                    InetAddress candidate = InetAddress.getByName(normalizedIp);
+                    if (candidate.isLoopbackAddress()) {
+                        bindAddr = candidate;
+                    } else {
+                        TgWsProxyLogger.w(TAG, "Refusing non-loopback bind address " + normalizedIp + "; using loopback");
+                        bindAddr = InetAddress.getLoopbackAddress();
+                    }
                 } catch (Exception e) {
                     bindAddr = InetAddress.getLoopbackAddress();
                 }
@@ -441,6 +446,7 @@ public final class TgWsProxyEngine {
                 Request request = new Request.Builder()
                         .url(url)
                         .header("Sec-WebSocket-Protocol", "binary")
+                        .header("Origin", "https://web.telegram.org")
                         .build();
                 channel.start(request);
                 boolean finished = channel.done.await(HANDSHAKE_AWAIT_MS, TimeUnit.MILLISECONDS);
@@ -742,8 +748,9 @@ public final class TgWsProxyEngine {
 
                 // 2. Read 64-byte MTProto obfuscated2 init header
                 byte[] initHeader = WebSocketPacketFramer.readInitHeader(input);
-                WebSocketPacketFramer.DcInfo info = WebSocketPacketFramer.inspectInitHeader(initHeader);
+                WebSocketPacketFramer.DcInfo info = WebSocketPacketFramer.inspectInitHeader(initHeader, false);
                 int dc = info.dc != 0 ? info.dc : TgWsProxyRoutes.resolveDcFromAddress(target.host);
+                boolean isTestDc = info.test || TgWsProxyRoutes.isTestDcAddress(target.host);
 
                 TgWsProxyNetworkMonitor.NetworkSnapshot net = TgWsProxyNetworkMonitor.getSnapshot();
                 TgWsProxyRoutes.RouteMode primary = TgWsProxyRoutes.activeRouteForNetwork(net);
@@ -753,10 +760,10 @@ public final class TgWsProxyEngine {
                         || fallback == TgWsProxyRoutes.RouteMode.TCP_FALLBACK;
 
                 if (!info.abridged || dc == 0 || primary == TgWsProxyRoutes.RouteMode.TCP_FALLBACK) {
-                    if (allowTcpFallback || !info.abridged || dc == 0) {
+                    if (allowTcpFallback) {
                         bridgeTcp(target, initHeader, dc);
                     } else {
-                        TgWsProxyLogger.w(TAG, "Dropped non-WS or unknown DC connection");
+                        TgWsProxyLogger.w(TAG, "Dropped non-WS or unknown DC connection (" + target.host + ", dc=" + dc + ")");
                     }
                     return;
                 }
@@ -764,7 +771,7 @@ public final class TgWsProxyEngine {
                 RouteKey route = new RouteKey(
                         dc,
                         info.media,
-                        info.test,
+                        isTestDc,
                         primary,
                         fallback,
                         BalgramConfig.isTgWsCloudflareEnabled(),

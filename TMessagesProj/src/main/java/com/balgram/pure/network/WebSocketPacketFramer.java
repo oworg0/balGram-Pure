@@ -55,6 +55,10 @@ public final class WebSocketPacketFramer {
     }
 
     public static DcInfo inspectInitHeader(byte[] init) throws Exception {
+        return inspectInitHeader(init, false);
+    }
+
+    public static DcInfo inspectInitHeader(byte[] init, boolean trustDcHeader) throws Exception {
         if (init == null || init.length != 64) {
             return new DcInfo(0, false, false, false);
         }
@@ -71,6 +75,10 @@ public final class WebSocketPacketFramer {
                 abridged = false;
                 break;
             }
+        }
+        if (!trustDcHeader) {
+            // Without a proxy secret, tgnet leaves bytes 60..61 random (RAND_bytes).
+            return new DcInfo(0, false, false, abridged);
         }
         // Signed 16-bit LE DC ID stored at offset 60..62 in obfuscated2 header.
         short rawDc = (short) ((plain[60] & 0xff) | ((plain[61] & 0xff) << 8));

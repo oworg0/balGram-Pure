@@ -132,7 +132,7 @@ object TgWsProxyDiagnostics {
 
         // 2. Direct Telegram DC TCP checks
         val dc2Tcp = testTcp("149.154.167.50", 443, 3000)
-        val dc4Tcp = testTcp("149.154.175.50", 443, 3000)
+        val dc4Tcp = testTcp("149.154.167.91", 443, 3000)
         sb.appendLine(
             BalgramLocale.tr(
                 "2) Telegram DC2 напрямую (TCP 149.154.167.50:443):",
@@ -142,8 +142,8 @@ object TgWsProxyDiagnostics {
         sb.appendLine("   " + formatProbe(dc2Tcp))
         sb.appendLine(
             BalgramLocale.tr(
-                "3) Telegram DC4 напрямую (TCP 149.154.175.50:443):",
-                "3) Direct Telegram DC4 (TCP 149.154.175.50:443):"
+                "3) Telegram DC4 напрямую (TCP 149.154.167.91:443):",
+                "3) Direct Telegram DC4 (TCP 149.154.167.91:443):"
             )
         )
         sb.appendLine("   " + formatProbe(dc4Tcp))
@@ -353,6 +353,7 @@ object TgWsProxyDiagnostics {
         val request = Request.Builder()
             .url(url)
             .header("Sec-WebSocket-Protocol", "binary")
+            .header("Origin", "https://web.telegram.org")
             .build()
         val ws = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {

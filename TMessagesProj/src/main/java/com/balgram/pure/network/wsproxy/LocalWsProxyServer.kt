@@ -176,10 +176,16 @@ object LocalWsProxyServer {
     @Volatile
     private var routingActive: Boolean = false
 
-    private val networkListener = TgWsProxyNetworkMonitor.Listener {
+    private val networkListener = TgWsProxyNetworkMonitor.Listener { snapshot ->
         if (BalgramConfig.isWsProxyEnabled()) {
-            TgWsProxyLogger.i(TAG, "Network changed -> restarting WebSocket bridge sockets")
-            scheduleRestart(forceRebind = true)
+            TgWsProxyLogger.i(TAG, "Network changed (online=${snapshot.isOnline}) -> refreshing WebSocket bridge sockets")
+            if (snapshot.isOnline) {
+                scheduleRestart(forceRebind = false)
+            } else {
+                lifecycleExecutor.execute {
+                    closeSessionsAndHttpPool()
+                }
+            }
         }
     }
 
@@ -243,6 +249,9 @@ object LocalWsProxyServer {
             val err = validateCustomUrl(BalgramConfig.getWsProxyCustomUrl())
             if (err != null) {
                 lastError = err
+                if (isRunning() || routingActive) {
+                    scheduleStop(restoreStockProxy = true)
+                }
                 state = State.ERROR
                 notifyListeners()
                 return
@@ -432,8 +441,19 @@ object LocalWsProxyServer {
             if (started && isRunning()) {
                 routingActive = true
                 applyToAllAccounts(BIND_HOST, boundPort, nudge = true)
+                ApplicationLoader.applicationContext?.let { ctx ->
+                    com.balgram.pure.network.BalgramProxyService.startOrUpdate(
+                        ctx,
+                        BalgramLocale.tr("Автономный WS-прокси активен", "Autonomous WS proxy active")
+                    )
+                }
             } else {
                 routingActive = false
+                if (!BalgramConfig.isTgWsEnabled()) {
+                    ApplicationLoader.applicationContext?.let { ctx ->
+                        com.balgram.pure.network.BalgramProxyService.stop(ctx)
+                    }
+                }
             }
             notifyListeners()
         }
@@ -448,6 +468,11 @@ object LocalWsProxyServer {
             unregisterNetworkListenerIfNeeded()
             synchronized(lifecycleLock) {
                 stopLocked()
+            }
+            if (!BalgramConfig.isTgWsEnabled()) {
+                ApplicationLoader.applicationContext?.let { ctx ->
+                    com.balgram.pure.network.BalgramProxyService.stop(ctx)
+                }
             }
             if (wasRouting && restoreStockProxy) {
                 TgWsProxyManager.restoreStockProxyIfIdle()
@@ -593,8 +618,8 @@ object LocalWsProxyServer {
     private fun buildWsRequest(wssUrl: String): Request {
         val httpUrl = when {
             wssUrl.startsWith("wss://", ignoreCase = true) -> "https://" + wssUrl.substring(6)
-            wssUrl.startsWith("ws://", ignoreCase = true) -> "http://" + wssUrl.substring(5)
-            else -> wssUrl
+            wssUrl.startsWith("https://", ignoreCase = true) -> wssUrl
+            else -> throw IllegalArgumentException("Only wss:// / https:// WebSocket URLs are permitted")
         }
         return Request.Builder()
             .url(httpUrl)
@@ -676,11 +701,16 @@ object LocalWsProxyServer {
                 lastError = TgWsProxyRoutes.classifyFailure(t, null)
                 continue
             }
+            if (!session.setActiveSocket(ws)) {
+                ws.cancel()
+                return null
+            }
 
             val done = try {
                 latch.await(HANDSHAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
+                session.clearActiveSocket(ws)
                 ws.cancel()
                 return null
             }
@@ -688,6 +718,7 @@ object LocalWsProxyServer {
             if (done && opened.get() && !failed.get() && !cancelled()) {
                 return ws
             }
+            session.clearActiveSocket(ws)
             ws.cancel()
             lastError = if (!done) {
                 BalgramLocale.tr("Тайм-аут WS ($host)", "WS timeout ($host)")
@@ -699,6 +730,10 @@ object LocalWsProxyServer {
     }
 
     private fun applyToAllAccounts(ip: String, port: Int, nudge: Boolean) {
+        try {
+            org.telegram.utils.proxy.WebProxyTransport.stop()
+        } catch (_: Throwable) {
+        }
         for (a in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
             try {
                 ConnectionsManager.native_setProxySettings(a, ip, port, "", "", "")
@@ -747,6 +782,22 @@ object LocalWsProxyServer {
         @Volatile
         private var ws: WebSocket? = null
 
+        fun setActiveSocket(socket: WebSocket): Boolean {
+            if (closed.get()) return false
+            ws = socket
+            if (closed.get()) {
+                ws = null
+                return false
+            }
+            return true
+        }
+
+        fun clearActiveSocket(socket: WebSocket) {
+            if (ws === socket) {
+                ws = null
+            }
+        }
+
         fun run() {
             try {
                 val input = clientSocket.getInputStream()
@@ -757,17 +808,17 @@ object LocalWsProxyServer {
                 clientSocket.soTimeout = 0
 
                 val initHeader = WebSocketPacketFramer.readInitHeader(input)
-                val info = WebSocketPacketFramer.inspectInitHeader(initHeader)
-                val dc = if (info.dc != 0) info.dc else resolveDcFromIp(targetHost)
+                val info = WebSocketPacketFramer.inspectInitHeader(initHeader, false)
+                val dc = if (info.dc != 0) info.dc else TgWsProxyRoutes.resolveDcFromAddress(targetHost)
+                val isTestDc = info.test || TgWsProxyRoutes.isTestDcAddress(targetHost)
                 if (!info.abridged || dc !in 1..5) {
                     TgWsProxyLogger.w(TAG, "Dropped non-abridged or unknown DC connection ($targetHost)")
                     return
                 }
 
-                val urls = buildCandidateUrls(dc = dc, media = info.media, test = info.test)
+                val urls = buildCandidateUrls(dc = dc, media = info.media, test = isTestDc)
                 val connected = dialWebSocket(urls, { closed.get() }, this) ?: return
-                ws = connected
-                if (closed.get()) {
+                if (!setActiveSocket(connected)) {
                     connected.cancel()
                     return
                 }
@@ -784,6 +835,7 @@ object LocalWsProxyServer {
                 // Closed / reset
             } finally {
                 close()
+                slots.release()
             }
         }
 
@@ -804,7 +856,6 @@ object LocalWsProxyServer {
             }
             closeQuietly(clientSocket)
             sessions.remove(this)
-            slots.release()
         }
     }
 

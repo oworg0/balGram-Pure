@@ -30,11 +30,27 @@ class BalgramProxyService : Service() {
         const val ACTION_STOP = "com.balgram.pure.proxy.ACTION_STOP"
         const val EXTRA_STATUS_TEXT = "status_text"
 
+        @Volatile
+        private var activeInstance: BalgramProxyService? = null
+
+        @Volatile
+        private var foregroundActive: Boolean = false
+
         @JvmStatic
         fun startOrUpdate(context: Context, statusText: String) {
-            if (!BalgramConfig.isTgWsEnabled()) {
+            if (!BalgramConfig.isTgWsEnabled() && !BalgramConfig.isWsProxyEnabled()) {
                 stop(context)
                 return
+            }
+            val svc = activeInstance
+            if (svc != null && foregroundActive) {
+                try {
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.notify(NOTIFICATION_ID, svc.buildNotification(statusText))
+                    return
+                } catch (t: Throwable) {
+                    TgWsProxyLogger.w("ProxyService", "Notification update failed: ${t.javaClass.simpleName}")
+                }
             }
             val intent = Intent(context, BalgramProxyService::class.java).apply {
                 action = ACTION_START_OR_UPDATE
@@ -54,6 +70,7 @@ class BalgramProxyService : Service() {
 
         @JvmStatic
         fun stop(context: Context) {
+            foregroundActive = false
             try {
                 context.stopService(Intent(context, BalgramProxyService::class.java))
             } catch (_: Throwable) {
@@ -65,6 +82,7 @@ class BalgramProxyService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         ensureChannel()
     }
 
@@ -72,8 +90,14 @@ class BalgramProxyService : Service() {
         val action = intent?.action
         if (action == ACTION_STOP) {
             TgWsProxyLogger.i("ProxyService", "Stop requested from notification")
-            BalgramConfig.setTgWsEnabled(false)
-            TgWsProxyManager.onSettingsChanged(restartEngine = true)
+            if (BalgramConfig.isWsProxyEnabled()) {
+                com.balgram.pure.network.wsproxy.LocalWsProxyServer.setEnabled(false)
+            }
+            if (BalgramConfig.isTgWsEnabled()) {
+                BalgramConfig.setTgWsEnabled(false)
+                TgWsProxyManager.onSettingsChanged(restartEngine = true)
+            }
+            foregroundActive = false
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
@@ -83,20 +107,27 @@ class BalgramProxyService : Service() {
             ?: TgWsProxyManager.getStatusSummary()
 
         if (!promoteToForeground(statusText)) {
+            foregroundActive = false
             stopSelf()
             return START_NOT_STICKY
         }
+        foregroundActive = true
         return START_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15+ (API 35) enforces dataSync foreground service timeouts.
         TgWsProxyLogger.w("ProxyService", "FGS timeout received (type=$fgsType), stopping foreground cleanly")
+        foregroundActive = false
         stopForegroundCompat()
         stopSelf(startId)
     }
 
     override fun onDestroy() {
+        foregroundActive = false
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         stopForegroundCompat()
         super.onDestroy()
     }

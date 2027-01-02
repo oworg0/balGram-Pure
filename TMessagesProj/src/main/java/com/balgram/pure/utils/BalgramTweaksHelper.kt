@@ -544,9 +544,7 @@ object BalgramTweaksHelper {
                             if (enabled) "Disable proxy bypass" else "Enable proxy bypass"
                         )
                     ) {
-                        val next = !BalgramConfig.isTgWsEnabled()
-                        BalgramConfig.setTgWsEnabled(next)
-                        TgWsProxyManager.onSettingsChanged(true)
+                        val next = TgWsProxyManager.toggle()
                         Toast.makeText(
                             ctx,
                             com.balgram.pure.i18n.BalgramLocale.tr(

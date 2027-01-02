@@ -54,6 +54,7 @@ object TgWsProxyNetworkMonitor {
     }
 
     @JvmStatic
+    @Synchronized
     fun init(context: Context) {
         if (connectivityManager == null) {
             connectivityManager = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -65,6 +66,7 @@ object TgWsProxyNetworkMonitor {
     }
 
     @JvmStatic
+    @Synchronized
     fun registerCallback() {
         val cm = connectivityManager ?: return
         if (registered) return

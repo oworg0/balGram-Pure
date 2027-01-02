@@ -238,6 +238,8 @@ object TgWsProxyManager {
         // Immediate optimistic status update on UI thread so toggle feels instant.
         if (!BalgramConfig.isTgWsEnabled()) {
             pauseReason = PauseReason.USER_DISABLED
+        } else {
+            pauseReason = computePauseReason(TgWsProxyNetworkMonitor.getSnapshot())
         }
         notifyStatusChanged()
         managerExecutor.execute {
@@ -254,12 +256,17 @@ object TgWsProxyManager {
             engineActiveForTelegram = false
             pauseReason = PauseReason.USER_DISABLED
             TgWsProxyEngine.stop()
-            ctx?.let { BalgramProxyService.stop(it) }
+            if (!com.balgram.pure.network.wsproxy.LocalWsProxyServer.isActivelyRouting()) {
+                ctx?.let { BalgramProxyService.stop(it) }
+            }
             if (wasActive && forceApplyToTelegram && !com.balgram.pure.network.wsproxy.LocalWsProxyServer.isActivelyRouting()) {
                 restoreTelegramStockProxy()
             }
             notifyStatusChanged()
             return
+        }
+        if (BalgramConfig.isWsProxyEnabled()) {
+            com.balgram.pure.network.wsproxy.LocalWsProxyServer.stopQuietlyForOtherProxy()
         }
 
         val snapshot = TgWsProxyNetworkMonitor.getSnapshot()
@@ -314,6 +321,10 @@ object TgWsProxyManager {
     }
 
     private fun applyLocalProxyToAllAccounts(ip: String, port: Int, nudgeReconnect: Boolean) {
+        try {
+            org.telegram.utils.proxy.WebProxyTransport.stop()
+        } catch (_: Throwable) {
+        }
         for (a in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
             try {
                 ConnectionsManager.native_setProxySettings(a, ip, port, "", "", "")

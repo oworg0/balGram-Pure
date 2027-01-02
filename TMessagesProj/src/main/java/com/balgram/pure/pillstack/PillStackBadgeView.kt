@@ -466,9 +466,7 @@ class PillStackBadgeView(
                 renderCurrent()
             }
             PillPresetKind.PURE_PROXY, PillPresetKind.PROXY -> {
-                val next = !com.balgram.pure.config.BalgramConfig.isTgWsEnabled()
-                com.balgram.pure.config.BalgramConfig.setTgWsEnabled(next)
-                com.balgram.pure.network.TgWsProxyManager.onSettingsChanged(true)
+                val next = com.balgram.pure.network.TgWsProxyManager.toggle()
                 Toast.makeText(
                     context,
                     BalgramLocale.tr(

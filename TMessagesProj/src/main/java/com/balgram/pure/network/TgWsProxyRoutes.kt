@@ -55,6 +55,7 @@ object TgWsProxyRoutes {
         "149.154.167.51" to 2,
         "149.154.167.40" to 2,
         "149.154.167.41" to 2,
+        "95.161.76.100" to 2,
         "149.154.175.100" to 3,
         "149.154.175.117" to 3,
         "149.154.167.91" to 4,
@@ -75,6 +76,21 @@ object TgWsProxyRoutes {
         "91.108.56.190" to 5,
         "149.154.171.5" to 5
     )
+
+    private val TEST_DC_ADDRESSES = setOf(
+        "149.154.175.40",
+        "149.154.167.40",
+        "149.154.175.117",
+        "2001:b28:f23d:f001:0000:0000:0000:000e",
+        "2001:67c:4e8:f002:0000:0000:0000:000e",
+        "2001:b28:f23d:f003:0000:0000:0000:000e"
+    )
+
+    @JvmStatic
+    fun isTestDcAddress(address: String?): Boolean {
+        if (address.isNullOrBlank()) return false
+        return TEST_DC_ADDRESSES.contains(address.trim().lowercase(Locale.US))
+    }
 
     @JvmStatic
     fun resolveDcFromAddress(address: String?): Int {
@@ -167,6 +183,16 @@ object TgWsProxyRoutes {
         return result
     }
 
+    private fun isLoopbackHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val normalized = host.trim().lowercase(Locale.US)
+        return normalized == "127.0.0.1" ||
+            normalized == "localhost" ||
+            normalized == "10.0.2.2" ||
+            normalized == "::1" ||
+            normalized == "[::1]"
+    }
+
     @JvmStatic
     fun buildWorkerWsUrl(
         workerBaseUrl: String,
@@ -190,6 +216,10 @@ object TgWsProxyRoutes {
             return null
         }
         val host = parsed.host ?: return null
+        val isCleartext = parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("ws", ignoreCase = true)
+        if (isCleartext && !isLoopbackHost(host)) {
+            return null
+        }
         val basePath = workerPath.trim().ifEmpty { parsed.path ?: "" }
             .trim('/')
         val apiPath = if (test) "apiws_test" else "apiws"
@@ -202,7 +232,7 @@ object TgWsProxyRoutes {
             append(apiPath)
         }
         val builder = parsed.buildUpon()
-            .scheme(if (parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("ws", ignoreCase = true)) "http" else "https")
+            .scheme(if (isCleartext) "http" else "https")
             .encodedPath(finalPath)
             .clearQuery()
             .appendQueryParameter("dc", dc.toString())
@@ -342,6 +372,11 @@ object TgWsProxyRoutes {
                 BalgramLocale.tr(
                     "Соединение сброшено (DPI / обрыв сети)",
                     "Connection reset (DPI / network drop)"
+                )
+            msg.contains("cleartext") || (name.contains("UnknownService", true) && msg.contains("not permitted")) ->
+                BalgramLocale.tr(
+                    "HTTP/WS без TLS заблокирован политикой безопасности (используйте HTTPS/WSS)",
+                    "Cleartext HTTP/WS blocked by network security policy (use HTTPS/WSS)"
                 )
             msg.contains("network is unreachable") || msg.contains("enetunreach") ->
                 BalgramLocale.tr("Нет подключения к сети", "No network connection")
